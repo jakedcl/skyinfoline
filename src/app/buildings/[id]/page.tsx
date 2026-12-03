@@ -1,23 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft, ExternalLink, MapPin } from "lucide-react";
+import { ExternalLink, MapPin } from "lucide-react";
 import { notFound } from "next/navigation";
+import { BackLink, RelatedLink } from "@/components/back-links";
 import { BuildingPhotoGallery } from "@/components/building-photo-gallery";
 import { BuildingPhotoFigure } from "@/components/building-photos";
 import { StatusLabel } from "@/components/building-row";
 import { MapPanel } from "@/components/map-panel";
 import {
   citationsFor, getBuilding, getBuildingPhotos, getLocation, getOutlines, getStatusEvents, markersFor,
-  relatedBuildings, sourceLink, uniqueReferences,
+  publicBuildings, relatedBuildings, sourceLink, uniqueReferences,
 } from "@/lib/catalog";
-import { backLinkFor, buildingPath, displayAddress, humanize, isHistorical, showDate } from "@/lib/presentation";
+import { buildingPath, displayAddress, humanize, isHistorical, showDate } from "@/lib/presentation";
 import { pageMetadata } from "@/lib/site-metadata";
+import { buildingStructuredData } from "@/lib/structured-data";
 import type { Building, Evidence } from "@/lib/types";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ back?: string | string[] }>;
 };
+
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return publicBuildings.map(({ id }) => ({ id }));
+}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
@@ -29,7 +36,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     : "Explore available architectural details, dates, and sources in the SkyInfoLine atlas.";
   const description = `${building.canonical_name}, ${building.borough}. ${summary}`;
 
-  return pageMetadata(buildingPath(id), building.canonical_name, description);
+  const [photo] = getBuildingPhotos(id);
+  return pageMetadata(buildingPath(id), building.canonical_name, description, photo && {
+    url: photo.path, width: photo.width, height: photo.height, alt: photo.alt,
+  });
 }
 
 type Fact = { label: string; text: string; paths: string[] };
@@ -41,9 +51,15 @@ function fact(label: string, text: string | null | undefined, ...paths: string[]
 function CitationLinks({ claims }: { claims: Evidence[] }) {
   const links = uniqueReferences(claims);
   if (!links.length) return null;
+  // Two sources from one publisher are told apart by their titles.
+  const shared = (owner?: string) => links.filter((link) => link.owner === owner).length > 1;
   return (
     <span className="citation-links">
-      {links.map((link) => <a key={link.href} href={link.href} title={link.label}>{link.owner ?? link.label}</a>)}
+      {links.map((link) => (
+        <a key={link.href} href={link.href} title={link.label}>
+          {!link.owner || shared(link.owner) ? link.label : link.owner}
+        </a>
+      ))}
     </span>
   );
 }
@@ -123,7 +139,8 @@ function EntryTimeline({ building }: { building: Building }) {
   const noteKey = (date: string | null | undefined, text: string) => `${date}|${text}`;
   const listed = new Set(timeline.map((item) => noteKey(item.date?.start, item.text)));
   const related = getStatusEvents(building.id).flatMap((event, index) => {
-    const text = event.basis ?? humanize(event.event);
+    // Some basis notes only explain how the catalog read the citation. Name the milestone instead.
+    const text = !event.basis || event.basis.startsWith("The cited ") ? humanize(event.event) : event.basis;
     if (listed.has(noteKey(event.date?.start, text)) ||
         timeline.some((item) => item.date?.start && item.date.start === event.date?.start)) return [];
     return [{ date: event.date, text, key: `status-${index}`, claims: event.evidence }];
@@ -180,14 +197,11 @@ function EntrySources({ building, locationEvidence }: { building: Building; loca
   );
 }
 
-export default async function BuildingPage({ params, searchParams }: PageProps) {
+export default async function BuildingPage({ params }: PageProps) {
   const { id } = await params;
   const building = getBuilding(id);
   if (!building) notFound();
 
-  const { back } = await searchParams;
-  const backTarget = backLinkFor(back);
-  const backHref = backTarget.href;
   const address = building.addresses?.[0]?.text;
   const status = building.status?.value ?? "unknown";
   const statusDate = showDate(building.status?.as_of);
@@ -199,7 +213,8 @@ export default async function BuildingPage({ params, searchParams }: PageProps) 
 
   return (
     <article className="frame entry-page">
-      <Link className="back-link" href={backHref}><ChevronLeft size={18} aria-hidden="true" /> {backTarget.label}</Link>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: buildingStructuredData(building, point, leadPhoto) }} />
+      <BackLink />
       <header className="entry-header">
         <Link className="eyebrow" href={`/explore?borough=${encodeURIComponent(building.borough)}`}>{building.borough}</Link>
         <h1>{building.canonical_name}</h1>
@@ -262,7 +277,7 @@ export default async function BuildingPage({ params, searchParams }: PageProps) 
                 {relations.map(({ relation, target, index, link }) => (
                   <li key={index}>
                     <span className="label">{humanize(relation.type)}</span>
-                    {link ? <Link href={buildingPath(target.id, backHref)}>{target.canonical_name}</Link> : <strong>{target.canonical_name}</strong>}
+                    {link ? <RelatedLink id={target.id}>{target.canonical_name}</RelatedLink> : <strong>{target.canonical_name}</strong>}
                     {relation.description && <p>{relation.description}</p>}
                     <CitationLinks claims={citationsFor(building, `/relationships/${index}`)} />
                   </li>
