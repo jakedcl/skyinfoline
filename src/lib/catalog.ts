@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { typeGroup, typeGroups } from "./building-types";
 import { displayAddress, showDate, statusGroups } from "./presentation";
+import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
   AtlasGeometry, AtlasMarkers, AtlasOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
@@ -44,21 +46,6 @@ if (new Set([...catalog, ...context].map((record) => record.id)).size !== catalo
 }
 
 const names = new Intl.Collator("en-US", { numeric: true });
-const matchesAddress = new Map<string, string>([
-  ["st", "street"], ["ave", "avenue"], ["av", "avenue"], ["rd", "road"], ["pl", "place"],
-  ["blvd", "boulevard"], ["ct", "court"], ["hwy", "highway"], ["sq", "square"],
-  ["ter", "terrace"], ["e", "east"], ["w", "west"], ["n", "north"], ["s", "south"],
-]);
-
-function normalize(value: string) {
-  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replaceAll("&", " and ").replace(/[’']/g, "")
-    .replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function normalizeAddress(value: string) {
-  return normalize(value).split(" ").map((word) => matchesAddress.get(word) ?? word).join(" ");
-}
 
 export function getBuilding(id: string) {
   return buildingsById.get(id);
@@ -132,24 +119,33 @@ function compareBuildings(a: Building, b: Building) {
 
 export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string };
 
-export const availableTypes = Array.from(new Set(publicBuildings.flatMap((building) =>
-  building.architecture?.building_type ? [building.architecture.building_type] : [],
-))).sort(names.compare);
+const usedTypes = new Set(publicBuildings.map((building) => typeGroup(building.architecture?.building_type)));
+export const availableTypes = typeGroups.filter((group) => usedTypes.has(group));
 
 export function searchBuildings(filters: SearchFilters) {
   const query = normalize(filters.q);
   const addressQuery = normalizeAddress(filters.q);
   const statusFilter = statusGroups[filters.status as keyof typeof statusGroups] as readonly string[] | undefined;
 
-  return searchable.flatMap((entry) => {
-    const { record } = entry;
-    if (filters.borough && filters.borough !== record.borough) return [];
-    if (filters.era && filters.era !== record.era) return [];
-    if (filters.type && filters.type !== record.architecture?.building_type) return [];
-    if (statusFilter && !statusFilter.includes(record.status?.value ?? "unknown")) return [];
+  const filtered = searchable.filter(({ record }) =>
+    (!filters.borough || filters.borough === record.borough) &&
+    (!filters.era || filters.era === record.era) &&
+    (!filters.type || filters.type === typeGroup(record.architecture?.building_type)) &&
+    (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown")),
+  );
+  let matches = filtered.flatMap((entry) => {
     const match = score(entry, query, addressQuery);
-    return match.rank ? [{ record, ...match }] : [];
-  }).sort((a, b) => b.rank - a.rank || compareBuildings(a.record, b.record));
+    return match.rank ? [{ record: entry.record, ...match }] : [];
+  });
+  // Only when nothing matches as typed, look again allowing for a misspelled word.
+  if (!matches.length && query) {
+    matches = filtered.flatMap((entry) => {
+      const labels = [entry.name, ...entry.aliases.map((value) => value.text)];
+      return labels.some((label) => fuzzyMatch(query, label.split(" ")))
+        ? [{ record: entry.record, rank: 1, alias: undefined }] : [];
+    });
+  }
+  return matches.sort((a, b) => b.rank - a.rank || compareBuildings(a.record, b.record));
 }
 
 export function searchResults(matches: ReturnType<typeof searchBuildings>) {

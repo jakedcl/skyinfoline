@@ -61,9 +61,21 @@ export function humanize(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// A numbered street that follows a house number or a direction, as in "338 5 Avenue".
+const numberedStreet = /\b((?:\d[\dA-Za-z-]*|East|West|North|South|Beach|Bay)\s+(?:(?:East|West|North|South|Beach|Bay)\s+)?)(\d+)(?=\s+(?:Street|Avenue(?!\s+(?:[A-Z]\b|of\b))|Ave\b|Road|Place|Drive|Terrace)\b)/gi;
+
+function ordinal(number: string) {
+  const value = Number(number);
+  const teen = value % 100 >= 11 && value % 100 <= 13;
+  return number + (teen ? "th" : ["th", "st", "nd", "rd"][value % 10] ?? "th");
+}
+
+// City sources often write addresses in capitals, without ordinals, followed by every alternate.
 export function displayAddress(text: string) {
-  if (text !== text.toUpperCase()) return text;
-  return text.toLowerCase().replace(/(?:^|[\s/-])[a-z]/g, (letter) => letter.toUpperCase());
+  const primary = text.split(/\s*\(\s*a\.?k\.?a\b/i)[0].trim() || text;
+  const cased = primary !== primary.toUpperCase() ? primary :
+    primary.toLowerCase().replace(/(?:^|[\s/-])[a-z]/g, (letter) => letter.toUpperCase());
+  return cased.replace(numberedStreet, (_, lead: string, number: string) => lead + ordinal(number));
 }
 
 const longDate = new Intl.DateTimeFormat("en-US", {
