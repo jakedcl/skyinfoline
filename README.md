@@ -13,4 +13,6 @@ npm run dev
 
 Open http://localhost:3000. Search for “Jenga Building,” “30 Rock,” “Ghostbusters Firehouse,” or “270 Park Avenue.” The map uses OpenFreeMap for its basemap and the catalog for locations. See [atlas inputs](atlas/README.md) for provenance.
 
-Run `npm run check` for lint, type checks, and a production build. The first preview is local. See [AGENTS.md](AGENTS.md) for the Vercel handoff.
+Run `npm run check` for lint, type checks, and a production build.
+
+The site is live at https://skyinfoline.dcldev.com. Pushes to `main` deploy it through Vercel, and other branches get preview deployments. See [AGENTS.md](AGENTS.md).
