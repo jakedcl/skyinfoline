@@ -16,7 +16,7 @@ function parseRows(document) {
   return document.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-const [buildings, context, events, shapes, registry, enrichments, viewpoints] = await Promise.all([
+const [buildings, context, events, shapes, registry, enrichments, viewpoints, holds] = await Promise.all([
   readRows("data", "buildings.jsonl"),
   readRows("data", "context-entities.jsonl"),
   readRows("data", "status-history.jsonl"),
@@ -24,21 +24,18 @@ const [buildings, context, events, shapes, registry, enrichments, viewpoints] = 
   readRows("research", "source-registry.jsonl"),
   readFile(new URL("../atlas/profile-enrichments.json", import.meta.url), "utf8").then(JSON.parse),
   readFile(new URL("../atlas/viewpoints.jsonl", import.meta.url), "utf8").then(parseRows),
+  readFile(new URL("../atlas/holds.json", import.meta.url), "utf8").then(JSON.parse),
 ]);
 
-const limitedSources = new Set(["SKY-TEN", "CTBUH", "AIA-GUIDE"]);
 const heldIdentityFlags = new Set(["possible_overlapping_lpc_identity", "lpc_action_scope_unresolved"]);
 const sourceOfIdentity = new Set(["/canonical_name", "/significance", "/entity_type"]);
 
-function isIndividualEvidence(claim) {
-  return !limitedSources.has(claim.source_id);
-}
-
 const eligible = buildings.filter((building) =>
   building.borough &&
+  !holds[building.id] &&
   building.significance?.reason &&
   !building.research.flags?.some((flag) => heldIdentityFlags.has(flag)) &&
-  building.evidence.some((claim) => isIndividualEvidence(claim) && claim.paths?.some((field) => sourceOfIdentity.has(field))),
+  building.evidence.some((claim) => claim.paths?.some((field) => sourceOfIdentity.has(field))),
 );
 
 const neededContext = new Set(eligible.flatMap((building) =>
@@ -59,8 +56,8 @@ function publicBuilding(building) {
     architecture, use, people, chronology, records_and_firsts, cultural_history, fun_facts, visual_identifiers,
     viewing, relationships: links?.length ? links : null, significance,
     research: { stage: research.stage },
-    evidence: evidence.filter(isIndividualEvidence),
-    alternatives: alternatives?.filter(isIndividualEvidence) ?? null,
+    evidence,
+    alternatives: alternatives ?? null,
   };
 }
 
@@ -82,7 +79,7 @@ for (const { entity_id, field, text, evidence } of enrichments.claims) {
 const projectedContext = includedContext.map(publicBuilding);
 const projectedEvents = events.filter((event) => ids.has(event.entity_id) && !event.is_catalog_summary)
   .flatMap((event) => {
-    const evidence = event.evidence.filter(isIndividualEvidence);
+    const { evidence } = event;
     return evidence.length ? [{
       entity_id: event.entity_id, status: event.status, event: event.event, date: event.date, date_role: event.date_role,
       is_catalog_summary: false, basis: event.basis, evidence,

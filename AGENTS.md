@@ -17,6 +17,7 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 ## Gotchas
 - Treat the atlas IDs and evidence paths as stable. Never merge two buildings solely because they share an address.
 - Review the source and vintage before showing an approximate historical location, reported status or conflicting dimension.
+- The Skyscraper Museum's Ten & Taller index, CTBUH and the AIA Guide are normal citable sources (Jake's decision: the site is non-commercial, for him and friends, though public). Use their facts as evidence and link the source wherever it is cited. Don't copy their prose, captions or images wholesale. `atlas/holds.json` lists records kept out of the site, with reasons.
 - Vercel is connected to `jakedcl/skyinfoline`. Review changes on branch previews. The `main` branch serves the public site.
 
 ## Building photos
