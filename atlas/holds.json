@@ -1,0 +1,14 @@
+{
+  "nyc-8f4946ae-0a9c-5ee6-9616-943cc657e62a": {
+    "name": "707-709 Broadway, 270-274 Mercer Street",
+    "reason": "City records date the lot's building to 1971; the museum's 'standing' snapshot appears to describe a replaced building. Needs a demolition source."
+  },
+  "nyc-2c783241-539f-5a5d-a61b-4de719184b6d": {
+    "name": "729-731 Broadway",
+    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 733 Broadway."
+  },
+  "nyc-c85c0fec-7cd3-59f8-8963-5995049d9ecf": {
+    "name": "733 Broadway",
+    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 729-731 Broadway."
+  }
+}
