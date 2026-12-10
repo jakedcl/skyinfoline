@@ -16,6 +16,7 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 
 ## Methods
 - [docs/METHODS.md](docs/METHODS.md): how to add or verify a building and how to find, check and publish photos.
+- [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the atlas, how to rebuild it, and its tables.
 
 ## Gotchas
 - Treat the atlas IDs and evidence paths as stable. Never merge two buildings solely because they share an address.
