@@ -1,4 +1,4 @@
-// Groups the atlas's many source building types into a short filter list.
+// Groups the catalog's many source building types into a short filter list.
 // Building pages keep showing the source's own wording.
 const groups: [string, RegExp][] = [
   ["Religious", /church|synagogue|chapel|rectory|parsonage|priory|seminary|meeting house|cardinal|sisters|clergy|chancery/i],

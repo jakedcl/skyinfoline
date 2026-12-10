@@ -1,6 +1,6 @@
 # AGENTS.md — SkyInfoLine
 
-SkyInfoLine is a sourced architectural atlas of New York City. Live at https://skyinfoline.dcldev.com.
+SkyInfoLine is a sourced architectural catalog of New York City. Live at https://skyinfoline.dcldev.com.
 
 ## Stack
 - Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, MapLibre GL JS.
@@ -8,34 +8,34 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 
 ## Layout
 - `src/app/` contains home, explore and building detail routes.
-- `src/lib/` reads the atlas, ranks search results and formats sourced facts.
-- `atlas/` contains inputs from the versioned atlas research release.
+- `src/lib/` reads the catalog, ranks search results and formats sourced facts.
+- `catalog/` contains inputs from the versioned catalog research release.
 
 ## Commands
 - `npm ci`, `npm run dev`, `npm run check`. Use the Node version in `.nvmrc`.
 
 ## Methods
 - [docs/METHODS.md](docs/METHODS.md): how to add or verify a building and how to find, check and publish photos.
-- [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the atlas, its tables, and how agents propose new buildings and facts (tasks, candidates, claims). Commands: `npm run db:migrate`, `db:load`, `db:check`, `db:status`.
+- [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the catalog, its tables, and how agents propose new buildings and facts (tasks, candidates, claims). Commands: `npm run db:migrate`, `db:load`, `db:check`, `db:status`.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the plan to make the database the source of truth and run agents against it, in phases. Pick up work from there.
 
 ## Gotchas
-- Treat the atlas IDs and evidence paths as stable. Never merge two buildings solely because they share an address.
+- Treat the catalog IDs and evidence paths as stable. Never merge two buildings solely because they share an address.
 - Review the source and vintage before showing an approximate historical location, reported status or conflicting dimension.
-- The Skyscraper Museum's Ten & Taller index, CTBUH and the AIA Guide are normal citable sources (Jake's decision: the site is non-commercial, for him and friends, though public). Use their facts as evidence and link the source wherever it is cited. Don't copy their prose, captions or images wholesale. `atlas/holds.json` lists records kept out of the site, with reasons.
+- The Skyscraper Museum's Ten & Taller index, CTBUH and the AIA Guide are normal citable sources (Jake's decision: the site is non-commercial, for him and friends, though public). Use their facts as evidence and link the source wherever it is cited. Don't copy their prose, captions or images wholesale. `catalog/holds.json` lists records kept out of the site, with reasons.
 - Vercel is connected to `jakedcl/skyinfoline`. Review changes on branch previews. The `main` branch serves the public site.
 
 ## Building photos
 
 ### Data model
-- `atlas/buildings.jsonl`: 1,952 buildings, keyed by `id` (`nyc-<uuid>`). IDs are stable; never merge two buildings only because they share an address.
-- `atlas/building-photos.jsonl`: one row per published photo, joined to a building by `entity_id`. **The first row for a building is its lead photo**; later rows fill the gallery in file order. `src/lib/catalog.ts` groups rows by `entity_id` and keeps file order, and `src/app/buildings/[id]/page.tsx` splits them into `[leadPhoto, ...galleryPhotos]`. Current order within a building: modern photo(s) first, then the 1940s tax photo, then the 1980s tax photo.
+- `catalog/buildings.jsonl`: 1,952 buildings, keyed by `id` (`nyc-<uuid>`). IDs are stable; never merge two buildings only because they share an address.
+- `catalog/building-photos.jsonl`: one row per published photo, joined to a building by `entity_id`. **The first row for a building is its lead photo**; later rows fill the gallery in file order. `src/lib/catalog.ts` groups rows by `entity_id` and keeps file order, and `src/app/buildings/[id]/page.tsx` splits them into `[leadPhoto, ...galleryPhotos]`. Current order within a building: modern photo(s) first, then the 1940s tax photo, then the 1980s tax photo.
 - Row fields (all rows have all of them): `entity_id, url, title, creator, credit, rights, license_url, depicted_date, path, width, height, alt, caption, changes`.
   - `url` is the source page (Commons file page or photos.1940s.nyc item). `path` is the absolute public R2 URL of the published copy.
   - Tax-photo `credit` reads like `<address>, <borough> (1940s tax photo), 1940s Tax Photographs, Courtesy of the Municipal Archives, City of New York`. Commons rows use `credit: "Wikimedia Commons"`, with the author in `creator`.
   - `depicted_date` is `{start, end, precision, approximate}` with `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. **Never write `00` for an unknown month or day** (for example `2020-00-00`): `showDate` in `src/lib/presentation.ts` passes it to `Intl.DateTimeFormat`, which throws "Invalid time value", and the build fails. Use `precision: "year"` with `YYYY`, or `null`.
 - Images render with `next/image` `unoptimized` (`src/components/building-photos.tsx`, `building-photo-gallery.tsx`), so they come straight from R2 and don't use Vercel Image Optimization. That quota (5,000 transformations a month) is shared across Jake's Vercel team. Keep `unoptimized`.
-- `scripts/prepare-atlas.mjs` regenerates the other atlas tables from the research release and leaves `building-photos.jsonl` alone.
+- `scripts/prepare-catalog.mjs` regenerates the other catalog tables from the research release and leaves `building-photos.jsonl` alone.
 
 ### Photo storage (Cloudflare R2)
 - Bucket `skyinfoline-photos` in the Cloudflare account **"skyinfoline"**, ID `8fae207e5b4a1719e19dea4700e7d9f1`. **Never create or upload anything in the `jakedcl` Cloudflare account.**

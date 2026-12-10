@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const summary = building.research.stage !== "source_indexed" && building.significance.reason
     ? building.significance.reason
-    : "Explore available architectural details, dates, and sources in the SkyInfoLine atlas.";
+    : "Explore available architectural details, dates, and sources in the SkyInfoLine catalog.";
   const description = `${building.canonical_name}, ${building.borough}. ${summary}`;
 
   const [photo] = getBuildingPhotos(id);

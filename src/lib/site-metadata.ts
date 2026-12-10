@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const siteOrigin = "https://skyinfoline.dcldev.com";
 export const siteName = "SkyInfoLine";
-export const homeTitle = "SkyInfoLine | New York City Building Atlas";
+export const homeTitle = "SkyInfoLine | New York City Building Catalog";
 export const homeDescription = "Find New York City buildings by name, address or map, and explore the architecture and history behind them.";
 
 const shareImage = {

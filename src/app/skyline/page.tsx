@@ -22,7 +22,7 @@ export default async function SkylinePage({ searchParams }: { searchParams: Prom
       <p className="eyebrow">Skyline photo</p>
       <h1>Lower Manhattan from Brooklyn</h1>
       <p className="district-intro">
-        {targets.length} towers in this view across the East River are matched to atlas entries. Select one to see how it was identified and open its page.
+        {targets.length} towers in this view across the East River are matched to catalog entries. Select one to see how it was identified and open its page.
       </p>
       <SkylinePhoto
         src="/nyc-skyline-from-brooklyn.jpg"

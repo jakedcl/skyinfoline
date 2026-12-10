@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  outputFileTracingIncludes: { "/*": ["./atlas/*.jsonl"] },
+  outputFileTracingIncludes: { "/*": ["./catalog/*.jsonl"] },
 };
 
 export default config;

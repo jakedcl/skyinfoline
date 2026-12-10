@@ -6,7 +6,7 @@ import { availableTypes, markersFor, searchBuildings, searchResults } from "@/li
 import { boroughs, eraNames, explorePath, statusGroupNames } from "@/lib/presentation";
 import { pageMetadata } from "@/lib/site-metadata";
 
-export const metadata = pageMetadata("/explore", "Explore the atlas", "Search and browse New York City buildings by name, address, borough, era, building type, or status.");
+export const metadata = pageMetadata("/explore", "Explore the catalog", "Search and browse New York City buildings by name, address, borough, era, building type, or status.");
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -42,7 +42,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="frame explore-page">
-      <h1>Explore the atlas</h1>
+      <h1>Explore the catalog</h1>
       <form className="filter-form" action="/explore" aria-label="Search and filter buildings">
         {view && <input type="hidden" name="view" value={view} />}
         <div className="explore-search">

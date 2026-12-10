@@ -41,7 +41,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <footer className="site-footer">
           <div className="frame footer-inner">
             <Wordmark />
-            <p>An independent architectural atlas of New York City.</p>
+            <p>An independent architectural catalog of New York City.</p>
             <nav aria-label="Site information">
               <Link href="/privacy">Privacy</Link>
               <Link href="/accessibility">Accessibility</Link>

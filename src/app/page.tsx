@@ -15,7 +15,7 @@ export default function Home() {
     <div className="frame home">
       <section className="hero" aria-labelledby="home-title">
         <div className="hero-copy">
-          <p className="eyebrow">The New York City building atlas</p>
+          <p className="eyebrow">The New York City building catalog</p>
           <h1 id="home-title">New York,<br /><em>building by building.</em></h1>
           <p className="hero-intro">
             Find the buildings you know and the ones you’ve always wondered about. Explore their architecture, history, and place in the city.
@@ -64,7 +64,7 @@ export default function Home() {
 
       <section className="featured-section" aria-labelledby="featured-title">
         <div className="section-head">
-          <h2 id="featured-title">From the atlas</h2>
+          <h2 id="featured-title">From the catalog</h2>
           <Link className="text-link" href="/explore">Browse all buildings</Link>
         </div>
         <div className="building-list">

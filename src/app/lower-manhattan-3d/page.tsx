@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/site-metadata";
 export const metadata = pageMetadata(
   "/lower-manhattan-3d",
   "Lower Manhattan in 3D",
-  "Explore atlas buildings in Lower Manhattan as approximate 3D shapes built from City outlines and roof heights.",
+  "Explore catalog buildings in Lower Manhattan as approximate 3D shapes built from City outlines and roof heights.",
 );
 
 export default async function LowerManhattan3DPage({ searchParams }: { searchParams: Promise<{ building?: string | string[] }> }) {
@@ -18,7 +18,7 @@ export default async function LowerManhattan3DPage({ searchParams }: { searchPar
       <p className="eyebrow">3D pilot</p>
       <h1>Lower Manhattan in 3D</h1>
       <p className="district-intro">
-        Atlas buildings south of Chambers Street and the Brooklyn Bridge, raised to their mapped roof heights. Select a building in the view or the list to open its page.
+        Catalog buildings south of Chambers Street and the Brooklyn Bridge, raised to their mapped roof heights. Select a building in the view or the list to open its page.
       </p>
       <District3D
         buildings={buildings}
@@ -30,7 +30,7 @@ export default async function LowerManhattan3DPage({ searchParams }: { searchPar
         <h2 id="district-notes-title">How to read this view</h2>
         <ul>
           <li>
-            <strong>Red shapes are atlas buildings.</strong> Each is a City building outline viewed from above, raised to the City’s mapped roof height. They’re approximate massing, so setbacks, crowns and spires aren’t modeled. A tower on a wide base, like the Woolworth Building, appears as one solid block. One World Trade Center stops at its roof, not its spire.
+            <strong>Red shapes are catalog buildings.</strong> Each is a City building outline viewed from above, raised to the City’s mapped roof height. They’re approximate massing, so setbacks, crowns and spires aren’t modeled. A tower on a wide base, like the Woolworth Building, appears as one solid block. One World Trade Center stops at its roof, not its spire.
           </li>
           <li>
             <strong>Gray shapes are surrounding buildings</strong> from OpenStreetMap, included for orientation only. Their heights aren’t reviewed.

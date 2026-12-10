@@ -1,11 +1,11 @@
 # Database
 
-SkyInfoLine keeps a queryable Postgres copy of the atlas in a Neon project (`skyinfoline`, in the `dcldev` organization, schema `atlas`). It has two jobs:
+SkyInfoLine keeps a queryable Postgres copy of the catalog in a Neon project (`skyinfoline`, in the `dcldev` organization, schema `catalog`). It has two jobs:
 
 1. **A searchable copy of the catalog.** Ask questions across all buildings at once: which ones lack an architect, what is within 100 m of this point, which name looks like this one.
 2. **A workbench for growing the catalog.** AI agents (and people) put *proposals* here: new buildings, new facts, new photos. Nothing a proposal contains reaches the site until someone reviews it.
 
-The `atlas/*.jsonl` files in this repo stay the source of truth, and the website still builds from them. The catalog tables can be thrown away and rebuilt from those files at any time. The workflow tables (tasks, candidates, claims) are the one thing the files do not contain, so they are the part to protect (see Backups).
+The `catalog/*.jsonl` files in this repo stay the source of truth, and the website still builds from them. The catalog tables can be thrown away and rebuilt from those files at any time. The workflow tables (tasks, candidates, claims) are the one thing the files do not contain, so they are the part to protect (see Backups).
 
 Why Postgres on Neon: PostGIS for map and distance queries, pgvector for AI search later, trigram search for fuzzy names, and Neon branches for testing a change on a copy of the data. Photos stay in Cloudflare R2; the `photos` table holds their URLs.
 
@@ -15,8 +15,8 @@ A database is a set of tables, like spreadsheets with strict columns. Each row i
 
 ```sql
 -- the 10 tallest standing buildings that have no photo
-select name, roof_height_ft from atlas.buildings b
-where status = 'standing' and not exists (select 1 from atlas.photos p where p.building_id = b.id)
+select name, roof_height_ft from catalog.buildings b
+where status = 'standing' and not exists (select 1 from catalog.photos p where p.building_id = b.id)
 order by roof_height_ft desc nulls last limit 10;
 ```
 
@@ -37,7 +37,7 @@ All need `NEON_DATABASE_URL` (the connection string from the Neon console; never
 
 ```bash
 npm run db:migrate   # create or update the structure (safe to re-run; applies only new files)
-npm run db:load      # empty the catalog tables and reload them from atlas/*.jsonl
+npm run db:load      # empty the catalog tables and reload them from catalog/*.jsonl
 npm run db:check     # integrity checks; exits 1 if anything is wrong
 npm run db:status    # completeness, open work, and what is waiting for review
 ```
@@ -46,15 +46,15 @@ The scripts talk to Neon over HTTPS, so they work where port 5432 is blocked and
 
 ## Changing the structure (migrations)
 
-Structure lives in numbered files in `db/migrations/` (`0001_baseline.sql`, `0002_workflow.sql`, …). `db:migrate` runs each file once, inside a transaction (all of it applies or none of it), and records it with a checksum in `atlas.schema_migrations`. Never edit a file that has already been applied; add the next number. Test a new migration on the Neon `staging` branch first (a copy of the data that costs nothing to break), then run it on `main`.
+Structure lives in numbered files in `db/migrations/` (`0001_baseline.sql`, `0002_workflow.sql`, …). `db:migrate` runs each file once, inside a transaction (all of it applies or none of it), and records it with a checksum in `catalog.schema_migrations`. Never edit a file that has already been applied; add the next number. Test a new migration on the Neon `staging` branch first (a copy of the data that costs nothing to break), then run it on `main`.
 
 ## Roles (who may do what)
 
 - The **owner** role (the connection string in the Neon console) changes everything. Only migrations, the loader and the reviewer use it.
-- `atlas_reader` can read the whole `atlas` schema. Use it for the website and read-only agents.
-- `atlas_agent` can read, and can add proposals: runs, tasks, candidates, claims, photo candidates. It cannot write to any catalog table, and it cannot set review fields (`match_status`, `status`, `reviewed_by`, …), so an agent can never accept its own work. `npm run db:check` verifies this.
+- `catalog_reader` can read the whole `catalog` schema. Use it for the website and read-only agents.
+- `catalog_agent` can read, and can add proposals: runs, tasks, candidates, claims, photo candidates. It cannot write to any catalog table, and it cannot set review fields (`match_status`, `status`, `reviewed_by`, …), so an agent can never accept its own work. `npm run db:check` verifies this.
 
-Both are group roles that cannot log in. To give an agent access, create a login role in the Neon console (or with the Neon API) and grant it membership: `grant atlas_agent to <login_role>;`. Give each agent its own login so its work can be traced and its access revoked alone.
+Both are group roles that cannot log in. To give an agent access, create a login role in the Neon console (or with the Neon API) and grant it membership: `grant catalog_agent to <login_role>;`. Give each agent its own login so its work can be traced and its access revoked alone.
 
 ## How agents grow the catalog
 
@@ -65,17 +65,17 @@ Both are group roles that cannot log in. To give an agent access, create a login
                                                                          photo_candidates
 ```
 
-1. **Find work.** `select * from atlas.seed_tasks();` turns every gap in `task_gaps` (no photo, no architect, no map point, no construction year, no overview, …) into an open task with a priority (iconic buildings first). Re-running is safe: it never duplicates a task and closes tasks whose gap has been filled. People can also add tasks, for example `add_building` with a lead in `payload`.
-2. **Claim a task.** An agent starts a run (`insert into atlas.agent_runs (agent, model, purpose) …`), then calls `select * from atlas.claim_next_task(<run id>, 'find_photo');`. Two agents asking at once always get different tasks. Finish with `select atlas.finish_task(<task>, <run>, 'done', 'note');` (or `blocked`, `wont_do`, or `open` to hand it back). `release_stale_tasks()` frees tasks from a crashed run.
+1. **Find work.** `select * from catalog.seed_tasks();` turns every gap in `task_gaps` (no photo, no architect, no map point, no construction year, no overview, …) into an open task with a priority (iconic buildings first). Re-running is safe: it never duplicates a task and closes tasks whose gap has been filled. People can also add tasks, for example `add_building` with a lead in `payload`.
+2. **Claim a task.** An agent starts a run (`insert into catalog.agent_runs (agent, model, purpose) …`), then calls `select * from catalog.claim_next_task(<run id>, 'find_photo');`. Two agents asking at once always get different tasks. Finish with `select catalog.finish_task(<task>, <run>, 'done', 'note');` (or `blocked`, `wont_do`, or `open` to hand it back). `release_stale_tasks()` frees tasks from a crashed run.
 3. **Check it is not already there.** Before proposing a new building, run
-   `select * from atlas.match_building(p_bin => …, p_bbl => …, p_name => …, p_address => …, p_lon => …, p_lat => …);`
+   `select * from catalog.match_building(p_bin => …, p_bbl => …, p_name => …, p_address => …, p_lon => …, p_lat => …);`
    It returns existing buildings with a score and the reasons. A BIN match is definitive; 0.8+ (for example name plus location) is very likely the same building; 0.4–0.8 needs a look; below 0.4 is a different building. A shared address alone tops out at 0.4 on purpose, because two buildings can share an address.
 4. **Propose, with a source.** Insert into:
    - `candidates`: a building that may not exist yet (name, address, BIN/BBL, point, a source and a short quote).
    - `proposed_claims`: one fact about a building or candidate. `field` is a JSON pointer into the building record (`/dates/construction`, `/architecture/building_type`, `/people`, `/fun_facts`, `/overview`); `value` is the proposed value; it needs a `source_id` from the registry or a `new_source`, plus a locator or URL, and a `confidence`.
    - `photo_candidates`: a licensed photo (Commons, Wikidata, Openverse/Flickr CC, NYC Municipal Archives only), with `identity_basis` saying how the metadata ties it to this exact building.
 5. **Review.** `npm run db:status` shows what is waiting. A reviewer sets `match_status` / `status` and the review columns (owner role only).
-6. **Publish through the repo.** Accepted proposals are written into `atlas/*.jsonl` (and photos uploaded to R2) on a branch and PR, then `npm run db:load`. The database is never edited by hand to change what the site shows.
+6. **Publish through the repo.** Accepted proposals are written into `catalog/*.jsonl` (and photos uploaded to R2) on a branch and PR, then `npm run db:load`. The database is never edited by hand to change what the site shows.
 
 The rules in `AGENTS.md` and `docs/METHODS.md` still apply to everything an agent proposes: licensed sources only, no paid services without Jake's OK, source and vintage reviewed before showing a historical location or conflicting dimension, never merge buildings only because they share an address.
 
@@ -89,7 +89,7 @@ The rules in `AGENTS.md` and `docs/METHODS.md` still apply to everything an agen
 | `fix_data` | A known mistake to correct | optional |
 | `add_building` | Research a new building from a lead | none (`payload` holds the lead) |
 
-## Tables (schema `atlas`)
+## Tables (schema `catalog`)
 
 | Table | What it holds |
 | --- | --- |
