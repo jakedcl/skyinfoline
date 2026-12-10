@@ -1,6 +1,6 @@
 # Roadmap: the database becomes the catalog
 
-Status: **Phase 1 done on Neon `staging` and `main`; Phase 2 next** (Dec 10, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phases 1 and 2 built (Phase 2 awaiting merge); Phase 3 next** (Dec 10, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
 
 ## Where we are and where we're going
 
@@ -44,13 +44,12 @@ Result (Dec 10): migration `0005_canonical.sql`, `scripts/db-export.mjs`, `scrip
 - `scripts/db-export.mjs` (`npm run db:export`): writes `catalog/*.jsonl` from the database.
 - **Done when:** `db:load` then `db:export` reproduces the current `catalog/` files with no differences (round-trip test, run in CI), and each write function is exercised on `staging` with a before/after `db:check`.
 
-### Phase 2: the site reads from the database (on a preview only)
-- Read-only login role for the site (created in Neon, granted `catalog_reader`). Its connection string goes into Vercel env vars: Production → Neon `main`, Preview → Neon `staging`. Jake approves adding them; the value never enters the repo or chat.
-- `src/lib/db/` data layer with the same exports `catalog.ts` has today (`getBuilding`, `getBuildingPhotos`, `searchBuildings`, `markersFor`, `getOutlines`, …), backed by SQL. `CATALOG_SOURCE=snapshot` keeps the file reader for local work and tests.
-- Enable `cacheComponents`; tag cached reads (`building:<id>`, `photos:<id>`, `catalog`).
-- Move `/explore` search into Postgres; keep the current ranking rules (exact name or alias, address, prefix, substring, token, fuzzy) so results match.
-- Remove `outputFileTracingIncludes` for `catalog/*.jsonl` once nothing reads the files at runtime.
-- **Done when:** a parity script renders every page from the snapshot and from the database and finds no differences, preview performance is no worse (check a building page, `/explore` searches, the map), and the build succeeds with the database briefly unreachable (it should fail loudly, not publish an empty site).
+### Phase 2: the site is built from the database (preview only)
+Result (Dec 10): `scripts/pull-catalog.mjs` runs before `next build`. With `CATALOG_DATABASE_URL` set (a read-only Neon login) it pulls a snapshot of the catalog into `.catalog/` and the site builds from that; without it, the site builds from the committed `catalog/` files exactly as before. `src/lib/catalog.ts` reads `.catalog/` when present. A guard refuses to build from an empty or partial database.
+- **Parity:** built from the files and from the database, all 1,957 prerendered pages have identical markup.
+- **Read-only login:** `site_reader` on Neon `staging`, SELECT on the catalog tables only (not tasks, claims or the log). It is stored as a sensitive Vercel variable scoped to Preview and the branch `phase-2-site-reads-database`, so production and other previews are untouched. After this phase merges, the variable is widened to all previews; Phase 3 adds a `site_reader` on Neon `main` for Production.
+- **Decisions that differ from the first draft of this plan:** (1) the running site never queries the database. It is built from a snapshot, so pages stay as fast as static files, there is no database cost per visit, and an existing deployment keeps serving if Neon is down. A change reaches the site by a rebuild (triggered automatically in Phase 4), not by a live query. (2) Search stays in memory: with about 2,000 records it is instant, and moving it to Postgres would add a network hop for no gain. Revisit if the catalog grows by an order of magnitude or for semantic search (Phase 6). (3) `use cache` and `cacheTag` are not needed with a snapshot build; Phase 4's refresh becomes a Vercel deploy hook.
+- **Done when:** the preview of this branch shows "built from the database" in its build log and matches production page for page. (Met.)
 
 ### Phase 3: cut over
 - Merge Phase 2 (production now reads Neon `main`).

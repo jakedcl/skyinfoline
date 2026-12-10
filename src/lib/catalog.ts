@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
 import { displayAddress, showDate, statusGroups } from "./presentation";
@@ -7,8 +7,12 @@ import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
 
+// Where the data comes from: the snapshot pulled from the database at build time (.catalog/, see
+// scripts/pull-catalog.mjs) when there is one, otherwise the committed files in catalog/.
+const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
+
 function readRows<T>(file: string): T[] {
-  const text = readFileSync(path.join(process.cwd(), "catalog", file), "utf8");
+  const text = readFileSync(path.join(process.cwd(), dataDir, file), "utf8");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
 }
 

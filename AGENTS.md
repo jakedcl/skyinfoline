@@ -13,6 +13,7 @@ SkyInfoLine is a sourced architectural catalog of New York City. Live at https:/
 
 ## Commands
 - `npm ci`, `npm run dev`, `npm run check`. Use the Node version in `.nvmrc`.
+- Builds read `catalog/*.jsonl`, or a snapshot of the database when `CATALOG_DATABASE_URL` (a read-only Neon login, set only in Vercel Preview for now) is present. See docs/DATABASE.md.
 
 ## Methods
 - [docs/METHODS.md](docs/METHODS.md): how to add or verify a building and how to find, check and publish photos.

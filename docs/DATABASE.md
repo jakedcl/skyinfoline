@@ -65,6 +65,10 @@ A building's complete record lives in `buildings.profile` (JSON, the same shape 
 
 `change_log` has one row per change: table, row, field, old and new value, the claim and agent run behind it, and who approved. Agents cannot run these functions (`db:check` verifies it). Editing `profile` by hand is possible for the owner but is not logged; if you do, run `select catalog.refresh_buildings(array['<id>'])` afterwards.
 
+## How the site gets its data
+
+`npm run build` first runs `scripts/pull-catalog.mjs`. If `CATALOG_DATABASE_URL` (a read-only login, member of `catalog_reader` or created read-only) is set, it pulls a snapshot of the catalog from Neon into `.catalog/` (git-ignored) and the site builds from that. If it is not set, the site builds from the committed `catalog/` files. The running site never connects to the database. Set the variable in Vercel (Preview now; Production at Phase 3 of `docs/ROADMAP.md`). Locally you do not need it.
+
 ## Roles (who may do what)
 
 - The **owner** role (the connection string in the Neon console) changes everything. Only migrations, the loader and the reviewer use it.
