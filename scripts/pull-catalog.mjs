@@ -4,7 +4,7 @@
 //   - not set: build from the committed files in catalog/ (local development, forks, production until Phase 3).
 // The site itself only ever reads files, so a running site never needs the database.
 // CATALOG_DATABASE_URL must be a read-only login (member of catalog_reader). Never commit it.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "./lib/neon-sql.mjs";
