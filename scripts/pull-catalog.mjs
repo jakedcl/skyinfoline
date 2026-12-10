@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Runs before `next build` (npm "prebuild"). Chooses where the site's data comes from:
+//   - CATALOG_DATABASE_URL set: pull a snapshot from the database into .catalog/ and build from that.
+//   - not set: build from the committed files in catalog/ (local development, forks, production until Phase 3).
+// The site itself only ever reads files, so a running site never needs the database.
+// CATALOG_DATABASE_URL must be a read-only login (member of catalog_reader). Never commit it.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { connect } from "./lib/neon-sql.mjs";
+import { buildCatalogFiles } from "./lib/catalog-export.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const out = join(root, ".catalog");
+rmSync(out, { recursive: true, force: true });
+
+const url = process.env.CATALOG_DATABASE_URL;
+if (!url) {
+  console.log("[catalog] CATALOG_DATABASE_URL not set: building from the committed files in catalog/");
+  process.exit(0);
+}
+
+const count = (name) => readFileSync(join(root, "catalog", name), "utf8").split("\n").filter(Boolean).length;
+const files = await buildCatalogFiles(connect(url).sql);
+const lines = (name) => files[name].split("\n").filter(Boolean).length;
+
+// Guard: never publish a site built from an empty or half-loaded database.
+const committed = count("buildings.jsonl");
+if (lines("buildings.jsonl") < committed * 0.9) {
+  console.error(`[catalog] The database returned ${lines("buildings.jsonl")} buildings but catalog/ has ${committed}. Refusing to build from it.`);
+  process.exit(1);
+}
+if (lines("building-photos.jsonl") < count("building-photos.jsonl") * 0.9 || lines("source-registry.jsonl") < 1) {
+  console.error("[catalog] The database snapshot is missing photos or sources. Refusing to build from it.");
+  process.exit(1);
+}
+
+mkdirSync(out, { recursive: true });
+for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text);
+console.log(`[catalog] built from the database: ${lines("buildings.jsonl")} buildings, ${lines("building-photos.jsonl")} photos`);
