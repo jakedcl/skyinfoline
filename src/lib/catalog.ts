@@ -4,11 +4,11 @@ import { typeGroup, typeGroups } from "./building-types";
 import { displayAddress, showDate, statusGroups } from "./presentation";
 import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
-  AtlasGeometry, AtlasMarkers, AtlasOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
+  CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
 
 function readRows<T>(file: string): T[] {
-  const text = readFileSync(path.join(process.cwd(), "atlas", file), "utf8");
+  const text = readFileSync(path.join(process.cwd(), "catalog", file), "utf8");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
 }
 
@@ -29,7 +29,7 @@ const context = readRows<Building>("context-entities.jsonl");
 const sources = new Map(readRows<Source>("source-registry.jsonl").map((source) => [source.source_id, source]));
 const statusHistory = indexBy(readRows<StatusEvent>("status-history.jsonl"), (event) => event.entity_id);
 const buildingPhotos = indexBy(readRows<BuildingPhoto>("building-photos.jsonl"), (photo) => photo.entity_id);
-let outlineIndex: Map<string, AtlasGeometry[]> | undefined;
+let outlineIndex: Map<string, CatalogGeometry[]> | undefined;
 
 export const publicBuildings = catalog.filter((record) =>
   record.borough &&
@@ -42,7 +42,7 @@ const buildingsById = new Map(publicBuildings.map((record) => [record.id, record
 const linkTargets = new Map([...context, ...publicBuildings].map((record) => [record.id, record]));
 
 if (new Set([...catalog, ...context].map((record) => record.id)).size !== catalog.length + context.length) {
-  throw new Error("The atlas contains a duplicate canonical ID.");
+  throw new Error("The catalog contains a duplicate canonical ID.");
 }
 
 const names = new Intl.Collator("en-US", { numeric: true });
@@ -152,7 +152,7 @@ export function searchResults(matches: ReturnType<typeof searchBuildings>) {
   return matches.map(({ record, alias }) => summarize(record, alias));
 }
 
-export function markersFor(records: Building[]): AtlasMarkers {
+export function markersFor(records: Building[]): CatalogMarkers {
   return {
     type: "FeatureCollection",
     features: records.flatMap((record) => {
@@ -169,7 +169,7 @@ export function markersFor(records: Building[]): AtlasMarkers {
 }
 
 function shapesFor(id: string) {
-  outlineIndex ??= indexBy(readRows<AtlasGeometry>("building-geometry.jsonl"), (shape) => shape.entity_id);
+  outlineIndex ??= indexBy(readRows<CatalogGeometry>("building-geometry.jsonl"), (shape) => shape.entity_id);
   const shapes = outlineIndex.get(id)?.filter((item) => item.role === "mapped_outline") ?? [];
   const current = shapes.filter((item) => item.condition === "current_source");
   return current.length ? current : shapes;
@@ -182,7 +182,7 @@ export function getLocation(record: Building) {
   return { point, isArchived, evidence: shapes.flatMap((shape) => shape.evidence) };
 }
 
-function pointFromArchive(outline: AtlasGeometry) {
+function pointFromArchive(outline: CatalogGeometry) {
   const vertices = outline.geometry.type === "MultiPolygon"
     ? outline.geometry.coordinates.flat(2)
     : outline.geometry.coordinates.flat();
@@ -197,7 +197,7 @@ function pointFromArchive(outline: AtlasGeometry) {
   };
 }
 
-export function getOutlines(id: string): AtlasOutlines | undefined {
+export function getOutlines(id: string): CatalogOutlines | undefined {
   const shapes = shapesFor(id);
   if (!shapes.length) return undefined;
   return {

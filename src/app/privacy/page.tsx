@@ -6,11 +6,11 @@ export default function PrivacyPage() {
   return (
     <article className="frame message-page policy-page">
       <h1>Privacy policy</h1>
-      <p>SkyInfoLine is a public architectural atlas. You can read building pages, search, and use the map without creating an account.</p>
+      <p>SkyInfoLine is a public architectural catalog. You can read building pages, search, and use the map without creating an account.</p>
 
       <section aria-labelledby="privacy-requests">
         <h2 id="privacy-requests">Website requests</h2>
-        <p>When you search or filter the atlas, those values go in the page URL so you can return to your results or share them. Vercel hosts the site and processes web requests to serve pages, protect the service, and troubleshoot problems. Request information may include your IP address and the URL requested.</p>
+        <p>When you search or filter the catalog, those values go in the page URL so you can return to your results or share them. Vercel hosts the site and processes web requests to serve pages, protect the service, and troubleshoot problems. Request information may include your IP address and the URL requested.</p>
         <p><a href="https://vercel.com/legal/privacy-notice">Vercel privacy notice</a></p>
       </section>
 

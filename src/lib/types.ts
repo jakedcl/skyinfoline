@@ -1,6 +1,6 @@
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 
-export type AtlasDate = {
+export type CatalogDate = {
   start: string | null;
   end: string | null;
   precision: string;
@@ -31,7 +31,7 @@ export type BuildingPhoto = {
   credit: string | null;
   rights: string;
   license_url: string | null;
-  depicted_date: AtlasDate | null;
+  depicted_date: CatalogDate | null;
   path: string;
   width: number;
   height: number;
@@ -40,7 +40,7 @@ export type BuildingPhoto = {
   changes: string | null;
 };
 
-export type AtlasPoint = {
+export type CatalogPoint = {
   lon: number;
   lat: number;
   method: string;
@@ -48,7 +48,7 @@ export type AtlasPoint = {
   as_of: string | null;
 };
 
-export type AtlasGeometry = {
+export type CatalogGeometry = {
   entity_id: string;
   geometry: MultiPolygon | Polygon;
   condition: string;
@@ -56,12 +56,12 @@ export type AtlasGeometry = {
   evidence: Evidence[];
 };
 
-export type TimelineEvent = { type: string; date: AtlasDate | null; description: string };
+export type TimelineEvent = { type: string; date: CatalogDate | null; description: string };
 export type StatusEvent = {
   entity_id: string;
   status: string;
   event: string;
-  date: AtlasDate | null;
+  date: CatalogDate | null;
   date_role: string;
   is_catalog_summary: boolean;
   basis: string | null;
@@ -77,10 +77,10 @@ export type Building = {
   borough: string;
   neighborhood: string | null;
   addresses: { text: string; kind: string }[] | null;
-  status: { value: string; as_of: AtlasDate | null; basis: string | null } | null;
-  dates: Record<string, AtlasDate | null>;
+  status: { value: string; as_of: CatalogDate | null; basis: string | null } | null;
+  dates: Record<string, CatalogDate | null>;
   era: string | null;
-  spatial: { point: AtlasPoint | null } | null;
+  spatial: { point: CatalogPoint | null } | null;
   measurements: {
     heights: { type: string; value: number; unit: string; reference: string | null; condition: string }[] | null;
     floor_counts: { type: string; value: number; condition: string; note: string | null }[] | null;
@@ -93,7 +93,7 @@ export type Building = {
     design_features: string[] | null;
     engineering_features: string[] | null;
   } | null;
-  use: { original: string[] | null; current: string[] | null; as_of: AtlasDate | null } | null;
+  use: { original: string[] | null; current: string[] | null; as_of: CatalogDate | null } | null;
   people: { name: string; role: string }[] | null;
   chronology: TimelineEvent[] | null;
   records_and_firsts: string[] | null;
@@ -120,8 +120,8 @@ export type BuildingSummary = {
 };
 
 export type MapMarker = { id: string; name: string; status: string };
-export type AtlasMarkers = FeatureCollection<Point, MapMarker>;
-export type AtlasOutlines = FeatureCollection<Polygon | MultiPolygon>;
+export type CatalogMarkers = FeatureCollection<Point, MapMarker>;
+export type CatalogOutlines = FeatureCollection<Polygon | MultiPolygon>;
 
 export type ImageBox = { left: number; top: number; right: number; bottom: number };
 
@@ -137,7 +137,7 @@ export type VisualTarget = {
 export type ViewObservation = {
   id: string;
   kind: string;
-  captured_on: AtlasDate | null;
+  captured_on: CatalogDate | null;
   media: { title: string; item_url: string; creator: string | null; rights: string; license_url: string | null } | null;
   targets: VisualTarget[];
   evidence: Evidence[];

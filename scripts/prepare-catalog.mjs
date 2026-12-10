@@ -2,9 +2,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const input = process.argv[2];
-const destination = process.argv[3] ?? "atlas";
+const destination = process.argv[3] ?? "catalog";
 if (!input || resolve(input) === resolve(destination)) {
-  throw new Error("Usage: node scripts/prepare-atlas.mjs PATH_TO_ATLAS_RELEASE [OUTPUT]");
+  throw new Error("Usage: node scripts/prepare-catalog.mjs PATH_TO_CATALOG_RELEASE [OUTPUT]");
 }
 
 async function readRows(directory, filename) {
@@ -22,9 +22,9 @@ const [buildings, context, events, shapes, registry, enrichments, viewpoints, ho
   readRows("data", "status-history.jsonl"),
   readRows("data", "building-geometry.jsonl"),
   readRows("research", "source-registry.jsonl"),
-  readFile(new URL("../atlas/profile-enrichments.json", import.meta.url), "utf8").then(JSON.parse),
-  readFile(new URL("../atlas/viewpoints.jsonl", import.meta.url), "utf8").then(parseRows),
-  readFile(new URL("../atlas/holds.json", import.meta.url), "utf8").then(JSON.parse),
+  readFile(new URL("../catalog/profile-enrichments.json", import.meta.url), "utf8").then(JSON.parse),
+  readFile(new URL("../catalog/viewpoints.jsonl", import.meta.url), "utf8").then(parseRows),
+  readFile(new URL("../catalog/holds.json", import.meta.url), "utf8").then(JSON.parse),
 ]);
 
 const heldIdentityFlags = new Set(["possible_overlapping_lpc_identity", "lpc_action_scope_unresolved"]);

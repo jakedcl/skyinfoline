@@ -1,6 +1,6 @@
 # Methods: adding buildings and finding photos
 
-One place for the working methods behind the atlas. `AGENTS.md` has the rules and data model; this file has the steps. Update it when a method changes.
+One place for the working methods behind the catalog. `AGENTS.md` has the rules and data model; this file has the steps. Update it when a method changes.
 
 ## Sources
 
@@ -24,7 +24,7 @@ Network access to NYC Open Data and GeoSearch works from the cloud sessions. Exp
 4. **Decide the status.**
    - Standing: the lot holds a building whose City year matches the source's era, and the footprint is unique.
    - Replaced or demolished: the City year on the lot is much later than the source's era (for the 1874–1900 museum records, after 1910).
-   - Contradicted: a source says standing, but City records show a later building. Keep it off the site with a reason in `atlas/holds.json`.
+   - Contradicted: a source says standing, but City records show a later building. Keep it off the site with a reason in `catalog/holds.json`.
    - Two source records on one footprint: don't publish both as the same building without a source that tells them apart.
 5. **Write the seed rows** in the research folder (`research/`):
    - `curated.psv`: `key|name|borough|type|tier|status|status_date|date_kind|date|source_ids|tags|reason`. Use `ten:<tile>` for museum records. A `~` before the date marks it approximate.
@@ -34,7 +34,7 @@ Network access to NYC Open Data and GeoSearch works from the cloud sessions. Exp
    - Footprints under 400 ft are not in the raw tall-building file. Add their rows (with `the_geom`) to `inputs/source/foot-curated.json` and update its checksum in `research/snapshot-manifest.json`.
 6. **Keep conflicts.** When the City and another source disagree on height or year, record both values. Don't pick one.
 7. **Rebuild** in a temporary folder (steps in the research folder's README), then compare against the current release: count new IDs, changed existing records and removed IDs. Expect zero removed published IDs.
-8. **Regenerate the website** with `node scripts/prepare-atlas.mjs <release>` and run `npm run check`.
+8. **Regenerate the website** with `node scripts/prepare-catalog.mjs <release>` and run `npm run check`.
 9. **Review** on the branch preview: search, the building page, the map pin and outline, and the 3D view for standing buildings inside its district.
 10. **Hand back the research changes.** The research folder is not a repo. Give Jake the changed seed tables and the rebuilt release.
 
@@ -61,11 +61,11 @@ Not allowed: Google Images, Street View, real-estate sites. Never contact photog
 1. Convert to WebP, at most 1200 px on the long side, quality 80. Apply EXIF orientation, then strip metadata.
 2. Upload to R2 bucket `skyinfoline-photos` (account "skyinfoline") at `building-photos/<building id>/<file>.webp`, with `Cache-Control: public, max-age=31536000, immutable`. Never overwrite a key; use a new file name. Use the bucket-scoped R2 API token through an S3 client. Never use the `jakedcl` Cloudflare account.
 3. HEAD-check every uploaded URL at concurrency 8 or less. A 429 from `r2.dev` is throttling.
-4. Add rows to `atlas/building-photos.jsonl` with every field. The first row per building is the lead photo: modern photo(s) first, then the 1940s tax photo, then the 1980s one.
+4. Add rows to `catalog/building-photos.jsonl` with every field. The first row per building is the lead photo: modern photo(s) first, then the 1940s tax photo, then the 1980s one.
 5. `depicted_date` uses `YYYY`, `YYYY-MM` or `YYYY-MM-DD` only. Never `00` for an unknown month or day: it breaks the build.
 6. Open a PR and check the preview pages.
 
 ## Status files
 
-- `atlas/holds.json`: records kept off the site, with reasons.
+- `catalog/holds.json`: records kept off the site, with reasons.
 - Photo-pass working data, review decisions and scripts are in the `skyinfoline-handoff-v2` package. Many scripts there have hard-coded `/workspace/...` paths from the old machine.

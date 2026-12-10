@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { blankStyle, baseStyle } from "@/lib/map-style";
 import { buildingPath } from "@/lib/presentation";
 import { StatusLabel } from "./building-row";
-import type { AtlasMarkers, AtlasOutlines, MapMarker } from "@/lib/types";
+import type { CatalogMarkers, CatalogOutlines, MapMarker } from "@/lib/types";
 
 type Camera = { center: [number, number]; zoom: number };
 type Props = {
-  markers: AtlasMarkers;
-  outlines?: AtlasOutlines;
+  markers: CatalogMarkers;
+  outlines?: CatalogOutlines;
   back?: string;
   detail?: boolean;
 };
@@ -73,25 +73,25 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
 
       map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
 
-      const addAtlasLayers = () => {
-        if (map.getSource("atlas")) return;
+      const addCatalogLayers = () => {
+        if (map.getSource("catalog")) return;
         if (outlines) {
-          map.addSource("atlas-outline", { type: "geojson", data: outlines });
+          map.addSource("catalog-outline", { type: "geojson", data: outlines });
           map.addLayer({
-            id: "atlas-outline-fill", source: "atlas-outline", type: "fill",
+            id: "catalog-outline-fill", source: "catalog-outline", type: "fill",
             paint: { "fill-color": "#ae4d30", "fill-opacity": 0.24 },
           });
           map.addLayer({
-            id: "atlas-outline-line", source: "atlas-outline", type: "line",
+            id: "catalog-outline-line", source: "catalog-outline", type: "line",
             paint: { "line-color": "#8c3521", "line-width": 2 },
           });
         }
-        map.addSource("atlas", {
+        map.addSource("catalog", {
           type: "geojson", data: markers, cluster: !detail, clusterRadius: 46, clusterMaxZoom: 14,
-          attribution: "Building locations: SkyInfoLine atlas sources",
+          attribution: "Building locations: SkyInfoLine catalog sources",
         });
         map.addLayer({
-          id: "clusters", source: "atlas", type: "circle", filter: ["has", "point_count"],
+          id: "clusters", source: "catalog", type: "circle", filter: ["has", "point_count"],
           paint: {
             "circle-color": "#305a53", "circle-opacity": 0.94,
             "circle-radius": ["step", ["get", "point_count"], 17, 25, 21, 100, 26],
@@ -99,12 +99,12 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
           },
         });
         map.addLayer({
-          id: "cluster-count", source: "atlas", type: "symbol", filter: ["has", "point_count"],
+          id: "cluster-count", source: "catalog", type: "symbol", filter: ["has", "point_count"],
           layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12 },
           paint: { "text-color": "#fff" },
         });
         map.addLayer({
-          id: "atlas-point", source: "atlas", type: "circle", filter: ["!", ["has", "point_count"]],
+          id: "catalog-point", source: "catalog", type: "circle", filter: ["!", ["has", "point_count"]],
           paint: {
             "circle-color": [
               "match", ["get", "status"], ["demolished", "destroyed", "lost_unspecified"], "#8b622f",
@@ -118,7 +118,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
 
       const layerReady = () => {
         if (cancelled) return;
-        addAtlasLayers();
+        addCatalogLayers();
         if (initialized) return;
         initialized = true;
         if (!saved && markers.features.length > 1) {
@@ -135,7 +135,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       if (!detail) {
         map.on("click", "clusters", async (event) => {
           const id = event.features?.[0]?.properties.cluster_id;
-          const source = map.getSource<import("maplibre-gl").GeoJSONSource>("atlas");
+          const source = map.getSource<import("maplibre-gl").GeoJSONSource>("catalog");
           if (id === undefined || !source) return;
           try {
             const zoom = await source.getClusterExpansionZoom(id);
@@ -144,12 +144,12 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
             // The cluster may have changed during zoom or navigation.
           }
         });
-        map.on("click", "atlas-point", (event) => {
+        map.on("click", "catalog-point", (event) => {
           const properties = event.features?.[0]?.properties;
           if (properties?.id) setSelection({ id: properties.id, name: properties.name, status: properties.status });
         });
-        map.on("mouseenter", ["atlas-point", "clusters"], () => { map.getCanvas().style.cursor = "pointer"; });
-        map.on("mouseleave", ["atlas-point", "clusters"], () => { map.getCanvas().style.cursor = ""; });
+        map.on("mouseenter", ["catalog-point", "clusters"], () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", ["catalog-point", "clusters"], () => { map.getCanvas().style.cursor = ""; });
       }
 
       if (storageKey) {
@@ -185,7 +185,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
           setLoadState("error");
           return;
         }
-        if (online && !map.getSource("atlas")) fallBack();
+        if (online && !map.getSource("catalog")) fallBack();
       });
     }).catch(() => {
       if (!cancelled) setLoadState("error");
@@ -201,7 +201,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
     <div className={detail ? "map-panel map-detail" : "map-panel"}>
       <div className="map-canvas" ref={container} role="region" aria-label={detail ? "Building location map" : "Building results map"} />
       {loadState === "loading" && <p className="map-notice" role="status">Loading map…</p>}
-      {loadState === "fallback" && <p className="map-notice" role="status">Basemap unavailable. Atlas locations are still shown.</p>}
+      {loadState === "fallback" && <p className="map-notice" role="status">Basemap unavailable. Catalog locations are still shown.</p>}
       {loadState === "error" && <p className="map-notice" role="status">The map couldn’t load on this device.</p>}
       {selection && (
         <div className="map-selection" aria-live="polite">

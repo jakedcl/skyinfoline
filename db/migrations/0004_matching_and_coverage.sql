@@ -1,5 +1,5 @@
 -- 0004 matching and coverage: the tools that make growing the catalog systematic.
---   match_building()   "is this already in the atlas?"  (used before adding anything new)
+--   match_building()   "is this already in the catalog?"  (used before adding anything new)
 --   building_coverage  how complete each building's record is
 --   task_gaps          the list of missing facts, turned into agent work by seed_tasks()
 --   claim_next_task()  hands an agent the next job; two agents can never get the same one
@@ -16,7 +16,7 @@ create function match_building(
   p_bin text default null, p_bbl text default null, p_name text default null,
   p_address text default null, p_lon double precision default null, p_lat double precision default null
 ) returns table (building_id text, name text, score numeric, reasons text)
-language sql stable set search_path = atlas, public as $$
+language sql stable set search_path = catalog, public as $$
   with pt as (
     select case when p_lon is not null and p_lat is not null
                 then st_setsrid(st_makepoint(p_lon, p_lat), 4326) end as g
@@ -113,7 +113,7 @@ select kind, building_id, field, pri as priority,
 -- Turns today's gaps into open tasks and closes tasks whose gap has been filled. Safe to re-run.
 -- Only touches tasks it created itself (payload.seeded = true), never hand-made ones.
 create function seed_tasks() returns table (opened integer, closed integer)
-language plpgsql set search_path = atlas, public as $$
+language plpgsql set search_path = catalog, public as $$
 declare n_open integer; n_closed integer;
 begin
   insert into tasks (kind, building_id, field, priority, dedupe_key, payload)
@@ -134,7 +134,7 @@ $$;
 -- agents asking at the same moment each get a different task. Returns no row when the queue is empty.
 create function claim_next_task(p_run bigint, p_kind text default null)
 returns setof tasks
-language sql security definer set search_path = atlas, public as $$
+language sql security definer set search_path = catalog, public as $$
   update tasks set status = 'claimed', claimed_by = p_run, claimed_at = now()
    where id = (select id from tasks
                 where status = 'open' and (p_kind is null or kind = p_kind)
@@ -147,7 +147,7 @@ $$;
 -- Closes a task the caller holds. p_status is one of done, blocked, wont_do (or open to hand it back).
 create function finish_task(p_task bigint, p_run bigint, p_status text, p_note text default null)
 returns void
-language plpgsql security definer set search_path = atlas, public as $$
+language plpgsql security definer set search_path = catalog, public as $$
 begin
   if p_status not in ('done','blocked','wont_do','open') then
     raise exception 'finish_task: status must be done, blocked, wont_do or open';
@@ -165,7 +165,7 @@ $$;
 
 -- Frees tasks whose agent went quiet (a crashed run), so someone else can pick them up.
 create function release_stale_tasks(p_older_than interval default interval '2 hours') returns integer
-language plpgsql security definer set search_path = atlas, public as $$
+language plpgsql security definer set search_path = catalog, public as $$
 declare n integer;
 begin
   update tasks set status = 'open', claimed_by = null, claimed_at = null
@@ -177,5 +177,5 @@ $$;
 
 revoke all on function claim_next_task(bigint, text), finish_task(bigint, bigint, text, text),
                        release_stale_tasks(interval), seed_tasks() from public;
-grant execute on function match_building(text, text, text, text, double precision, double precision) to atlas_reader;
-grant execute on function claim_next_task(bigint, text), finish_task(bigint, bigint, text, text) to atlas_agent;
+grant execute on function match_building(text, text, text, text, double precision, double precision) to catalog_reader;
+grant execute on function claim_next_task(bigint, text), finish_task(bigint, bigint, text, text) to catalog_agent;

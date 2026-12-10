@@ -1,7 +1,7 @@
-// Reloads the catalog tables in the SkyInfoLine Postgres database from the atlas/*.jsonl files.
+// Reloads the catalog tables in the SkyInfoLine Postgres database from the catalog/*.jsonl files.
 // The JSONL files stay the source of truth; the database copy exists so the data can be queried.
 //
-//   NEON_DATABASE_URL='postgresql://user:pass@host/db?sslmode=require' node scripts/load-atlas-db.mjs
+//   NEON_DATABASE_URL='postgresql://user:pass@host/db?sslmode=require' node scripts/load-catalog-db.mjs
 //
 // Run `node scripts/db-migrate.mjs` first: this script only loads data, it never changes the
 // structure. It empties the catalog tables and refills them (the workflow tables such as tasks,
@@ -17,7 +17,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { sql } = connect();
 
 const readJsonl = (name) =>
-  readFileSync(join(root, "atlas", name), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  readFileSync(join(root, "catalog", name), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
 const year = (d) => {
   const m = /^(\d{4})/.exec(d?.start ?? "");
@@ -61,7 +61,7 @@ async function insertRows(table, columnsSpec, rows, chunkBytes = 1_500_000) {
   const flush = async () => {
     if (!chunk.length) return;
     await sql(
-      `insert into atlas.${table} (${cols}) select ${select} from jsonb_to_recordset($1::jsonb) as x(${defs})`,
+      `insert into catalog.${table} (${cols}) select ${select} from jsonb_to_recordset($1::jsonb) as x(${defs})`,
       [JSON.stringify(chunk)],
     );
     chunk = [];
@@ -78,16 +78,16 @@ async function insertRows(table, columnsSpec, rows, chunkBytes = 1_500_000) {
 }
 
 // ---- start: check migrations ran, record the load, empty the catalog tables
-const mig = await sql("select to_regclass('atlas.schema_migrations') as t");
-if (!mig.rows[0].t) throw new Error("No atlas schema. Run: node scripts/db-migrate.mjs");
+const mig = await sql("select to_regclass('catalog.schema_migrations') as t");
+if (!mig.rows[0].t) throw new Error("No catalog schema. Run: node scripts/db-migrate.mjs");
 let commit = null;
 try { commit = execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim(); } catch {}
-const { rows: [run] } = await sql("insert into atlas.load_runs (git_commit) values ($1) returning id", [commit]);
+const { rows: [run] } = await sql("insert into catalog.load_runs (git_commit) values ($1) returning id", [commit]);
 console.log(`Load #${run.id} (commit ${commit ?? "unknown"}). Emptying catalog tables...`);
 await sql(
-  `truncate atlas.sources, atlas.buildings, atlas.building_names, atlas.building_addresses, atlas.building_identifiers,
-            atlas.evidence, atlas.alternatives, atlas.building_events, atlas.building_people, atlas.building_relationships,
-            atlas.status_history, atlas.geometries, atlas.photos, atlas.holds, atlas.viewpoints restart identity cascade`,
+  `truncate catalog.sources, catalog.buildings, catalog.building_names, catalog.building_addresses, catalog.building_identifiers,
+            catalog.evidence, catalog.alternatives, catalog.building_events, catalog.building_people, catalog.building_relationships,
+            catalog.status_history, catalog.geometries, catalog.photos, catalog.holds, catalog.viewpoints restart identity cascade`,
 );
 
 // ---- sources
@@ -170,7 +170,7 @@ await insertRows(
 );
 // Map points are set in a second step so the main insert stays simple.
 await sql(
-  `update atlas.buildings b set point = st_setsrid(st_makepoint(x.lon, x.lat), 4326)
+  `update catalog.buildings b set point = st_setsrid(st_makepoint(x.lon, x.lat), 4326)
    from jsonb_to_recordset($1::jsonb) as x(id text, lon double precision, lat double precision) where b.id = x.id`,
   [JSON.stringify(rows.buildings.filter((r) => r.lon != null && r.lat != null).map((r) => ({ id: r.id, lon: r.lon, lat: r.lat })))],
 );
@@ -225,16 +225,16 @@ await insertRows(
 );
 
 // ---- holds and viewpoints
-const holds = JSON.parse(readFileSync(join(root, "atlas", "holds.json"), "utf8"));
+const holds = JSON.parse(readFileSync(join(root, "catalog", "holds.json"), "utf8"));
 await insertRows("holds", [["building_id", "text"], ["name", "text"], ["reason", "text"]], Object.entries(holds).map(([id, h]) => ({ building_id: id, name: h.name ?? null, reason: h.reason })));
 const viewpoints = readJsonl("viewpoints.jsonl").map((v) => ({ id: v.id, name: v.name ?? null, kind: v.kind ?? null, description: v.location_description ?? null, data: v }));
 await insertRows("viewpoints", [["id", "text"], ["name", "text"], ["kind", "text"], ["description", "text"], ["data", "jsonb"]], viewpoints);
 
 const { rows: counts } = await sql(
-  `select 'buildings' t, count(*) n from atlas.buildings union all select 'photos', count(*) from atlas.photos
-   union all select 'evidence', count(*) from atlas.evidence union all select 'identifiers', count(*) from atlas.building_identifiers`,
+  `select 'buildings' t, count(*) n from catalog.buildings union all select 'photos', count(*) from catalog.photos
+   union all select 'evidence', count(*) from catalog.evidence union all select 'identifiers', count(*) from catalog.building_identifiers`,
 );
-await sql("update atlas.load_runs set finished_at = now(), counts = $2::jsonb where id = $1", [
+await sql("update catalog.load_runs set finished_at = now(), counts = $2::jsonb where id = $1", [
   run.id,
   JSON.stringify(Object.fromEntries(counts.map((r) => [r.t, Number(r.n)]))),
 ]);

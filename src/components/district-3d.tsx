@@ -9,7 +9,7 @@ import type { DistrictBuilding, DistrictShapes } from "@/lib/district";
 
 const pagePath = "/lower-manhattan-3d";
 const cameraKey = "skyinfoline-3d:lower-manhattan";
-const atlasColor = "#b4543a";
+const catalogColor = "#b4543a";
 const selectedColor = "#2f5b52";
 
 type Camera = { center: [number, number]; zoom: number; pitch: number; bearing: number };
@@ -44,7 +44,7 @@ function backPath(id: string | null) {
 }
 
 function colorFor(id: string | null): ExpressionSpecification {
-  return ["case", ["==", ["get", "id"], id ?? ""], selectedColor, atlasColor];
+  return ["case", ["==", ["get", "id"], id ?? ""], selectedColor, catalogColor];
 }
 
 function contextOpacity(id: string | null) {
@@ -231,9 +231,9 @@ export function District3D({ buildings, shapes, boundary, initialId }: Props) {
   return (
     <div className="district-layout">
       <div className="map-panel district-map">
-        <div className="map-canvas" ref={container} role="region" aria-label="3D view of Lower Manhattan atlas buildings" />
+        <div className="map-canvas" ref={container} role="region" aria-label="3D view of Lower Manhattan catalog buildings" />
         {loadState === "loading" && <p className="map-notice" role="status">Loading 3D view…</p>}
-        {loadState === "fallback" && <p className="map-notice" role="status">Basemap unavailable. Atlas buildings are still shown.</p>}
+        {loadState === "fallback" && <p className="map-notice" role="status">Basemap unavailable. Catalog buildings are still shown.</p>}
         {loadState === "error" && <p className="map-notice" role="status">The 3D view couldn’t load on this device. Use the building list.</p>}
         {selected && (
           <div className="map-selection" aria-live="polite" ref={selectionCard}>
@@ -247,7 +247,7 @@ export function District3D({ buildings, shapes, boundary, initialId }: Props) {
         )}
       </div>
       <section className="district-list" aria-labelledby="district-list-title">
-        <h2 id="district-list-title">{buildings.length} atlas buildings, tallest first</h2>
+        <h2 id="district-list-title">{buildings.length} catalog buildings, tallest first</h2>
         <ol>
           {buildings.map((building) => (
             <li key={building.id}>

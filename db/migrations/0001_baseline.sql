@@ -1,14 +1,14 @@
 -- 0001 baseline: the catalog tables (Postgres 17, Neon).
--- The atlas/*.jsonl files in this repo stay the source of truth. These tables are a
--- queryable copy loaded by scripts/load-atlas-db.mjs, so they can always be rebuilt.
+-- The catalog/*.jsonl files in this repo stay the source of truth. These tables are a
+-- queryable copy loaded by scripts/load-catalog-db.mjs, so they can always be rebuilt.
 -- Extensions: postgis (maps), vector (AI search, later), pg_trgm (fuzzy name search).
--- The migration runner (scripts/db-migrate.mjs) creates the `atlas` schema and sets the search path.
+-- The migration runner (scripts/db-migrate.mjs) creates the `catalog` schema and sets the search path.
 
 create extension if not exists postgis with schema public;
 create extension if not exists vector with schema public;
 create extension if not exists pg_trgm with schema public;
 
--- Where facts come from. One row per cited source (atlas/source-registry.jsonl).
+-- Where facts come from. One row per cited source (catalog/source-registry.jsonl).
 create table sources (
   source_id text primary key,
   title     text not null,
@@ -21,7 +21,7 @@ create table sources (
 -- The common fields are real columns so they can be filtered and indexed.
 -- `profile` keeps the complete original record, so nothing is lost.
 create table buildings (
-  id                 text primary key,                    -- stable atlas ID, nyc-<uuid>. Never reused or merged.
+  id                 text primary key,                    -- stable catalog ID, nyc-<uuid>. Never reused or merged.
   entity_kind        text not null default 'building' check (entity_kind in ('building','context')),
   name               text not null,
   borough            text,
@@ -47,7 +47,7 @@ create table buildings (
   point_method       text,
   point_accuracy_m   numeric,
   overview           text,                                 -- short written overview (empty until written)
-  fun_facts          jsonb,                                -- list of facts, as in the atlas
+  fun_facts          jsonb,                                -- list of facts, as in the catalog
   profile            jsonb not null                        -- the full original record
 );
 create index buildings_borough_idx   on buildings (borough);
@@ -185,7 +185,7 @@ create table geometries (
 create index geometries_building_idx on geometries (building_id);
 create index geometries_geom_idx     on geometries using gist (geom);
 
--- Photos. `position` is the order in atlas/building-photos.jsonl; position 0 is the lead photo.
+-- Photos. `position` is the order in catalog/building-photos.jsonl; position 0 is the lead photo.
 -- The image files live in Cloudflare R2; `path` is their public URL.
 create table photos (
   id                    bigserial primary key,
@@ -212,7 +212,7 @@ create table photos (
 );
 create index photos_building_idx on photos (building_id);
 
--- Records deliberately kept off the public site (atlas/holds.json).
+-- Records deliberately kept off the public site (catalog/holds.json).
 create table holds (
   building_id text primary key,
   name        text,

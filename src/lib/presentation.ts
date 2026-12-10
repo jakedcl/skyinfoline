@@ -1,4 +1,4 @@
-import type { AtlasDate } from "./types";
+import type { CatalogDate } from "./types";
 
 export const boroughs = ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"] as const;
 
@@ -91,7 +91,7 @@ function formatDatePart(value: string) {
   return value;
 }
 
-export function showDate(value: AtlasDate | null | undefined): string | null {
+export function showDate(value: CatalogDate | null | undefined): string | null {
   if (!value?.start && !value?.end) return null;
   const leading = value.approximate ? "c. " : "";
   if (!value.start) return "By " + leading + formatDatePart(value.end!);

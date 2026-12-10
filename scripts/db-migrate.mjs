@@ -24,12 +24,12 @@ const files = readdirSync(dir).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort();
 const read = (f) => readFileSync(join(dir, f), "utf8");
 const checksum = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
-await sql("create schema if not exists atlas");
+await sql("create schema if not exists catalog");
 await sql(
-  `create table if not exists atlas.schema_migrations (
+  `create table if not exists catalog.schema_migrations (
      version text primary key, name text not null, checksum text not null, applied_at timestamptz not null default now())`,
 );
-const { rows } = await sql("select version, name, checksum from atlas.schema_migrations order by version");
+const { rows } = await sql("select version, name, checksum from catalog.schema_migrations order by version");
 const applied = new Map(rows.map((r) => [r.version, r]));
 
 for (const f of files) {
@@ -52,7 +52,7 @@ if (baselineIdx !== -1) {
   const f = files.find((x) => x.startsWith(version + "_"));
   if (!f) throw new Error(`No migration starting with ${version}`);
   await sql(
-    "insert into atlas.schema_migrations (version, name, checksum) values ($1, $2, $3) on conflict do nothing",
+    "insert into catalog.schema_migrations (version, name, checksum) values ($1, $2, $3) on conflict do nothing",
     [version, f, checksum(read(f))],
   );
   console.log(`Recorded ${f} as applied (not run).`);
@@ -67,9 +67,9 @@ for (const f of files) {
   const statements = splitSql(text);
   console.log(`Applying ${f} (${statements.length} statements)...`);
   await batch([
-    "set local search_path = atlas, public",
+    "set local search_path = catalog, public",
     ...statements,
-    `insert into atlas.schema_migrations (version, name, checksum) values ('${version}', '${f}', '${checksum(text)}')`,
+    `insert into catalog.schema_migrations (version, name, checksum) values ('${version}', '${f}', '${checksum(text)}')`,
   ]);
   ran++;
 }

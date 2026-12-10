@@ -2,7 +2,7 @@
 --
 -- Rule: nothing here is shown on the site and nothing here changes the catalog. Agents write PROPOSALS
 -- into these tables. A reviewer accepts or rejects them, and accepted work is then written into the
--- atlas/*.jsonl files through a normal pull request. These tables deliberately have no foreign keys
+-- catalog/*.jsonl files through a normal pull request. These tables deliberately have no foreign keys
 -- into the catalog tables, so reloading the catalog from JSONL never touches review history.
 
 -- One row per agent session (or script run). Everything an agent proposes points back to its run.
@@ -37,7 +37,7 @@ create unique index tasks_one_live_per_key on tasks (dedupe_key) where status in
 create index tasks_queue_idx on tasks (status, priority, id);
 create index tasks_building_idx on tasks (building_id);
 
--- A building an agent thinks should be in the atlas. It is matched against existing buildings first
+-- A building an agent thinks should be in the catalog. It is matched against existing buildings first
 -- (see match_building) so the same building is not added twice.
 create table candidates (
   id                 bigserial primary key,
@@ -71,7 +71,7 @@ create unique index candidates_live_bin_unique on candidates (bin) where bin is 
 create index candidates_status_idx on candidates (match_status);
 
 -- One proposed fact: "building X has value V for field F, according to source S".
--- `field` is a JSON pointer into the building record in atlas/buildings.jsonl, for example
+-- `field` is a JSON pointer into the building record in catalog/buildings.jsonl, for example
 -- /dates/construction, /architecture/building_type, /people, /fun_facts.
 create table proposed_claims (
   id           bigserial primary key,

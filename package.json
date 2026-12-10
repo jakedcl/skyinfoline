@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run build",
     "db:migrate": "node scripts/db-migrate.mjs",
-    "db:load": "node scripts/load-atlas-db.mjs",
+    "db:load": "node scripts/load-catalog-db.mjs",
     "db:check": "node scripts/check-db.mjs",
     "db:status": "node scripts/db-status.mjs"
   },
