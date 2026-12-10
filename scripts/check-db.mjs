@@ -60,13 +60,28 @@ await expectZero("status is one of the known values",
 await expectZero("demolition year is not before construction year",
   "select count(*) from catalog.buildings where demolished_year is not null and built_year is not null and demolished_year < built_year");
 
+// The record is the truth; the columns and tables derived from it must agree with it.
+await expectZero("every building record is valid (ids, sources, dates, status)",
+  "select count(*) from catalog.buildings where cardinality(catalog.profile_problems(profile)) > 0");
+await expectZero("derived columns agree with the building record",
+  `select count(*) from catalog.buildings where name <> profile ->> 'canonical_name'
+     or status is distinct from profile #>> '{status,value}' or borough is distinct from profile ->> 'borough'
+     or research_stage is distinct from profile #>> '{research,stage}'`);
+await expectZero("every building's evidence table matches its record",
+  `select count(*) from catalog.buildings b where (select count(*) from catalog.evidence e where e.building_id = b.id)
+     <> jsonb_array_length(catalog.jarr(b.profile -> 'evidence'))`);
+
 // Agents cannot write to the catalog.
 for (const t of ["buildings", "photos", "evidence", "sources"]) {
   const can = await one(`select has_table_privilege('catalog_agent', 'catalog.${t}', 'INSERT,UPDATE,DELETE')`);
   check(`catalog_agent cannot modify catalog.${t}`, can === false);
 }
+for (const fn of ["apply_claim(bigint,text)", "accept_candidate(bigint,text,text)", "publish_photo(bigint,text,jsonb,integer)", "refresh_all()"]) {
+  const can = await one(`select has_function_privilege('catalog_agent', 'catalog.${fn}', 'EXECUTE')`);
+  check(`catalog_agent cannot run ${fn.split("(")[0]}`, can === false);
+}
 const migrations = Number(await one("select count(*) from catalog.schema_migrations"));
-check("migrations recorded", migrations >= 4, `${migrations} applied`);
+check("migrations recorded", migrations >= 5, `${migrations} applied`);
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nAll checks passed");
 process.exit(failed ? 1 : 0);
