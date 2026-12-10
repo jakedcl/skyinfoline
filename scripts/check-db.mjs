@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Checks that the database copy of the atlas is complete and consistent with atlas/*.jsonl.
+//   NEON_DATABASE_URL=... node scripts/check-db.mjs
+// Exits 1 if anything fails, so it can gate a deploy or run on a schedule.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { connect } from "./lib/neon-sql.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const lines = (name) => readFileSync(join(root, "atlas", name), "utf8").split("\n").filter(Boolean).length;
+const { sql } = connect();
+const one = async (q) => Object.values((await sql(q)).rows[0])[0];
+
+let failed = 0;
+const check = (label, ok, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? ` (${detail})` : ""}`);
+  if (!ok) failed++;
+};
+const expectZero = async (label, q) => {
+  const n = Number(await one(q));
+  check(label, n === 0, n ? `${n} found` : "");
+};
+
+// Row counts match the files.
+const buildingFiles = lines("buildings.jsonl") + lines("context-entities.jsonl");
+const counts = [
+  ["buildings", buildingFiles],
+  ["photos", lines("building-photos.jsonl")],
+  ["sources", lines("source-registry.jsonl")],
+  ["status_history", lines("status-history.jsonl")],
+  ["geometries", lines("building-geometry.jsonl")],
+];
+for (const [table, expected] of counts) {
+  const n = Number(await one(`select count(*) from atlas.${table}`));
+  check(`${table} count matches the JSONL file`, n === expected, `db ${n}, file ${expected}`);
+}
+
+// Structure and relationships.
+await expectZero("every building has at least one evidence row",
+  "select count(*) from atlas.buildings b where b.entity_kind='building' and not exists (select 1 from atlas.evidence e where e.building_id=b.id)");
+await expectZero("no BIN belongs to more than one building",
+  "select count(*) from (select value from atlas.building_identifiers where scheme='bin' group by value having count(distinct building_id)>1) x");
+await expectZero("photo positions are contiguous from 0 for each building",
+  "select count(*) from (select building_id from atlas.photos group by building_id having max(position)+1 <> count(*) or min(position) <> 0) x");
+await expectZero("every photo has an https R2 path",
+  "select count(*) from atlas.photos where path !~ '^https://pub-[a-z0-9]+\\.r2\\.dev/building-photos/'");
+await expectZero("every relationship points at a known building or a hold",
+  `select count(*) from atlas.building_relationships r where not exists (select 1 from atlas.buildings b where b.id=r.to_id)
+     and not exists (select 1 from atlas.holds h where h.building_id=r.to_id)`);
+
+// Plausible values.
+await expectZero("map points fall inside the NYC area",
+  "select count(*) from atlas.buildings where point is not null and not (st_x(point) between -74.3 and -73.6 and st_y(point) between 40.45 and 40.95)");
+await expectZero("construction years are between 1600 and 2035",
+  "select count(*) from atlas.buildings where built_year is not null and built_year not between 1600 and 2035");
+await expectZero("status is one of the known values",
+  `select count(*) from atlas.buildings where entity_kind='building' and status not in
+     ('standing','demolished','destroyed','under_construction','unbuilt','planned_approved','ruins','lost_unspecified','unknown')`);
+await expectZero("demolition year is not before construction year",
+  "select count(*) from atlas.buildings where demolished_year is not null and built_year is not null and demolished_year < built_year");
+
+// Agents cannot write to the catalog.
+for (const t of ["buildings", "photos", "evidence", "sources"]) {
+  const can = await one(`select has_table_privilege('atlas_agent', 'atlas.${t}', 'INSERT,UPDATE,DELETE')`);
+  check(`atlas_agent cannot modify atlas.${t}`, can === false);
+}
+const migrations = Number(await one("select count(*) from atlas.schema_migrations"));
+check("migrations recorded", migrations >= 4, `${migrations} applied`);
+
+console.log(failed ? `\n${failed} check(s) FAILED` : "\nAll checks passed");
+process.exit(failed ? 1 : 0);

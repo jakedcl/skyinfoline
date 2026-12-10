@@ -16,7 +16,7 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 
 ## Methods
 - [docs/METHODS.md](docs/METHODS.md): how to add or verify a building and how to find, check and publish photos.
-- [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the atlas, how to rebuild it, and its tables.
+- [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the atlas, its tables, and how agents propose new buildings and facts (tasks, candidates, claims). Commands: `npm run db:migrate`, `db:load`, `db:check`, `db:status`.
 
 ## Gotchas
 - Treat the atlas IDs and evidence paths as stable. Never merge two buildings solely because they share an address.
@@ -27,7 +27,7 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 ## Building photos
 
 ### Data model
-- `atlas/buildings.jsonl`: 1,777 buildings, keyed by `id` (`nyc-<uuid>`). IDs are stable; never merge two buildings only because they share an address.
+- `atlas/buildings.jsonl`: 1,952 buildings, keyed by `id` (`nyc-<uuid>`). IDs are stable; never merge two buildings only because they share an address.
 - `atlas/building-photos.jsonl`: one row per published photo, joined to a building by `entity_id`. **The first row for a building is its lead photo**; later rows fill the gallery in file order. `src/lib/catalog.ts` groups rows by `entity_id` and keeps file order, and `src/app/buildings/[id]/page.tsx` splits them into `[leadPhoto, ...galleryPhotos]`. Current order within a building: modern photo(s) first, then the 1940s tax photo, then the 1980s tax photo.
 - Row fields (all rows have all of them): `entity_id, url, title, creator, credit, rights, license_url, depicted_date, path, width, height, alt, caption, changes`.
   - `url` is the source page (Commons file page or photos.1940s.nyc item). `path` is the absolute public R2 URL of the published copy.
@@ -60,7 +60,7 @@ SkyInfoLine is a sourced architectural atlas of New York City. Live at https://s
 - A metadata audit of PR #26's 315 photos found 35 suspects. A free follow-up sorted them into 33 definitely wrong (removed in #27) and 2 correct under another name (kept: Regina Angelorum = Cristo Rey HS, St. Paul RC in East Harlem).
 
 ### Status after PR #27 (merged Dec 8, 2026, 2fdcf9b)
-- 1,625 of 1,777 buildings have at least one photo. 864 lead with a modern photo and 761 lead with a tax photo.
+- 1,625 of 1,952 buildings have at least one photo (the database check on Dec 10 counted 327 without one, 193 of them standing; the 152 broken down below are from the earlier run, before the museum-index records were added). 864 lead with a modern photo and 761 lead with a tax photo.
 - 152 buildings have no photo. From the earlier tax-photo run: 67 had no Archives photo for the lot, 35 had no BBL to look up, 27 had a lot photo whose address didn't match, 22 had a lot photo showing a predecessor, and 1 (175 Belden Street House) had a Commons photo showing a mailbox reading 173, so it may be 173 Belden.
 - No licensed exterior photo tied by metadata has been found yet for those 152 or for the 761 tax-lead buildings. About 480 of the tax-lead buildings have unreviewed "maybe" candidates from vision checks.
 - The 47 "plausible" PR #26 photos (nearby coordinates, no contradiction, or a known alias) stay, as Jake decided.

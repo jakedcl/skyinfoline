@@ -1,15 +1,12 @@
--- SkyInfoLine database schema (Postgres 17, Neon). Version 1.
--- The atlas/*.jsonl files in this repo stay the source of truth. This database is a
--- queryable copy loaded by scripts/load-atlas-db.mjs, so it can always be rebuilt.
--- Extensions needed: postgis (maps), vector (AI search, later), pg_trgm (fuzzy name search).
+-- 0001 baseline: the catalog tables (Postgres 17, Neon).
+-- The atlas/*.jsonl files in this repo stay the source of truth. These tables are a
+-- queryable copy loaded by scripts/load-atlas-db.mjs, so they can always be rebuilt.
+-- Extensions: postgis (maps), vector (AI search, later), pg_trgm (fuzzy name search).
+-- The migration runner (scripts/db-migrate.mjs) creates the `atlas` schema and sets the search path.
 
-create extension if not exists postgis;
-create extension if not exists vector;
-create extension if not exists pg_trgm;
-
-drop schema if exists atlas cascade;
-create schema atlas;
-set search_path = atlas, public;
+create extension if not exists postgis with schema public;
+create extension if not exists vector with schema public;
+create extension if not exists pg_trgm with schema public;
 
 -- Where facts come from. One row per cited source (atlas/source-registry.jsonl).
 create table sources (

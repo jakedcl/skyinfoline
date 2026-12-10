@@ -1,52 +1,20 @@
-#!/usr/bin/env node
-// Rebuilds the SkyInfoLine Postgres database (db/schema.sql) from the atlas/*.jsonl files.
-// The JSONL files stay the source of truth; this copy exists so the data can be queried.
+// Reloads the catalog tables in the SkyInfoLine Postgres database from the atlas/*.jsonl files.
+// The JSONL files stay the source of truth; the database copy exists so the data can be queried.
 //
 //   NEON_DATABASE_URL='postgresql://user:pass@host/db?sslmode=require' node scripts/load-atlas-db.mjs
 //
-// It talks to Neon over HTTPS (the SQL-over-HTTP endpoint), so it needs no Postgres driver and works
-// from places that block port 5432. The connection string is read from the environment only.
-// WARNING: it drops and recreates the `atlas` schema, so only use it on a database meant for this.
+// Run `node scripts/db-migrate.mjs` first: this script only loads data, it never changes the
+// structure. It empties the catalog tables and refills them (the workflow tables such as tasks,
+// candidates and proposed_claims are NOT touched). The connection string is read from the
+// environment only.
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { connect } from "./lib/neon-sql.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const url = process.env.NEON_DATABASE_URL;
-if (!url) {
-  console.error("Set NEON_DATABASE_URL (a Neon connection string).");
-  process.exit(1);
-}
-const host = new URL(url.replace(/^postgres(ql)?:/, "https:")).host;
-
-async function sql(query, params = []) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const res = await fetch(`https://${host}/sql`, {
-      method: "POST",
-      headers: { "Neon-Connection-String": url, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, params }),
-    });
-    if (res.ok) return res.json();
-    const text = await res.text();
-    if (res.status >= 500 || res.status === 429) {
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
-      continue;
-    }
-    throw new Error(`SQL failed (${res.status}): ${text.slice(0, 600)}\n${query.slice(0, 200)}`);
-  }
-  throw new Error("SQL failed after retries");
-}
-
-// Runs several statements in one transaction on one connection (so `set local search_path` sticks).
-async function sqlBatch(statements) {
-  const res = await fetch(`https://${host}/sql`, {
-    method: "POST",
-    headers: { "Neon-Connection-String": url, "Content-Type": "application/json" },
-    body: JSON.stringify({ queries: statements.map((query) => ({ query, params: [] })) }),
-  });
-  if (!res.ok) throw new Error(`Schema batch failed (${res.status}): ${(await res.text()).slice(0, 800)}`);
-  return res.json();
-}
+const { sql } = connect();
 
 const readJsonl = (name) =>
   readFileSync(join(root, "atlas", name), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
@@ -109,14 +77,18 @@ async function insertRows(table, columnsSpec, rows, chunkBytes = 1_500_000) {
   console.log(`  ${table}: ${rows.length}`);
 }
 
-// ---- schema
-console.log("Creating schema...");
-const ddl = readFileSync(join(root, "db", "schema.sql"), "utf8")
-  .split("\n")
-  .filter((l) => !l.trim().startsWith("--"))
-  .join("\n");
-const statements = ddl.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
-await sqlBatch(statements.map((q) => (/^set search_path/i.test(q) ? q.replace(/^set /i, "set local ") : q)));
+// ---- start: check migrations ran, record the load, empty the catalog tables
+const mig = await sql("select to_regclass('atlas.schema_migrations') as t");
+if (!mig.rows[0].t) throw new Error("No atlas schema. Run: node scripts/db-migrate.mjs");
+let commit = null;
+try { commit = execSync("git rev-parse --short HEAD", { cwd: root }).toString().trim(); } catch {}
+const { rows: [run] } = await sql("insert into atlas.load_runs (git_commit) values ($1) returning id", [commit]);
+console.log(`Load #${run.id} (commit ${commit ?? "unknown"}). Emptying catalog tables...`);
+await sql(
+  `truncate atlas.sources, atlas.buildings, atlas.building_names, atlas.building_addresses, atlas.building_identifiers,
+            atlas.evidence, atlas.alternatives, atlas.building_events, atlas.building_people, atlas.building_relationships,
+            atlas.status_history, atlas.geometries, atlas.photos, atlas.holds, atlas.viewpoints restart identity cascade`,
+);
 
 // ---- sources
 const sources = readJsonl("source-registry.jsonl");
@@ -259,6 +231,11 @@ const viewpoints = readJsonl("viewpoints.jsonl").map((v) => ({ id: v.id, name: v
 await insertRows("viewpoints", [["id", "text"], ["name", "text"], ["kind", "text"], ["description", "text"], ["data", "jsonb"]], viewpoints);
 
 const { rows: counts } = await sql(
-  `select 'buildings' t, count(*) n from atlas.buildings union all select 'photos', count(*) from atlas.photos union all select 'evidence', count(*) from atlas.evidence union all select 'identifiers', count(*) from atlas.building_identifiers`,
+  `select 'buildings' t, count(*) n from atlas.buildings union all select 'photos', count(*) from atlas.photos
+   union all select 'evidence', count(*) from atlas.evidence union all select 'identifiers', count(*) from atlas.building_identifiers`,
 );
+await sql("update atlas.load_runs set finished_at = now(), counts = $2::jsonb where id = $1", [
+  run.id,
+  JSON.stringify(Object.fromEntries(counts.map((r) => [r.t, Number(r.n)]))),
+]);
 console.log("Done.", counts.map((r) => `${r.t}=${r.n}`).join(" "));
