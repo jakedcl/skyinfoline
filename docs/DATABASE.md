@@ -29,7 +29,7 @@ There are four layers:
 | Catalog | `buildings`, `building_names`, `building_addresses`, `building_identifiers`, `evidence`, `sources`, `alternatives`, `building_events`, `status_history`, `building_people`, `building_relationships`, `geometries`, `photos`, `holds`, `viewpoints` | only `npm run db:load` | yes |
 | Workflow | `agent_runs`, `tasks`, `candidates`, `proposed_claims`, `photo_candidates` | agents add proposals; a reviewer decides | no, keep safe |
 | Views and functions | `building_coverage`, `task_gaps`, `lead_photos`, `match_building()`, `seed_tasks()`, `claim_next_task()`, `finish_task()` | built by migrations | rebuilt by migrations |
-| Bookkeeping | `schema_migrations`, `load_runs` | the scripts | no |
+| Bookkeeping | `schema_migrations`, `load_runs`, `change_log` | the scripts and the approval functions | no (`change_log` is history, keep it) |
 
 ## Commands
 
@@ -40,6 +40,8 @@ npm run db:migrate   # create or update the structure (safe to re-run; applies o
 npm run db:load      # empty the catalog tables and reload them from catalog/*.jsonl
 npm run db:check     # integrity checks; exits 1 if anything is wrong
 npm run db:status    # completeness, open work, and what is waiting for review
+npm run db:export    # write catalog/*.jsonl and holds.json from the database (optional folder argument)
+npm run db:roundtrip # prove the database, exported again, equals the files in catalog/ exactly
 ```
 
 The scripts talk to Neon over HTTPS, so they work where port 5432 is blocked and need no Postgres driver.
@@ -47,6 +49,21 @@ The scripts talk to Neon over HTTPS, so they work where port 5432 is blocked and
 ## Changing the structure (migrations)
 
 Structure lives in numbered files in `db/migrations/` (`0001_baseline.sql`, `0002_workflow.sql`, …). `db:migrate` runs each file once, inside a transaction (all of it applies or none of it), and records it with a checksum in `catalog.schema_migrations`. Never edit a file that has already been applied; add the next number. Test a new migration on the Neon `staging` branch first (a copy of the data that costs nothing to break), then run it on `main`.
+
+## Approving changes (the write functions)
+
+A building's complete record lives in `buildings.profile` (JSON, the same shape the site uses). The columns on `buildings` and the tables `building_names`, `building_addresses`, `building_identifiers`, `evidence`, `alternatives`, `building_events`, `building_people` and `building_relationships` are **derived** from it by `refresh_buildings()`, so they cannot disagree with it. (`photos`, `sources`, `geometries`, `status_history`, `viewpoints` and `holds` are their own tables.) To change the catalog, a reviewer (owner role) calls one of these functions rather than editing rows. Each validates its input, makes the change, re-derives the building's tables and writes `change_log`:
+
+| Function | What it does |
+| --- | --- |
+| `apply_claim(claim_id, reviewer)` | Sets the claim's `field` (a JSON pointer such as `/dates/construction`; a trailing `/-` appends to a list such as `/people/-`) to its `value`, adds the claim's source to the building's evidence, marks the claim accepted. Refuses protected fields (`id`, `canonical_name`, `evidence`, `research`, `significance`, `relationships`, `alternatives`), unknown sources and invalid dates (a `00` month or day). |
+| `reject_claim(claim_id, reviewer, note)` | Marks a claim rejected. |
+| `review_candidate(candidate_id, reviewer, status, matched_building_id, note)` | Records the decision: `new_building`, `matched_existing`, `needs_review` or `rejected`. |
+| `accept_candidate(candidate_id, reviewer, reason)` | Creates the building for a candidate marked `new_building`, with a fresh `nyc-<uuid>` id and its source as evidence. `reason` becomes its significance statement. |
+| `publish_photo(photo_candidate_id, reviewer, photo_json, position)` | Adds a photo row (the same fields as a row of `building-photos.jsonl`, with the R2 `path`), position 0 for the lead photo; later photos move down. |
+| `profile_problems(record)` | Lists what is wrong with a record (empty list = valid). `db:check` runs it on every building. |
+
+`change_log` has one row per change: table, row, field, old and new value, the claim and agent run behind it, and who approved. Agents cannot run these functions (`db:check` verifies it). Editing `profile` by hand is possible for the owner but is not logged; if you do, run `select catalog.refresh_buildings(array['<id>'])` afterwards.
 
 ## Roles (who may do what)
 
@@ -119,3 +136,4 @@ Neon keeps point-in-time history (6 hours on the free plan). The catalog can alw
 - Every fact needs a registered source.
 - Don't put keys or connection strings in the repo, in chat, or in a table.
 - `db:load` only fills the catalog tables; it never changes structure. Structure changes go through a migration.
+- While the site still reads `catalog/*.jsonl` (until Phase 3 of `docs/ROADMAP.md`), changes approved in the database must also reach the files: run `npm run db:export` and commit the result in a PR. After Phase 3 the database is the source and the files are the export.

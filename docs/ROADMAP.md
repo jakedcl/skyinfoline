@@ -1,6 +1,6 @@
 # Roadmap: the database becomes the catalog
 
-Status: **plan approved in principle, not started** (Dec 10, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phase 1 done on Neon `staging` and `main`; Phase 2 next** (Dec 10, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
 
 ## Where we are and where we're going
 
@@ -31,8 +31,10 @@ Status: **plan approved in principle, not started** (Dec 10, 2026). Each phase b
 
 Each phase ends with a draft PR, a green Vercel preview, `npm run check`, `npm run db:check` on `staging`, and Jake's OK before merge.
 
-### Phase 1: make the database able to own the data
+### Phase 1: make the database able to own the data (done)
 Can run in parallel with the agent pilot in Phase 5.
+
+Result (Dec 10): migration `0005_canonical.sql`, `scripts/db-export.mjs`, `scripts/db-roundtrip.mjs`. `db:roundtrip` passes: all 8 files come back from the database with identical meaning. The SQL derive function reproduced the old JavaScript loader's output exactly across all nine derived tables, and a full refresh takes about 3 seconds. Differences from the plan below: the audit log is written by the write functions at field level (old and new value, claim, run, approver) instead of by triggers on every table, which would have logged the whole bulk load; exported files list nested keys in the database's order, so the first export in Phase 3 will reformat the files once.
 
 - Migration `0005_canonical.sql`:
   - `change_log` table and audit triggers on every catalog table (`table_name, row_id, field, old_value, new_value, claim_id, run_id, actor, changed_at`).
