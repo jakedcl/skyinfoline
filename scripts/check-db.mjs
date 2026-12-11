@@ -83,5 +83,17 @@ for (const fn of ["apply_claim(bigint,text)", "accept_candidate(bigint,text,text
 const migrations = Number(await one("select count(*) from catalog.schema_migrations"));
 check("migrations recorded", migrations >= 5, `${migrations} applied`);
 
+// Raw layer (Phase 4): present only after migration 0006.
+if (await one("select to_regnamespace('raw') is not null")) {
+  for (const role of ["catalog_reader", "catalog_agent"]) {
+    check(`${role} cannot use the raw schema`, (await one(`select has_schema_privilege('${role}', 'raw', 'usage')`)) === false);
+  }
+  await expectZero("no load stuck in 'running' for over an hour", "select count(*) from raw.loads where status = 'running' and started_at_or_retrieved < now() - interval '1 hour'".replace("started_at_or_retrieved", "retrieved_at"));
+  await expectZero("no leftover staged rows", "select count(*) from raw.stage s join raw.loads l on l.id = s.load_id where l.status <> 'running'");
+  await expectZero("every live raw row belongs to a succeeded load", "select count(*) from raw.rows r join raw.loads l on l.id = r.last_changed_load where r.removed_in_load is null and l.status <> 'succeeded'");
+  const loads = (await sql("select source, max(id) filter (where status = 'succeeded') last_ok, max(id) last_any from raw.loads group by source")).rows;
+  for (const l of loads) check(`raw source ${l.source}: latest load succeeded`, l.last_ok === l.last_any, `load ${l.last_any}`);
+}
+
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nAll checks passed");
 process.exit(failed ? 1 : 0);

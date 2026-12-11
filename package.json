@@ -15,7 +15,8 @@
     "db:check": "node scripts/check-db.mjs",
     "db:status": "node scripts/db-status.mjs",
     "db:export": "node scripts/db-export.mjs",
-    "db:roundtrip": "node scripts/db-roundtrip.mjs"
+    "db:roundtrip": "node scripts/db-roundtrip.mjs",
+    "db:ingest": "node scripts/ingest.mjs"
   },
   "engines": {"node": "^22.0.0 || ^24.0.0"},
   "dependencies": {
