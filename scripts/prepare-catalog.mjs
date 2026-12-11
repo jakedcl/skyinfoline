@@ -1,3 +1,4 @@
+// Seed-only since Phase 3: the Neon database is the source of truth. This builds a catalog from a research release; loading it with `npm run db:load` replaces the database's contents. Do not run against live data.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 

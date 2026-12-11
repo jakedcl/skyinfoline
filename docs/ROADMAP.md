@@ -1,6 +1,6 @@
 # Roadmap: the database becomes the catalog
 
-Status: **Phases 1 and 2 built (Phase 2 awaiting merge); Phase 3 next** (Dec 10, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phases 1–3 done; Phase 4 and the agent pilot (Phase 5) next** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
 
 ## Where we are and where we're going
 
@@ -51,7 +51,10 @@ Result (Dec 10): `scripts/pull-catalog.mjs` runs before `next build`. With `CATA
 - **Decisions that differ from the first draft of this plan:** (1) the running site never queries the database. It is built from a snapshot, so pages stay as fast as static files, there is no database cost per visit, and an existing deployment keeps serving if Neon is down. A change reaches the site by a rebuild (triggered automatically in Phase 4), not by a live query. (2) Search stays in memory: with about 2,000 records it is instant, and moving it to Postgres would add a network hop for no gain. Revisit if the catalog grows by an order of magnitude or for semantic search (Phase 6). (3) `use cache` and `cacheTag` are not needed with a snapshot build; Phase 4's refresh becomes a Vercel deploy hook.
 - **Done when:** the preview of this branch shows "built from the database" in its build log and matches production page for page. (Met.)
 
-### Phase 3: cut over
+### Phase 3: cut over (done Dec 11)
+Result: Neon `main` has a read-only `site_reader`; its URL is the Production `CATALOG_DATABASE_URL`, so production builds from the database (log line `[catalog] built from the database`). `catalog/*.jsonl` was re-exported once from the database (same records, new key order) and is now an export; READMEs say so. Differences from the plan below: `prepare-catalog.mjs` was not rewritten to write through the database (it only matters for importing a future research release; it is marked as seed-only and must not be run against live data), and the weekly export is a manual `npm run db:export` + PR until Phase 4 (an automatic job needs a stored database login in GitHub). A Neon snapshot `before-phase-3-cutover` was taken first.
+
+Original plan:
 - Merge Phase 2 (production now reads Neon `main`).
 - `catalog/README.md` and `AGENTS.md`: the files are an export; edit the database through the write functions.
 - `prepare-catalog.mjs` (research release importer) writes into the database through the same functions instead of into files.

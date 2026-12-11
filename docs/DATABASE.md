@@ -5,7 +5,7 @@ SkyInfoLine keeps a queryable Postgres copy of the catalog in a Neon project (`s
 1. **A searchable copy of the catalog.** Ask questions across all buildings at once: which ones lack an architect, what is within 100 m of this point, which name looks like this one.
 2. **A workbench for growing the catalog.** AI agents (and people) put *proposals* here: new buildings, new facts, new photos. Nothing a proposal contains reaches the site until someone reviews it.
 
-The `catalog/*.jsonl` files in this repo stay the source of truth, and the website still builds from them. The catalog tables can be thrown away and rebuilt from those files at any time. The workflow tables (tasks, candidates, claims) are the one thing the files do not contain, so they are the part to protect (see Backups).
+**The database (Neon branch `main`) is the source of truth** (since Phase 3, Dec 11, 2026). Production builds pull a snapshot of it. The `catalog/*.jsonl` files in the repo are an export (`npm run db:export`): a readable history and an offline copy, not something to edit. The catalog tables can still be rebuilt from the files (`npm run db:load`), but that would discard any approved changes made since the last export, so treat it as a disaster-recovery step. The workflow tables (tasks, candidates, claims, change_log) are not in the files at all, so they are the part to protect (see Backups).
 
 Why Postgres on Neon: PostGIS for map and distance queries, pgvector for AI search later, trigram search for fuzzy names, and Neon branches for testing a change on a copy of the data. Photos stay in Cloudflare R2; the `photos` table holds their URLs.
 
@@ -96,7 +96,7 @@ Both are group roles that cannot log in. To give an agent access, create a login
    - `proposed_claims`: one fact about a building or candidate. `field` is a JSON pointer into the building record (`/dates/construction`, `/architecture/building_type`, `/people`, `/fun_facts`, `/overview`); `value` is the proposed value; it needs a `source_id` from the registry or a `new_source`, plus a locator or URL, and a `confidence`.
    - `photo_candidates`: a licensed photo (Commons, Wikidata, Openverse/Flickr CC, NYC Municipal Archives only), with `identity_basis` saying how the metadata ties it to this exact building.
 5. **Review.** `npm run db:status` shows what is waiting. A reviewer sets `match_status` / `status` and the review columns (owner role only).
-6. **Publish through the repo.** Accepted proposals are written into `catalog/*.jsonl` (and photos uploaded to R2) on a branch and PR, then `npm run db:load`. The database is never edited by hand to change what the site shows.
+6. **Publish through the database.** An owner approves a proposal with the write functions (`apply_claim`, `accept_candidate`, `publish_photo`), which check the input, change the record, and log it in `change_log`. Photos are uploaded to R2 first. The site shows the change after its next build (a Vercel redeploy; automatic in Phase 4). Never edit catalog tables by hand.
 
 The rules in `AGENTS.md` and `docs/METHODS.md` still apply to everything an agent proposes: licensed sources only, no paid services without Jake's OK, source and vintage reviewed before showing a historical location or conflicting dimension, never merge buildings only because they share an address.
 
@@ -140,4 +140,4 @@ Neon keeps point-in-time history (6 hours on the free plan). The catalog can alw
 - Every fact needs a registered source.
 - Don't put keys or connection strings in the repo, in chat, or in a table.
 - `db:load` only fills the catalog tables; it never changes structure. Structure changes go through a migration.
-- While the site still reads `catalog/*.jsonl` (until Phase 3 of `docs/ROADMAP.md`), changes approved in the database must also reach the files: run `npm run db:export` and commit the result in a PR. After Phase 3 the database is the source and the files are the export.
+- The files in `catalog/` are an export. Refresh them with `npm run db:export` and commit the result in a PR now and then (a weekly habit; Phase 4 can automate it). Never edit them by hand.
