@@ -7,6 +7,8 @@
 //   keep:  alternatively, the only columns stored (for very wide datasets such as PLUTO)
 //   where: optional Socrata filter (used to load one borough while testing)
 //   transform: optional function(row) -> stored row (used to keep a centroid instead of a polygon)
+import { arcgisProvider } from "./lib/arcgis.mjs";
+
 // Centre of a footprint (area-weighted over its polygons' outer rings), so the polygon itself need not be stored.
 function centroid(geometry) {
   const polygons = geometry?.type === "Polygon" ? [geometry.coordinates] : geometry?.coordinates ?? [];
@@ -77,5 +79,44 @@ export const sources = {
     title: "Historic Districts (LPC)",
     key: (r) => [r.lp_number, r.area_name].join("|"),
     drop: ["shape_leng", "shape_area"],
+  },
+  // National Register of Historic Places listings in the five boroughs, from the National Park Service's
+  // public feature layer (not Socrata, so it brings its own reader; see scripts/lib/arcgis.mjs). Slim: the
+  // reference number, name, listing date, type, address and place, a point, and links. The layer has no
+  // architect, style or significance fields (those live only in the nomination documents).
+  nrhp_nyc: {
+    dataset: "nps-nrhp-locations-points",
+    title: "National Register of Historic Places, NYC listings (National Park Service)",
+    provider: arcgisProvider({
+      layer: "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/0",
+      editField: "EDIT_DATE",
+    }),
+    where: "State='NEW YORK' AND County IN ('New York','Kings','Queens','Bronx','Richmond')",
+    // The layer has one point per mapped location, not per listing: a few listings have several points
+    // (8 of 815 here), so the key is the reference number plus the NPS location GUID, which is unique.
+    key: (r) => `${r.NRIS_Refnum}|${r.GEOM_ID}`,
+    keep: [],
+    transform: (r) => {
+      const clean = (v) => (typeof v === "string" && v.trim() && v.trim() !== "False" ? v.trim() : null);
+      const borough = { "New York": "Manhattan", Kings: "Brooklyn", Queens: "Queens", Bronx: "Bronx", Richmond: "Staten Island" }[r.County] ?? null;
+      return {
+        ref_number: String(r.NRIS_Refnum),
+        location_id: r.GEOM_ID,
+        name: clean(r.RESNAME),
+        listed: clean(r.CertDate), // as the NPS gives it: YYYY-MM-DD, or YYYY-MM- when the day is not recorded
+        category: clean(r.ResType), // building, district, site, structure or object
+        status: clean(r.STATUS), // Listed, or Removed
+        address: clean(r.Address),
+        city: clean(r.City),
+        county: r.County,
+        borough,
+        lon: r.lon, lat: r.lat,
+        multiple_property_name: clean(r.MultiName),
+        national_historic_landmark: r.Is_NHL === "Y" ? true : null,
+        extant: clean(r.IS_EXTANT), // "Unknown" for most: the NPS has not confirmed each point
+        npgallery_url: `https://npgallery.nps.gov/AssetDetail/NRIS/${r.NRIS_Refnum}`,
+        nara_url: clean(r.NARA_URL), // the nomination form in the National Archives catalog, where digitized
+      };
+    },
   },
 };
