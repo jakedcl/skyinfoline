@@ -36,6 +36,8 @@ export const sources = {
     dataset: "5zhs-2jue",
     title: "NYC Building Footprints (OTI/DoITT)",
     key: (r) => String(r.bin),
+    // Manhattan only until the storage decision (full city is about 0.5 GB here; see docs/ROADMAP.md).
+    where: "starts_with(base_bbl,'1')",
     drop: ["the_geom", "shape_length"],
     transform: (r, keep) => ({ ...keep, centroid: centroid(r.the_geom) }),
   },
@@ -46,11 +48,34 @@ export const sources = {
     title: "Primary Land Use Tax Lot Output (PLUTO, DCP)",
     // PLUTO writes BBL as "1021180019.00000000"; the key is the plain 10-digit number so it joins to every other source.
     key: (r) => String(Math.trunc(Number(r.bbl))),
+    // Manhattan only until the storage decision (full city is about 0.6 GB here; see docs/ROADMAP.md).
+    where: "borough='MN'",
     keep: [
       "bbl", "borough", "block", "lot", "address", "zipcode", "cd", "bldgclass", "landuse", "numbldgs", "numfloors",
       "yearbuilt", "yearalter1", "yearalter2", "lotarea", "bldgarea", "comarea", "resarea", "unitsres", "unitstotal",
       "lotfront", "lotdepth", "bldgfront", "bldgdepth", "histdist", "landmark", "zonedist1", "ownertype", "condono",
       "appbbl", "latitude", "longitude", "version",
     ],
+  },
+  // Every designated or calendared building and site, with its LP number, landmark name, type and dates.
+  lpc_designations: {
+    dataset: "ncre-qhxs",
+    title: "Designated and Calendared Buildings and Sites (LPC)",
+    key: (r) => [r.bin_number, r.bbl, r.lp_number].join("|"),
+    drop: ["location", ":@computed_region_f5dn_yrer", ":@computed_region_yeji_bk3q", ":@computed_region_sbqj_enih", ":@computed_region_92fq_4b7q"],
+  },
+  // Individual landmark sites, including the link to each designation report (the source for stories later).
+  lpc_landmark_sites: {
+    dataset: "buis-pvji",
+    title: "Individual Landmark Sites (LPC)",
+    key: (r) => [r.lpc_lpnumb, r.bbl].join("|"),
+    drop: ["the_geom", "shape_leng", "shape_area"],
+  },
+  // Historic district boundaries (small; the outlines are kept so a point can be placed in its district).
+  lpc_historic_districts: {
+    dataset: "skyk-mpzq",
+    title: "Historic Districts (LPC)",
+    key: (r) => [r.lp_number, r.area_name].join("|"),
+    drop: ["shape_leng", "shape_area"],
   },
 };
