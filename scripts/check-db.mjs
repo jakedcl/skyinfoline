@@ -92,6 +92,14 @@ if (await one("select to_regclass('catalog.vocab') is not null")) {
   check("normalized names built", Number(await one("select count(*) from catalog.building_terms")) > 0);
 }
 
+// Official facts and conflicts (Phase 4): present only after migration 0009.
+if (await one("select to_regclass('catalog.official_facts') is not null")) {
+  await expectZero("every official fact points to a live raw row", "select count(*) from catalog.official_facts f where not exists (select 1 from raw.rows r where r.source = f.source and r.key = f.source_key and r.removed_in_load is null)");
+  await expectZero("every official fact comes from a succeeded load", "select count(*) from catalog.official_facts f join raw.loads l on l.id = f.load_id where l.status <> 'succeeded'");
+  await expectZero("no placeholder year stored as a fact", "select count(*) from catalog.official_facts where field = 'year_built' and (value #>> '{}')::int in (0, 1900)");
+  await expectZero("every reviewed conflict has a reviewer", "select count(*) from catalog.conflicts where status in ('accepted', 'dismissed') and reviewed_by is null");
+}
+
 // Raw layer (Phase 4): present only after migration 0006.
 if (await one("select to_regnamespace('raw') is not null")) {
   for (const role of ["catalog_reader", "catalog_agent"]) {
