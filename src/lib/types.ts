@@ -21,6 +21,7 @@ export type Source = {
   title: string;
   owner: string;
   url: string;
+  reuse?: string;
 };
 
 export type BuildingPhoto = {
