@@ -140,4 +140,4 @@ Neon keeps point-in-time history (6 hours on the free plan). The catalog can alw
 - Every fact needs a registered source.
 - Don't put keys or connection strings in the repo, in chat, or in a table.
 - `db:load` only fills the catalog tables; it never changes structure. Structure changes go through a migration.
-- The files in `catalog/` are an export. Refresh them with `npm run db:export` and commit the result in a PR now and then (a weekly habit; Phase 4 can automate it). Never edit them by hand.
+- The files in `catalog/` are an export. Refresh them with `npm run db:export` and commit the result in a PR now and then (a weekly habit; Phase 4 or 5 of the roadmap can automate it). Never edit them by hand.
