@@ -95,7 +95,18 @@ npm run db:ingest -- lpc_buildings --dry-run  # fetch and check only
 
 Sources are listed in `scripts/ingest-sources.mjs` (dataset id, columns kept, how a row is identified). Approving a source means approving its entry there. Run migrations and first loads on `staging`.
 
-Loaded so far: the LPC building database, LPC designations, LPC landmark sites and LPC historic districts (whole city); building footprints and PLUTO (Manhattan only, set by each source's default `where`, until the storage decision in `docs/ROADMAP.md`). Owner names from PLUTO are not stored.
+Loaded so far (see also Wikidata below): the LPC building database, LPC designations, LPC landmark sites and LPC historic districts (whole city); building footprints and PLUTO (Manhattan only, set by each source's default `where`, until the storage decision in `docs/ROADMAP.md`). Owner names from PLUTO are not stored.
+
+### Wikidata (`wikidata_nyc`)
+
+Every Wikidata item that is a building or structure in New York City, one slim row each (key = QID). Wikidata is free and CC0; the loader uses the public SPARQL endpoint politely (custom `User-Agent: SkyInfoLine-ingest/1.0`, one query at a time, a pause between queries, retries that honour `Retry-After`).
+
+- **Which items**: items with coordinates inside a box around the five boroughs, plus every item with a BIN. Kept if an `instance of` class is a kind of "architectural structure" (the class tree is walked one level per query, because one transitive query is killed by Wikidata's 60 second limit), and if a BIN is present or the "located in" chain reaches New York City (drops New Jersey, Nassau and similar). Items with no coordinates, no BIN and no location are not found.
+- **Stored (slim)**: QID, English label, instance-of classes (QID and label), architects (QID and label), inception, opening and demolition dates (with their precision), NYC BIN (P6082), NRHP reference number (P649), LPC ID (P4273), coordinates, height in metres, floors, image file name (P18), Commons category (P373), sitelink count and English Wikipedia title. No free-text descriptions.
+- **How it loads**: `scripts/ingest.mjs` accepts a source with its own `fetch` async generator (pages of rows) in place of a Socrata dataset. Keys, content hash, staging, change tracking and `raw.apply_load` are the same; the only difference is that there is no published row count to compare with, so a load is guarded by the 90% shrink check. Code: `scripts/lib/wikidata.mjs`. A load takes about 2 minutes.
+- **Facts** (migration 0011): `catalog.build_wikidata_facts()` adds `wikidata_qid` and `wikidata_sitelinks` to researched buildings, matched by BIN only when unambiguous: the item has exactly one BIN, no other item has it, and the building matches no other item. `npm run db:facts` runs it straight after `build_official_facts()` (which empties the facts table). It is a separate function so the larger facts function stays untouched.
+- **No BIN = leads**: `select data ->> 'qid', data ->> 'label', data ->> 'sitelinks' from raw.rows where source = 'wikidata_nyc' and removed_in_load is null and not data ? 'bin' order by (data ->> 'sitelinks')::int desc` lists notable buildings that city data does not cover; those with several sitelinks are the best candidates to research next.
+- **Freshness**: Wikidata is edited all the time (thousands of edits an hour overall), but the set of notable New York buildings and their architects, dates and identifiers changes slowly: a few dozen items a month. Sitelink counts drift most, so a monthly reload will usually show some changed rows (mostly `sitelinks`). Monthly is appropriate; weekly would only add noise. The reload is in the monthly workflow.
 
 ## Official facts and conflicts (Phase 4)
 
@@ -118,7 +129,7 @@ To decide a conflict (owner login): `select catalog.review_conflict(<id>, 'dismi
 
 ## The monthly refresh
 
-`.github/workflows/monthly-data-refresh.yml` runs on the 3rd of each month (and on demand from the Actions tab): it loads every source, rebuilds normalized names and official facts, trims old change history (`raw.prune_changes(12)`) and runs `db:check`. A load that fails its checks is refused and the previous data stays. It needs the repository secret `INGEST_DATABASE_URL`, a login that is a member of `catalog_ingest`; without it the job does nothing. `SOCRATA_APP_TOKEN` (free, optional) raises NYC Open Data's rate limit.
+`.github/workflows/monthly-data-refresh.yml` runs on the 3rd of each month (and on demand from the Actions tab): it loads every source (including Wikidata), rebuilds normalized names and official facts, trims old change history (`raw.prune_changes(12)`) and runs `db:check`. A load that fails its checks is refused and the previous data stays. It needs the repository secret `INGEST_DATABASE_URL`, a login that is a member of `catalog_ingest`; without it the job does nothing. `SOCRATA_APP_TOKEN` (free, optional) raises NYC Open Data's rate limit.
 
 To set it up (Jake, once, after the migrations are on `main`): in the Neon console, on the `main` branch, create a role (for example `ingest_bot`), then in the SQL editor run `grant catalog_ingest to ingest_bot;`. Copy its pooled connection string into GitHub → Settings → Secrets and variables → Actions → New repository secret `INGEST_DATABASE_URL`. Never paste it into chat or a file in the repo.
 

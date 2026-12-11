@@ -10,7 +10,12 @@ const { sql } = connect();
 const list = process.argv.includes("--list");
 
 const [{ facts, open_conflicts }] = (await sql("select * from catalog.build_official_facts()")).rows;
-console.log(`Official facts: ${Number(facts).toLocaleString("en-US")} rows. Open conflicts: ${open_conflicts}.`);
+// Wikidata facts are added after, because build_official_facts() empties the facts table (migration 0011).
+if ((await sql("select to_regprocedure('catalog.build_wikidata_facts()') is not null as there")).rows[0].there) {
+  await sql("select catalog.build_wikidata_facts()");
+}
+const [{ n }] = (await sql("select count(*) n from catalog.official_facts")).rows;
+console.log(`Official facts: ${Number(n).toLocaleString("en-US")} rows (${Number(facts).toLocaleString("en-US")} before Wikidata). Open conflicts: ${open_conflicts}.`);
 
 const { rows: bySource } = await sql(`
   select source, count(distinct building_id) buildings, count(*) facts

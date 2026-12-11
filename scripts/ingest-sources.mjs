@@ -7,6 +7,11 @@
 //   keep:  alternatively, the only columns stored (for very wide datasets such as PLUTO)
 //   where: optional Socrata filter (used to load one borough while testing)
 //   transform: optional function(row) -> stored row (used to keep a centroid instead of a polygon)
+//   fetch: instead of `dataset`, an async generator that yields pages (arrays) of rows from a source that is not
+//          Socrata; it also needs `title`, `origin` (where the data comes from) and `license`. Such a source has
+//          no published row count, so only the 90% shrink check in raw.apply_load guards the load.
+import { fetchWikidataNyc } from "./lib/wikidata.mjs";
+
 // Centre of a footprint (area-weighted over its polygons' outer rings), so the polygon itself need not be stored.
 function centroid(geometry) {
   const polygons = geometry?.type === "Polygon" ? [geometry.coordinates] : geometry?.coordinates ?? [];
@@ -77,5 +82,15 @@ export const sources = {
     title: "Historic Districts (LPC)",
     key: (r) => [r.lp_number, r.area_name].join("|"),
     drop: ["shape_leng", "shape_area"],
+  },
+  // Buildings and structures in the five boroughs that Wikidata knows about: a slim record per item (label,
+  // classes, architects, dates, identifiers such as BIN, NRHP and LPC numbers, a point, height, image and Commons
+  // category names, how many wikis link to it). Free text descriptions are not stored. Key = Wikidata item (QID).
+  wikidata_nyc: {
+    title: "Wikidata: buildings and structures in New York City",
+    origin: "Wikidata Query Service (query.wikidata.org)",
+    license: "CC0 1.0",
+    key: (r) => r.qid,
+    fetch: fetchWikidataNyc,
   },
 };
