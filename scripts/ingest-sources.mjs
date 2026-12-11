@@ -4,12 +4,53 @@
 //          several records), the loader numbers them `#1`, `#2`... in a fixed order (by content), so a re-run
 //          gives the same keys. A load is refused only if the source itself reports a different row count.
 //   drop:  columns not stored (geometry we keep elsewhere, or columns we never use)
+//   keep:  alternatively, the only columns stored (for very wide datasets such as PLUTO)
 //   where: optional Socrata filter (used to load one borough while testing)
+//   transform: optional function(row) -> stored row (used to keep a centroid instead of a polygon)
+// Centre of a footprint (area-weighted over its polygons' outer rings), so the polygon itself need not be stored.
+function centroid(geometry) {
+  const polygons = geometry?.type === "Polygon" ? [geometry.coordinates] : geometry?.coordinates ?? [];
+  let area = 0, x = 0, y = 0;
+  for (const polygon of polygons) {
+    const ring = polygon[0];
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x1, y1] = ring[i], [x2, y2] = ring[i + 1];
+      const cross = x1 * y2 - x2 * y1;
+      area += cross; x += (x1 + x2) * cross; y += (y1 + y2) * cross;
+    }
+  }
+  if (!area) return null;
+  return { lon: +(x / (3 * area)).toFixed(7), lat: +(y / (3 * area)).toFixed(7) };
+}
+
 export const sources = {
   lpc_buildings: {
     dataset: "gpmc-yuvp",
     title: "Individual Landmark and Historic District Building Database (LPC)",
     key: (r) => [r.bin, r.bbl, r.des_addres, r.use_orig, r.build_type].join("|"),
     drop: ["the_geom", "shape_leng", "shape_area"],
+  },
+  // Every building outline in the city. The master list of what exists. Polygons are not stored here
+  // (they are large); the centre point is. Tiles for the map will be built from the full outlines later.
+  footprints: {
+    dataset: "5zhs-2jue",
+    title: "NYC Building Footprints (OTI/DoITT)",
+    key: (r) => String(r.bin),
+    drop: ["the_geom", "shape_length"],
+    transform: (r, keep) => ({ ...keep, centroid: centroid(r.the_geom) }),
+  },
+  // Tax-lot facts (year built, floors, land use, zoning). One row per lot, so these are lot facts, not
+  // building facts. Owner names are never stored: they can identify private individuals.
+  pluto: {
+    dataset: "64uk-42ks",
+    title: "Primary Land Use Tax Lot Output (PLUTO, DCP)",
+    // PLUTO writes BBL as "1021180019.00000000"; the key is the plain 10-digit number so it joins to every other source.
+    key: (r) => String(Math.trunc(Number(r.bbl))),
+    keep: [
+      "bbl", "borough", "block", "lot", "address", "zipcode", "cd", "bldgclass", "landuse", "numbldgs", "numfloors",
+      "yearbuilt", "yearalter1", "yearalter2", "lotarea", "bldgarea", "comarea", "resarea", "unitsres", "unitstotal",
+      "lotfront", "lotdepth", "bldgfront", "bldgdepth", "histdist", "landmark", "zonedist1", "ownertype", "condono",
+      "appbbl", "latitude", "longitude", "version",
+    ],
   },
 };

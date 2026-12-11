@@ -11,10 +11,11 @@ import { datasetInfo, pages, totalRows } from "./lib/socrata.mjs";
 import { sources } from "./ingest-sources.mjs";
 
 const args = process.argv.slice(2);
-const name = args.find((a) => !a.startsWith("--"));
+const name = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--limit" && args[i - 1] !== "--where");
 const flag = (f) => args.includes(f);
 const limit = args.includes("--limit") ? Number(args[args.indexOf("--limit") + 1]) : Infinity;
-const config = sources[name];
+const config = { ...sources[name] };
+if (args.includes("--where")) config.where = args[args.indexOf("--where") + 1]; // narrow a test load, e.g. --where "borough='MN'"
 if (!config) {
   console.error(`Usage: node scripts/ingest.mjs <source> [--limit N] [--dry-run]\nSources: ${Object.keys(sources).join(", ")}`);
   process.exit(1);
@@ -32,7 +33,8 @@ console.log(`${name}: ${info.name}\n  dataset ${config.dataset}, ${expected.toLo
 const all = [];
 for await (const batch of pages(config.dataset, { where: config.where, limit })) {
   for (const raw of batch) {
-    const data = Object.fromEntries(Object.entries(raw).filter(([k]) => !(config.drop ?? []).includes(k)));
+    const kept = Object.fromEntries(Object.entries(raw).filter(([k]) => (config.keep ? config.keep.includes(k) : !(config.drop ?? []).includes(k))));
+    const data = config.transform ? config.transform(raw, kept) : kept;
     all.push({ base: config.key(raw), data, row_hash: hash(canonical(data)) });
   }
   process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);

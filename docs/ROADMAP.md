@@ -79,6 +79,16 @@ Original plan:
 5. **One ID space.** Every building keeps one stable id of ours; city ids (BIN, BBL, LP, footprint, museum tile) are labels in the existing identifiers table. Buildings with no BIN (demolished, unbuilt, announced) stay first-class entries. A BIN can be reused by the city, so it is never the id.
 6. **Monthly refresh.** A scheduled GitHub Action: take a Neon snapshot, load, validate, rebuild, run `db:check` and new source checks, and post a summary of what changed. Stops on any failed check.
 
+#### Progress and findings (Dec 11, on Neon `staging`; nothing on `main` yet)
+- **Step 1 (raw layer): built** (#41). **Step 3 (normalized names): built for the existing 1,952 records** (#42). **Step 2 (sources): LPC, footprints and PLUTO load**; Manhattan loaded for footprints (45,169) and PLUTO (42,550); the LPC building database is loaded for the whole city (38,110). DOB, National Register and Wikidata are not loaded yet.
+- **Join rate is high.** 1,129 of the 1,130 researched Manhattan buildings with a BIN are in the footprint data; 1,025 of them also resolve to a PLUTO lot.
+- **Official years are noisy, so they are flagged, not trusted.** PLUTO's year built is 0 for 6% of Manhattan lots and exactly 1900 for 10% (placeholders). The footprint construction year is heavily bucketed (6,393 buildings say 1910, 4,961 say 1900). Where a researched building and PLUTO both have a real year, 400 of 504 agree within 2 years and 92 differ by more than 5. Those 92 go on the conflict list for review.
+- **Lot facts are not building facts.** 262 of the 1,025 matched lots hold several buildings.
+- **Size (measured, Manhattan only).** Footprints use about 0.5 KB per row and slimmed PLUTO about 0.7 KB per row, so the full city is roughly 0.5 GB (footprints) plus 0.6 GB (PLUTO) in this layout, above the free plan's 1 GiB per branch before permit data. Options: load only the columns the site shows, move polygons and bulky history to R2, or a paid Neon plan (needs Jake's yes and a stated cost). The first measured step is to decide how much of each source to keep.
+- **PLUTO's BBL is stored as `1021180019.00000000`**; the key is normalized to the plain 10-digit number so it joins to every other source. Owner names are not stored.
+- **Change history can be large** when a dataset's shape changes (a column change re-writes every row), so `raw.prune_changes()` drops old contents beyond the last 12 loads.
+- **Of the 40 standing researched buildings with no map point, 33 are in Manhattan, but only 1 has a BIN that appears in the footprints.** Most have no BIN at all (museum-list entries), so the footprint data will not place them; an address lookup or a manual check will.
+
 #### Checks
 Row counts within 2% of the source's own count; BIN unique; at least 99% of footprints joined to a lot; no fact without a source and date; no `-00` dates; every curated BIN present or explained; conflicts and review-list sizes reported; a random sample of 100 buildings compared by hand against the source.
 
