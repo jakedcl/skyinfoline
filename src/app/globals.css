@@ -119,6 +119,17 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); letter-spacing: -.025em; }
 .policy-page h1 + p, .policy-page section { margin-top: 1.55rem; }
 .policy-page p + p { margin-top: .65rem; }
 .policy-page a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: .18em; }
+.source-index ul { display: flex; flex-wrap: wrap; gap: 0 .9rem; margin: .6rem 0 0; padding: 0; list-style: none; font-size: .92rem; }
+.source-index a { display: inline-flex; align-items: center; gap: .3em; min-height: 2.75rem; }
+.source-index span, .source-group h3 span { color: var(--muted); font-weight: 400; }
+.source-group { margin-top: 1.9rem; }
+.source-group h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .6rem 0 .5rem; background: var(--paper); border-bottom: 1px solid var(--line); font: 400 clamp(1.4rem, 2.4vw, 1.7rem)/1.1 var(--serif); }
+.source-note { margin-top: .6rem; font-size: .92rem; }
+.source-list { margin: 0; padding: 0; list-style: none; }
+.source-list li { display: grid; gap: .15rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.source-list li > a { font-weight: 650; overflow-wrap: anywhere; }
+.source-meta { color: var(--muted); font-size: .88rem; }
+.dataset-list { margin-top: 1rem; border-top: 1px solid var(--line); }
 
 .map-panel { position: relative; min-height: 19rem; height: min(31rem, 68vh); border: 1px solid #b7bfb7; overflow: hidden; background: #e7ecea; }
 .map-panel.map-detail { height: clamp(15rem, 29vw, 22rem); min-height: 14rem; }

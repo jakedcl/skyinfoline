@@ -43,6 +43,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Wordmark />
             <p>An independent architectural catalog of New York City.</p>
             <nav aria-label="Site information">
+              <Link href="/sources">Sources</Link>
               <Link href="/privacy">Privacy</Link>
               <Link href="/accessibility">Accessibility</Link>
             </nav>

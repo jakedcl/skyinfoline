@@ -292,3 +292,11 @@ export function getSkyline() {
   }
   return undefined;
 }
+
+export function sourceRegistryWithCounts() {
+  const counts = new Map<string, number>();
+  for (const record of publicBuildings) {
+    for (const id of new Set(record.evidence.map((claim) => claim.source_id))) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...sources.values()].map((source) => ({ ...source, buildings: counts.get(source.source_id) ?? 0 }));
+}
