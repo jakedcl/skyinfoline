@@ -1,66 +1,66 @@
 {
-  "nyc-8f4946ae-0a9c-5ee6-9616-943cc657e62a": {
-    "name": "707-709 Broadway, 270-274 Mercer Street",
-    "reason": "City records date the lot's building to 1971; the museum's 'standing' snapshot appears to describe a replaced building. Needs a demolition source."
-  },
-  "nyc-2c783241-539f-5a5d-a61b-4de719184b6d": {
-    "name": "729-731 Broadway",
-    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 733 Broadway."
-  },
-  "nyc-c85c0fec-7cd3-59f8-8963-5995049d9ecf": {
-    "name": "733 Broadway",
-    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 729-731 Broadway."
-  },
-  "nyc-61f3729d-4e38-5434-9d40-637e8bae2637": {
-    "name": "Baudouine Building",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (1179-1181 Broadway, BIN 1015697) to about 1926. Needs a source for what happened."
-  },
-  "nyc-bdd9efe0-3ff3-54ce-99b9-beec22cd0244": {
-    "name": "Connick",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (244 Fifth Avenue, BIN 1015690) to about 1915. Needs a source for what happened."
-  },
-  "nyc-69e492e9-fe6c-5b33-bd5b-26935f7130a7": {
-    "name": "Dun Building",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (290-294 Broadway, BIN 1083094) to about 1994. Needs a source for what happened."
-  },
-  "nyc-c74932fe-9a3c-5a84-8943-bc48610c7e22": {
-    "name": "Gerken Building",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (90 West Broadway, BIN 1001499) to about 1920. Needs a source for what happened."
-  },
-  "nyc-96818eef-bc00-5699-820a-1012c9a347d8": {
-    "name": "Globe Storage Warehouse",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (303-307 East 61st Street, BIN 1044225) to about 1927. Needs a source for what happened."
+  "nyc-0fec853c-a57f-592e-b7e3-4122e431eae8": {
+    "name": "Hotel Imperial II",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (1242 Broadway, BIN 1015805) to about 1969. Needs a source for what happened."
   },
   "nyc-189fe16a-943a-58a5-a33a-080e77240888": {
     "name": "Haggin Building",
     "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (377-379 Broadway, BIN 1001940) to about 1920. Needs a source for what happened."
   },
-  "nyc-f1b7e5dc-7249-57d7-9839-9db64079f5bf": {
-    "name": "Hartford Building",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (24-30 East 17th Street, BIN 1016089) to about 1920. Needs a source for what happened."
-  },
-  "nyc-0fec853c-a57f-592e-b7e3-4122e431eae8": {
-    "name": "Hotel Imperial II",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (1242 Broadway, BIN 1015805) to about 1969. Needs a source for what happened."
-  },
-  "nyc-e0630dfb-34bf-5f72-9e07-1b6528a33e7b": {
-    "name": "Hubert Home Club",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (121 Madison Avenue, BIN 1016958) to about 1938. Needs a source for what happened."
-  },
-  "nyc-d237db0e-6d51-5c79-b22b-377e3d91c95c": {
-    "name": "Morton Building",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (110-116 Nassau Street, BIN 1079094) to about 1910. Needs a source for what happened."
+  "nyc-2c783241-539f-5a5d-a61b-4de719184b6d": {
+    "name": "729-731 Broadway",
+    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 733 Broadway."
   },
   "nyc-4a0422a0-5692-5493-aeaa-ae19a74cfcab": {
     "name": "The Lorraine",
     "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (539-545 Fifth Avenue, BIN 1035380) to about 1930. Needs a source for what happened."
   },
-  "nyc-fb0e981b-95a3-54e4-97b8-6433fdcfeea4": {
-    "name": "Vanderbilt Building II",
-    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (15-19 Beekman Street, BIN 1091002) to about 2021. Needs a source for what happened."
+  "nyc-61f3729d-4e38-5434-9d40-637e8bae2637": {
+    "name": "Baudouine Building",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (1179-1181 Broadway, BIN 1015697) to about 1926. Needs a source for what happened."
+  },
+  "nyc-69e492e9-fe6c-5b33-bd5b-26935f7130a7": {
+    "name": "Dun Building",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (290-294 Broadway, BIN 1083094) to about 1994. Needs a source for what happened."
+  },
+  "nyc-8f4946ae-0a9c-5ee6-9616-943cc657e62a": {
+    "name": "707-709 Broadway, 270-274 Mercer Street",
+    "reason": "City records date the lot's building to 1971; the museum's 'standing' snapshot appears to describe a replaced building. Needs a demolition source."
+  },
+  "nyc-96818eef-bc00-5699-820a-1012c9a347d8": {
+    "name": "Globe Storage Warehouse",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (303-307 East 61st Street, BIN 1044225) to about 1927. Needs a source for what happened."
+  },
+  "nyc-bdd9efe0-3ff3-54ce-99b9-beec22cd0244": {
+    "name": "Connick",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (244 Fifth Avenue, BIN 1015690) to about 1915. Needs a source for what happened."
   },
   "nyc-be832fb8-74ee-501f-81ec-4d41be261b26": {
     "name": "Wilks Building II / Prescott Building",
     "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (69 Nassau Street, BIN 1001106) to about 1920. Needs a source for what happened."
+  },
+  "nyc-c74932fe-9a3c-5a84-8943-bc48610c7e22": {
+    "name": "Gerken Building",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (90 West Broadway, BIN 1001499) to about 1920. Needs a source for what happened."
+  },
+  "nyc-c85c0fec-7cd3-59f8-8963-5995049d9ecf": {
+    "name": "733 Broadway",
+    "reason": "City records date the lot's building to 1976 (300 Mercer Street); the original appears replaced. Shares a footprint with 729-731 Broadway."
+  },
+  "nyc-d237db0e-6d51-5c79-b22b-377e3d91c95c": {
+    "name": "Morton Building",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (110-116 Nassau Street, BIN 1079094) to about 1910. Needs a source for what happened."
+  },
+  "nyc-e0630dfb-34bf-5f72-9e07-1b6528a33e7b": {
+    "name": "Hubert Home Club",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (121 Madison Avenue, BIN 1016958) to about 1938. Needs a source for what happened."
+  },
+  "nyc-f1b7e5dc-7249-57d7-9839-9db64079f5bf": {
+    "name": "Hartford Building",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (24-30 East 17th Street, BIN 1016089) to about 1920. Needs a source for what happened."
+  },
+  "nyc-fb0e981b-95a3-54e4-97b8-6433fdcfeea4": {
+    "name": "Vanderbilt Building II",
+    "reason": "The Skyscraper Museum lists it as standing, but City records date the building on its lot (15-19 Beekman Street, BIN 1091002) to about 2021. Needs a source for what happened."
   }
 }

@@ -1,4 +1,6 @@
-# Catalog inputs
+# Catalog files (an export of the database)
+
+**These files are a snapshot, not the source.** The Neon Postgres database (project `skyinfoline`, branch `main`) is the source of truth since Phase 3 (Dec 11, 2026). Production builds read the database; these files are what `npm run db:export` writes from it, kept in the repo as a readable history, an offline copy, and the input for local development without a database key. **Do not edit them by hand.** Changes go through the database write functions (`apply_claim`, `accept_candidate`, `publish_photo`; see `docs/DATABASE.md`), and the next export updates these files. `prepare-catalog.mjs` below is how the original research release was imported; it is kept for reference and now only produces a fresh seed to load with `npm run db:load`, which would replace the database's contents. Do not run it against the live database.
 
 These JSONL files are the website projection of NYC Building Catalog release 0.3, including the November 25, 2026 Lower Manhattan update and the December 3, 2026 map links for 3 World Trade Center and 125 Greenwich Street. The full canonical research release is maintained separately. The projection keeps stable IDs, sourced building facts, references, and City building outlines. It excludes unresolved identities. Records that carry only discovery-level evidence, such as the Skyscraper Museum's Ten & Taller index, are published with their source linked and their uncertain status labeled. It omits raw archival assets and internal decision records from the research bundle.
 
