@@ -86,6 +86,16 @@ begin
     join lpc_counts c on c.bin = b.bin and c.n = 1
     join raw.rows r on r.source = 'lpc_buildings' and r.data ->> 'bin' = b.bin and r.removed_in_load is null
   ),
+  des as (
+    select b.building_id, r.key, r.data, r.last_changed_load as load_id
+    from bins b join raw.rows r on r.source = 'lpc_designations' and r.data ->> 'bin_number' = b.bin
+      and r.removed_in_load is null and r.data ->> 'most_curre' = '1'
+  ),
+  site as (
+    select distinct on (d.building_id, s.key) d.building_id, s.key, s.data, s.last_changed_load as load_id
+    from des d join raw.rows s on s.source = 'lpc_landmark_sites' and s.data ->> 'lpc_lpnumb' = d.data ->> 'lp_number'
+      and s.removed_in_load is null
+  ),
   facts as (
     -- footprints: building facts
     select building_id, 'point' field, jsonb_build_object('lon', (data -> 'centroid' ->> 'lon')::numeric, 'lat', (data -> 'centroid' ->> 'lat')::numeric) v,
@@ -136,6 +146,15 @@ begin
       from lpc where catalog.lpc_text(data ->> 'hist_dist') is not null
     union all select building_id, 'primary_material', to_jsonb(catalog.lpc_text(data ->> 'mat_prim')), 'building', false, 'lpc_buildings', key, load_id, 'bin (unique in LPC)'
       from lpc where catalog.lpc_text(data ->> 'mat_prim') is not null
+    -- LPC designations: every current designation that covers this BIN (an individual landmark, a historic
+    -- district, an interior). Joined on BIN only.
+    union all select building_id, 'lpc_designation', jsonb_strip_nulls(jsonb_build_object(
+             'lp_number', data ->> 'lp_number', 'name', data ->> 'lm_name', 'type', data ->> 'lm_type',
+             'status', data ->> 'status', 'designated', left(data ->> 'desdate', 10))),
+           'building', false, 'lpc_designations', key, load_id, 'bin'
+      from des
+    union all select building_id, 'designation_report_url', to_jsonb(data ->> 'url_report'), 'building', false, 'lpc_landmark_sites', key, load_id, 'lp number via designation'
+      from site where data ->> 'url_report' like 'http%'
   )
   select f.building_id, f.field, f.v, f.scope, f.approx, f.src, f.key, f.load_id, l.retrieved_at, f.basis
   from facts f join raw.loads l on l.id = f.load_id;

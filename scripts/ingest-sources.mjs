@@ -53,4 +53,25 @@ export const sources = {
       "appbbl", "latitude", "longitude", "version",
     ],
   },
+  // Every designated or calendared building and site, with its LP number, landmark name, type and dates.
+  lpc_designations: {
+    dataset: "ncre-qhxs",
+    title: "Designated and Calendared Buildings and Sites (LPC)",
+    key: (r) => [r.bin_number, r.bbl, r.lp_number].join("|"),
+    drop: ["location", ":@computed_region_f5dn_yrer", ":@computed_region_yeji_bk3q", ":@computed_region_sbqj_enih", ":@computed_region_92fq_4b7q"],
+  },
+  // Individual landmark sites, including the link to each designation report (the source for stories later).
+  lpc_landmark_sites: {
+    dataset: "buis-pvji",
+    title: "Individual Landmark Sites (LPC)",
+    key: (r) => [r.lpc_lpnumb, r.bbl].join("|"),
+    drop: ["the_geom", "shape_leng", "shape_area"],
+  },
+  // Historic district boundaries (small; the outlines are kept so a point can be placed in its district).
+  lpc_historic_districts: {
+    dataset: "skyk-mpzq",
+    title: "Historic Districts (LPC)",
+    key: (r) => [r.lp_number, r.area_name].join("|"),
+    drop: ["shape_leng", "shape_area"],
+  },
 };
