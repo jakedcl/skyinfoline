@@ -7,11 +7,22 @@
 //   keep:  alternatively, the only columns stored (for very wide datasets such as PLUTO)
 //   where: optional Socrata filter (used to load one borough while testing)
 //   transform: optional function(row) -> stored row (used to keep a centroid instead of a polygon)
+//   city:  footprints and PLUTO (about 1.08 million and 860 thousand rows for the whole city) do not go into the
+//          generic JSON raw layer. They are read into typed columns (schema city, migration 0013). `city` names the
+//          stage table, the key column, the columns in order with their SQL types, and `row(raw)`, which turns a
+//          Socrata row into those columns. `select` lists the only Socrata columns that are downloaded, so fields
+//          we never keep (such as PLUTO owner names) never leave the source.
 //   fetch: instead of `dataset`, an async generator that yields pages (arrays) of rows from a source that is not
 //          Socrata; it also needs `title`, `origin` (where the data comes from) and `license`. Such a source has
 //          no published row count, so only the 90% shrink check in raw.apply_load guards the load.
 import { fetchWikidataNyc } from "./lib/wikidata.mjs";
 import { arcgisProvider } from "./lib/arcgis.mjs";
+
+// Value readers shared by the typed sources. They accept what Socrata sends (numbers as text, "12.0000000").
+const num = (v) => (v === undefined || v === null || !/^\s*-?\d+(\.\d+)?\s*$/.test(String(v)) ? null : Number(v));
+const int = (v) => (/^\s*-?\d+(\.0+)?\s*$/.test(String(v ?? "")) ? Math.trunc(Number(v)) : null);
+const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const bbl = (v) => { const n = int(v); return n !== null && n >= 1e9 && n < 6e9 ? n : null; }; // a 10-digit BBL, borough digit 1 to 5
 
 // Centre of a footprint (area-weighted over its polygons' outer rings), so the polygon itself need not be stored.
 function centroid(geometry) {
@@ -42,26 +53,54 @@ export const sources = {
     dataset: "5zhs-2jue",
     title: "NYC Building Footprints (OTI/DoITT)",
     key: (r) => String(r.bin),
-    // Manhattan only until the storage decision (full city is about 0.5 GB here; see docs/ROADMAP.md).
-    where: "starts_with(base_bbl,'1')",
-    drop: ["the_geom", "shape_length"],
-    transform: (r, keep) => ({ ...keep, centroid: centroid(r.the_geom) }),
+    // Whole city (no `where`): measured at about 140 bytes per row, the five boroughs fit the free plan (docs/DATABASE.md).
+    // For a smaller test load pass --where "starts_with(base_bbl,'1')" (Manhattan).
+    select: "bin,base_bbl,height_roof,ground_elevation,construction_year,last_status_type,name,the_geom",
+    city: {
+      stage: "stage_buildings",
+      keyColumn: "key",
+      numberedKeys: true, // BINs shared by several footprints become `bin#1`, `bin#2`
+      columns: [
+        ["lon", "double precision"], ["lat", "double precision"], ["roof_height_ft", "double precision"], ["base_bbl", "bigint"],
+        ["bin", "integer"], ["construction_year", "smallint"], ["ground_elevation_ft", "smallint"], ["status", "smallint"], ["name", "text"],
+      ],
+      codes: { status: "city.status_code" }, // the loader swaps each status word for its code
+      row: (r) => {
+        const c = centroid(r.the_geom);
+        return {
+          lon: c?.lon ?? null, lat: c?.lat ?? null, roof_height_ft: num(r.height_roof), base_bbl: bbl(r.base_bbl),
+          bin: int(r.bin), construction_year: int(r.construction_year), ground_elevation_ft: (() => { const e = num(r.ground_elevation); return e === null ? null : Math.round(e); })(),
+          status: text(r.last_status_type), name: text(r.name),
+        };
+      },
+    },
   },
   // Tax-lot facts (year built, floors, land use, zoning). One row per lot, so these are lot facts, not
-  // building facts. Owner names are never stored: they can identify private individuals.
+  // building facts. Owner names are never downloaded or stored.
   pluto: {
     dataset: "64uk-42ks",
     title: "Primary Land Use Tax Lot Output (PLUTO, DCP)",
     // PLUTO writes BBL as "1021180019.00000000"; the key is the plain 10-digit number so it joins to every other source.
     key: (r) => String(Math.trunc(Number(r.bbl))),
-    // Manhattan only until the storage decision (full city is about 0.6 GB here; see docs/ROADMAP.md).
-    where: "borough='MN'",
-    keep: [
-      "bbl", "borough", "block", "lot", "address", "zipcode", "cd", "bldgclass", "landuse", "numbldgs", "numfloors",
-      "yearbuilt", "yearalter1", "yearalter2", "lotarea", "bldgarea", "comarea", "resarea", "unitsres", "unitstotal",
-      "lotfront", "lotdepth", "bldgfront", "bldgdepth", "histdist", "landmark", "zonedist1", "ownertype", "condono",
-      "appbbl", "latitude", "longitude", "version",
-    ],
+    // Whole city; for a test load pass --where "borough='MN'".
+    select: "bbl,address,bldgclass,landuse,numbldgs,numfloors,yearbuilt,yearalter1,yearalter2,lotarea,bldgarea,unitsres,histdist,landmark,zonedist1",
+    city: {
+      stage: "stage_lots",
+      keyColumn: "bbl",
+      numberedKeys: false, // a repeated BBL is an error, not something to number
+      columns: [
+        ["bbl", "bigint"], ["lot_area_sqft", "integer"], ["building_area_sqft", "integer"], ["residential_units", "integer"],
+        ["num_floors", "real"], ["year_built", "smallint"], ["year_alter1", "smallint"], ["year_alter2", "smallint"],
+        ["num_buildings", "smallint"], ["land_use", "smallint"], ["building_class", "text"], ["zoning_district1", "text"],
+        ["historic_district", "text"], ["landmark", "text"], ["address", "text"],
+      ],
+      row: (r) => ({
+        bbl: bbl(r.bbl), lot_area_sqft: int(r.lotarea), building_area_sqft: int(r.bldgarea), residential_units: int(r.unitsres),
+        num_floors: num(r.numfloors), year_built: int(r.yearbuilt), year_alter1: int(r.yearalter1), year_alter2: int(r.yearalter2),
+        num_buildings: int(r.numbldgs), land_use: int(r.landuse), building_class: text(r.bldgclass), zoning_district1: text(r.zonedist1),
+        historic_district: text(r.histdist), landmark: text(r.landmark), address: text(r.address),
+      }),
+    },
   },
   // Every designated or calendared building and site, with its LP number, landmark name, type and dates.
   lpc_designations: {
