@@ -51,7 +51,7 @@ for (const b of rows) {
   const pad = f.properties.addendum?.pad ?? {};
   const [lon, lat] = f.geometry.coordinates;
   const sameBorough = pad.bbl?.startsWith(boroughDigit[b.borough] ?? "?");
-  const footprint = pad.bin ? (await sql("select 1 from raw.rows where source = 'footprints' and key = $1 and removed_in_load is null", [pad.bin])).rows.length > 0 : false;
+  const footprint = pad.bin ? (await sql("select 1 from city.buildings where key = $1 and removed_in_load is null", [pad.bin])).rows.length > 0 : false;
   const reasons = [];
   const nums = houseNumbers(b.address);
   if (!nums.has(String(f.properties.housenumber))) reasons.push(`house number ${f.properties.housenumber} is not in the recorded address`);

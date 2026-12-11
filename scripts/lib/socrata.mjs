@@ -7,7 +7,7 @@ async function getJson(url, label) {
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
       const res = await fetch(url, { headers });
-      if (res.ok) return res.json();
+      if (res.ok) return await res.json(); // await, so a connection dropped mid-body is retried too
       if (res.status !== 429 && res.status < 500) throw new Error(`${label}: HTTP ${res.status}`);
     } catch (error) {
       if (attempt === 5 || /HTTP 4/.test(String(error.message))) throw error;

@@ -8,6 +8,7 @@ name: Monthly data refresh
 # owner). Without it the job does nothing. SOCRATA_APP_TOKEN (optional, free) raises NYC Open Data rate limits.
 # wikidata_nyc comes from the public Wikidata Query Service (no key). It makes about 60 polite queries, one at a
 # time, and takes roughly 5 minutes.
+# footprints and pluto load the whole city into typed tables (schema city): about 9 and 3 minutes.
 # nrhp_nyc comes from the National Park Service's public ArcGIS layer, not Socrata (no key needed).
 
 on:
@@ -68,7 +69,7 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Trim old change history
         if: steps.config.outputs.ready == 'true'
-        run: node -e 'import("./scripts/lib/neon-sql.mjs").then(async ({ connect }) => console.log((await connect().sql("select raw.prune_changes(12) as pruned")).rows[0]))'
+        run: node -e 'import("./scripts/lib/neon-sql.mjs").then(async ({ connect }) => { const { sql } = connect(); console.log((await sql("select raw.prune_changes(12) as pruned")).rows[0], (await sql("select city.prune_changes(12) as city_pruned")).rows[0]); })'
       - name: Database checks
         if: steps.config.outputs.ready == 'true'
         run: npm run db:check

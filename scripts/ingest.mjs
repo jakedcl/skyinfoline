@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { connect } from "./lib/neon-sql.mjs";
 import * as socrata from "./lib/socrata.mjs";
 import { sources } from "./ingest-sources.mjs";
+import { loadCity } from "./lib/city-load.mjs";
 
 const args = process.argv.slice(2);
 const name = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--limit" && args[i - 1] !== "--where");
@@ -19,6 +20,12 @@ if (config && args.includes("--where")) config.where = args[args.indexOf("--wher
 if (!config) {
   console.error(`Usage: node scripts/ingest.mjs <source> [--limit N] [--dry-run]\nSources: ${Object.keys(sources).join(", ")}`);
   process.exit(1);
+}
+
+// Footprints and PLUTO are too big for the JSON raw layer: they load into typed tables (schema city, see scripts/lib/city-load.mjs).
+if (config.city) {
+  await loadCity({ name, config, limit, dryRun: flag("--dry-run") });
+  process.exit(0);
 }
 
 // Stable text for hashing: keys sorted, so column order never looks like a change.
