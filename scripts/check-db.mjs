@@ -97,14 +97,6 @@ if (await one("select to_regclass('catalog.official_facts') is not null")) {
   await expectZero("every official fact points to a live raw row", "select count(*) from catalog.official_facts f where not exists (select 1 from raw.rows r where r.source = f.source and r.key = f.source_key and r.removed_in_load is null)");
   await expectZero("every official fact comes from a succeeded load", "select count(*) from catalog.official_facts f join raw.loads l on l.id = f.load_id where l.status <> 'succeeded'");
   await expectZero("no placeholder year stored as a fact", "select count(*) from catalog.official_facts where field = 'year_built' and (value #>> '{}')::int in (0, 1900)");
-  if (await one("select to_regclass('catalog.nrhp_candidates') is not null")) {
-    // National Register listings (migration 0012): only a one-to-one, name-checked match becomes a fact.
-    await expectZero("no building has two National Register listings attached", "select count(*) from (select building_id from catalog.official_facts where field = 'nrhp_listing' group by 1 having count(*) > 1) x");
-    await expectZero("no National Register listing is attached to two buildings", "select count(*) from (select value ->> 'ref_number' from catalog.official_facts where field = 'nrhp_listing' group by 1 having count(distinct building_id) > 1) x");
-    await expectZero("no National Register historic district is attached as a building fact", "select count(*) from catalog.official_facts where field = 'nrhp_listing' and value ->> 'category' = 'district'");
-    check("build_official_facts keeps its SECURITY DEFINER setting (0010)", (await one("select prosecdef from pg_proc where oid = 'catalog.build_official_facts()'::regprocedure")) === true);
-    check("catalog_ingest can still run build_official_facts", (await one("select has_function_privilege('catalog_ingest', 'catalog.build_official_facts()', 'EXECUTE')")) === true);
-  }
   await expectZero("every reviewed conflict has a reviewer", "select count(*) from catalog.conflicts where status in ('accepted', 'dismissed') and reviewed_by is null");
 }
 

@@ -6,7 +6,6 @@ name: Monthly data refresh
 #
 # Needs the repository secret INGEST_DATABASE_URL: a Neon login that is a member of catalog_ingest (never the
 # owner). Without it the job does nothing. SOCRATA_APP_TOKEN (optional, free) raises NYC Open Data rate limits.
-# nrhp_nyc comes from the National Park Service's public ArcGIS layer, not Socrata (no key needed).
 
 on:
   schedule:
@@ -51,7 +50,7 @@ jobs:
         if: steps.config.outputs.ready == 'true'
         run: |
           set -o pipefail
-          for source in lpc_buildings lpc_designations lpc_landmark_sites lpc_historic_districts footprints pluto nrhp_nyc; do
+          for source in lpc_buildings lpc_designations lpc_landmark_sites lpc_historic_districts footprints pluto; do
             echo "### $source" >> "$GITHUB_STEP_SUMMARY"
             node scripts/ingest.mjs "$source" | tr '\r' '\n' | grep -v -E '^\s*(fetched|staged)' | tee -a "$GITHUB_STEP_SUMMARY"
           done
