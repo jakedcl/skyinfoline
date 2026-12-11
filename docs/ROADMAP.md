@@ -1,6 +1,6 @@
 # Roadmap: the database becomes the catalog
 
-Status: **Phases 1–3 done. Proposed next: Phase 4, bulk ingest of public datasets (awaiting Jake's OK); the agent program moves behind it** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phases 1–3 done. Proposed next: Phase 4, the data foundation (awaiting Jake's OK); the agent program moves behind it** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
 
 ## Where we are and where we're going
 
@@ -61,78 +61,34 @@ Original plan:
 - A weekly scheduled export commits `catalog/*.jsonl` so the repo keeps a readable history of the data.
 - **Done when:** production serves from Neon, a test claim applied on `main` shows on the live page after revalidation, and the export matches.
 
-### Phase 4: bulk ingest of public datasets (proposed, needs Jake's OK before any building)
+### Phase 4: the data foundation (proposed; needs Jake's OK before any building)
 
-**Why this changes the plan.** Most of what the catalog needs (every building, its address, year built, height, landmark status, permit history) is published as structured city data. Growing the catalog by having an agent propose one building or one fact at a time, each for a person to approve, is the wrong tool for that: it is slow, it costs money, and it is less reliable than the source. So the default becomes **approve the rules, not the rows.** Jake approves each dataset's field mapping, join rules and validation thresholds once, in a PR. After that a scheduled job loads the data and publishes it without per-row approval, and refuses to publish anything that fails its checks. Agents keep only what structured data cannot give (stories from designation reports, photos, projects not yet in city data); see Phase 6.
+**Goal.** One normalized catalog of every New York City building, built from reliable public sources, refreshed monthly, with the ~1,950 researched buildings kept on top. The website's pages do not change in this phase. No AI, no paid services, no new page designs.
 
-**In plain language.** Two layers on one site:
-- **Base layer:** every building in New York City (about a million) with the official facts, filled in automatically, each fact carrying its source and the date it was retrieved. No opinions, no prose.
-- **Curated layer (the "Pokédex"):** today's ~1,950 researched buildings, unchanged: photos, sourced stories, depth scores. Each is linked to its base row by BIN. Official data never overwrites a researched value; a disagreement is flagged for review instead.
+**Principle: approve the rules, not the rows.** Jake approves each source's field mapping, join rules and checks once, in a PR. After that a scheduled job loads and publishes without per-row approval, and refuses to publish if its checks fail. Facts from official data never overwrite a researched value; a disagreement is listed for review.
 
-#### 4a. Raw layer (separate `raw` schema)
-- One table per source, loaded whole by a script, never edited by hand. A `raw.loads` table records `source_id`, dataset name and version/date, `retrieved_at`, row count, a checksum of the file, and the outcome.
-- **Keep changes, not copies.** Every raw row carries a content hash. Each load compares against the previous one and writes `raw.changes` (added, changed, removed rows, with the old hash/values for changed ones). Monthly changes are then visible ("212 new buildings, 31 demolitions, 4 landmark designations") without storing 12 full copies.
-- Loads are idempotent (re-running the same file changes nothing) and staged: rows go into a staging table, are validated, and only then swapped in, in one transaction. A failed check leaves the previous load in place.
-- A dedicated `ingest` database role (insert/update on `raw` and `base`, execute on the ingest functions; no access to the curated tables beyond the functions) runs the job. It is separate from the owner role and from `catalog_agent`.
+**What it also fixes.** Several known gaps are just missing data and should close on their own: standing buildings with no map point (35), unknown status (55), missing built or demolition dates. It will not fix photos (no city dataset has them), and the 16 held records are decisions, not data.
 
-#### 4b. Sources (all free, public)
-| Source | What it gives | Key | Notes |
-| --- | --- | --- | --- |
-| OTI Building Footprints (NYC Open Data `5zhs-2jue`, about 1M features) | The master list of what exists: outline, roof height, construction year, BIN | BIN | Defines which buildings get a base row, so vacant land is excluded automatically. |
-| DCP PLUTO (per tax lot, about 860k lots) | Year built, floors, area, land use, zoning, frontage, lot facts | BBL | **Lot-level, not building-level.** A lot with several buildings gets its facts labeled as lot facts, never attributed to one building. Year built 1900 or 0 are often placeholders and are treated as unknown (to verify when building). |
-| LPC Individual Landmark and Historic District Building Database (about 38k buildings) | Style, architect/builder, date, original use, district | BIN, BBL | Main structured source for architects and styles. |
-| LPC designated sites and landmark polygons | LP numbers, designation dates, boundaries | LP number, BBL | Many-to-many with tax lots. |
-| DOB job filings and permits (BIS and DOB NOW) | New building, alteration, demolition and conversion history | BIN | Millions of rows; also surfaces new construction before it appears in footprints. |
-| NPS National Register | Listed properties and dates | reference number, coordinates | Weak keys; matched by location and name, ambiguous matches go to review. |
-| Wikidata (SPARQL) | Notable buildings, architects, dates, images (P18), BIN/BBL where present | QID, BIN | CC0. Photos still follow the photo rules in `AGENTS.md`. |
-| Later: ACRIS, DOB certificates of occupancy, film permits | Sales and owners, occupancy, film locations | BBL, BIN | **Owner and seller names can identify private individuals. Do not show person names for residential or small lots on a public site;** institutional and landmark owners only, if at all. Decide before loading ACRIS or PLUTO owner fields. |
+**Why normalize.** The current records show the problem: 1,259 architect entries are 648 distinct strings, many of them one firm written several ways ("McKim, Mead & White", "McKim, Mead & White [Stanford White]", "...[Sanford White]"), and 557 contain several names in one string. People, places and styles need one canonical entry each, with aliases, before anything can link them (see `docs/IDEAS.md`).
 
-Retrieval uses the Socrata API or bulk downloads with an optional free app token. Licensing: NYC Open Data terms, CC0 for Wikidata, public domain for NPS; each is recorded in `catalog.sources`. This sandbox's network may not reach all of these hosts, so the job runs from GitHub Actions (6-hour limit per job), not from a Vercel function.
+#### Steps (each ends with its checks; each is its own PR)
+1. **Raw layer.** A `raw` schema, one table per source, loaded whole by script; every load recorded (source, version, retrieved_at, row count, checksum); each load compares with the last and records what was added, changed or removed. Idempotent and staged, so a failed check leaves the previous data live.
+2. **Sources** (all free): OTI Building Footprints, DCP PLUTO, LPC Individual Landmark and Historic District Building Database, LPC designated sites, DOB filings and permits, National Register, Wikidata. Later: ACRIS, certificates of occupancy, film permits.
+3. **Normalize names.** Canonical tables with aliases for people and firms (one row per person or firm; a building links to one or more), architectural styles, building types and uses, places (neighborhoods, historic districts). Built by rules plus the sources' own IDs where they exist (Wikidata QIDs, LPC fields). Strings the rules cannot resolve go to a list, not a guess. The existing 1,952 records are normalized first, since that is small and the design depends on it.
+4. **Join and attach facts.** BIN first, then BBL; every fact is a row with its source and retrieval date. Join cases to handle explicitly: reused BINs, merged footprints, many-to-many landmark-to-lot, condos, several buildings on one lot. A fact is attached only when the join is unambiguous; otherwise it goes to a review list. PLUTO is per lot, so lot facts stay labeled as lot facts.
+5. **One ID space.** Every building keeps one stable id of ours; city ids (BIN, BBL, LP, footprint, museum tile) are labels in the existing identifiers table. Buildings with no BIN (demolished, unbuilt, announced) stay first-class entries. A BIN can be reused by the city, so it is never the id.
+6. **Monthly refresh.** A scheduled GitHub Action: take a Neon snapshot, load, validate, rebuild, run `db:check` and new source checks, and post a summary of what changed. Stops on any failed check.
 
-#### 4c. Join layer (`base` schema)
-- **Order:** BIN first, then BBL, then (for weak sources only) location plus name, and only into a review queue.
-- **Cases the research release already documents, handled explicitly:** reused BINs (a demolished building's BIN given to a new one: key on BIN plus footprint identity and keep a `bin_history`), merged or multipart footprints, many-to-many LP number to BBL, condominiums (billing lot vs unit lots), placeholder BINs for buildings with no number yet (to verify), and several buildings on one lot.
-- **Accuracy rule: attach a fact only when the join is unambiguous.** One footprint to one lot and one BIN to one record: auto-publish. Anything ambiguous is not guessed; it is written to `base.join_review` with the candidates and a reason, and the fact stays off the page until resolved (by a rule improvement, not row by row, where possible).
-- **Every base fact is a row** (`base.facts`: building, field, value, `source_id`, locator, `retrieved_at`, `load_id`), so provenance is queryable and the page can cite it. A `base.buildings` row per BIN holds the current values and a stable id (see decisions).
-- **Linking to curated records:** each curated building already has a BIN (or several). `base.curated_link` maps curated id to BIN(s). The curated record stays authoritative for what the site shows; where the two disagree on year built, height, floors, address, status or landmark status, a row goes to `catalog.conflicts` (curated value, official value, both sources, open/accepted/dismissed). Nothing is overwritten.
+#### Checks
+Row counts within 2% of the source's own count; BIN unique; at least 99% of footprints joined to a lot; no fact without a source and date; no `-00` dates; every curated BIN present or explained; conflicts and review-list sizes reported; a random sample of 100 buildings compared by hand against the source.
 
-#### 4d. Computed facts (templates, no AI)
-Deterministic statements computed from the full dataset, each stored with its formula id, inputs and as-of load so it is reproducible and can be recomputed monthly: "oldest building on its block" (block = first six digits of BBL), "taller than 87% of buildings in its neighborhood", "converted from a stable in 1927" (from original use vs current use plus DOB conversion), "one of 14 buildings by this architect in the catalog". A statement is emitted only when its inputs are complete and unambiguous; otherwise it is simply absent. Wording comes from fixed templates, reviewed once in a PR.
+#### Open decisions
+- **Scale on Neon.** The free plan allows 1 GiB per branch (about 70 MB used). Loading a million buildings plus permit history whole will probably not fit; plan: keep slim columns in Neon (no polygons), archive full files in R2, measure on one borough first. Any plan change needs Jake's yes and a stated monthly cost.
+- **Owner and person names** (PLUTO, ACRIS) can identify private individuals on a public site: do not show them for residential or small lots; decide before loading those fields.
+- **Pilot area.** Start with the existing 1,952 for normalization, then one borough for the full load.
+- **Monthly job secret.** The job needs a database login stored as a GitHub secret; Jake adds it himself from the Neon console.
 
-#### 4e. Serving the site (decision needed, my recommendation first)
-A million static pages cannot be built from the snapshot. Recommended design:
-1. **Curated pages stay static, exactly as now** (about 1,950 pages built from the snapshot; fast; works if Neon is down).
-2. **Base pages render on demand** (`/b/<id>`), read-only from Neon through a separate `site_runtime` role limited to `base`, cached for a month with revalidation by tag when the monthly load changes that building. This reverses the Phase 2 rule that the running site never queries the database, for base pages only, and is the main new operational dependency: if Neon is slow or asleep, base pages are slow (a sleeping database adds roughly a second to the first request) while curated pages are unaffected.
-3. **Map and "near me" use vector tiles, not the database.** A monthly job builds PMTiles from the footprints (tippecanoe), stored in the existing R2 bucket and read directly by MapLibre; clicking a building opens its page (`/b/<id>` or the curated page if linked). Footprint geometry then does not need to live in Neon at all. "Near me" by distance is a PostGIS query on a centroid point column with a spatial index (small), or computed from the browser's map view.
-4. **Search:** the curated in-memory search stays. Base search (by address or BIN) is a Postgres query (trigram plus exact BIN/address) behind a small API route, shown only when the curated results are thin.
-5. **Sitemap and indexing:** curated pages only at first. A 1M-URL sitemap is not worth it for a hobby site; base pages are `noindex` until Jake decides otherwise.
-
-Alternative considered: generate base pages only for buildings near curated ones (for example within 200 m) and nothing else. Simpler (no runtime database) but arbitrary: "why does this block have pages and the next not?"
-
-#### 4f. Storage and cost on Neon (estimates; the first task is to measure)
-- The project is on the **free plan with a 1 GiB limit per branch** (project settings show `branch_logical_size_limit` 1073741824) against about 70 MB used today. The staging branch counts separately.
-- Rough, unmeasured estimates: base table with about 1M rows and indexes, 0.4 to 0.8 GB; DOB filings (millions of rows), several GB if loaded whole; footprint geometry at full resolution, 1 GB or more. **Everything in 4b loaded whole will not fit the free plan.**
-- Options: (A) trim what goes in Neon: footprints keep BIN, height, year and a centroid but no polygon (polygons live in the PMTiles on R2, full files archived in R2 per month); DOB keeps only the filing types that matter (new building, demolition, major alteration, conversion) and the columns the page shows; the rest stay in R2 as dated Parquet/CSV. Probably fits in about 1 GB but leaves no headroom and no room for a second branch. (B) move to a paid Neon plan (usage-based; I expect single-digit to low double-digit dollars a month at this size, **a number I must verify against current pricing before asking**). Recommended: do (A) anyway (it is better engineering and keeps costs flat), measure on one borough, then ask for (B) only if the measured size says so. No plan change without Jake's explicit yes and a stated monthly cost.
-- R2: the PMTiles and archives are hundreds of MB to a few GB, inside R2's free allowance (estimate). Photos are unaffected.
-
-#### 4g. Schedule and safety
-- A monthly GitHub Action (and a manual button) runs: snapshot Neon `main` first, load each source into staging, validate, swap, rebuild `base`, recompute computed facts, run `db:check` and the new base checks, then post a summary (rows added/changed/removed per source, new conflicts, join_review count) as an issue or a PR comment. On any failed check the run stops and the previous data stays live.
-- **Base checks:** row counts within 2% of the source's own reported count; BIN unique; at least 99% of footprints joined to a lot; no fact without a source and a date; no `-00` dates; every curated BIN present in base or explained; conflict count reported.
-- The ingest login is stored as a GitHub Actions secret. **Jake adds that secret himself** (reset the `ingest` role's password in the Neon console and paste it into GitHub's secret form; it never goes through chat).
-- Rollout: pilot one borough first (Manhattan: densest overlap with the curated set), compare 100 random buildings against the source and the existing curated records, fix rules, then the city.
-
-#### What this phase deliberately does not do
-No AI generation, no paid APIs, no new photos, no change to curated prose. It does not replace the curated layer; it surrounds it.
-
-#### Decisions for Jake
-1. **Serve everything or only the base near the curated set?** Recommended: everything, on demand, with tiles for the map (4e). Cheaper fallback: only buildings near curated ones.
-2. **Neon plan.** Recommended: trim to fit the free plan first (4f option A), measure, then ask. Not a yes to spending today.
-3. **How base and curated pages differ.** Recommended: the base page is a compact "official record" card (address, BIN/BBL, year built, floors, height, use, landmark status and district, permit timeline, computed facts, a map, every line sourced) with a clear label "Official data. Not yet researched." Curated pages keep the full layout with a "Researched" badge. Explore's map shows base footprints as a quiet layer and curated buildings as highlighted points. A base building becomes curated by creating a researched profile for the same BIN; the base card and URL keep working.
-4. **Base building ids.** Recommended: mint a stable `base-<uuid>` the first time a footprint is seen, keep the BIN as an attribute with its history, and offer `/bin/<BIN>` as a redirect. Using the BIN as the id would break when the city reuses or renumbers BINs.
-5. **Owner and person names.** Recommended: never display them for residential or small lots; load no ACRIS owner/seller names until this is settled.
-6. **Pilot scope.** Recommended: Manhattan, all of 4a to 4e, then the other boroughs.
-
-**Done when:** one monthly run loads every source in 4b for the pilot area, every base fact has a source and date, the base checks pass, curated records are untouched with conflicts listed, a base building page and the tile map work on a preview, and a second run the next month shows only the real changes.
+**Done when:** the existing records have normalized people, styles, types and places; one borough is loaded with sourced facts and passing checks; conflicts with researched data are listed, not overwritten; and a second monthly run shows only real changes.
 
 ### Phase 5: live updates and a review screen
 - `POST /api/revalidate` (secret-protected) called by the write functions' caller after an approval; refreshes only the tagged pages.
