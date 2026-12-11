@@ -1,10 +1,10 @@
 # Roadmap: the database becomes the catalog
 
-Status: **Phases 1–3 done; Phase 4 and the agent pilot (Phase 5) next** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phases 1–3 done. Proposed next: Phase 4, the data foundation (awaiting Jake's OK); the agent program moves behind it** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
 
 ## Where we are and where we're going
 
-**Today.** The site reads `catalog/*.jsonl` from the repo (`src/lib/catalog.ts` loads every file into memory). A Neon Postgres database holds a *copy* of that data plus a workbench for agents (tasks, candidates, proposed claims, photo candidates). The site never reads the database. See `docs/DATABASE.md`.
+**Today (Dec 11).** Neon `main` is the source of truth for the ~1,950 researched buildings. The site is built from a snapshot of it (Phases 2–3); `catalog/*.jsonl` is an export. A workbench (tasks, candidates, proposed claims) exists for agents. What is missing: the city's own datasets were pulled once, by hand, into the research release. There is no scripted bulk import and no refresh, which is what Phase 4 adds. See `docs/DATABASE.md`.
 
 **Goal.** Neon is the one source of truth. The site reads from it. Agents propose, a person approves, the approval writes into the database with an audit trail, and the affected pages refresh on their own within minutes. The JSONL files become an export (a backup and an offline snapshot), not the thing anyone edits.
 
@@ -32,7 +32,7 @@ Status: **Phases 1–3 done; Phase 4 and the agent pilot (Phase 5) next** (Dec 1
 Each phase ends with a draft PR, a green Vercel preview, `npm run check`, `npm run db:check` on `staging`, and Jake's OK before merge.
 
 ### Phase 1: make the database able to own the data (done)
-Can run in parallel with the agent pilot in Phase 5.
+Can run in parallel with the agent pilot in Phase 6.
 
 Result (Dec 10): migration `0005_canonical.sql`, `scripts/db-export.mjs`, `scripts/db-roundtrip.mjs`. `db:roundtrip` passes: all 8 files come back from the database with identical meaning. The SQL derive function reproduced the old JavaScript loader's output exactly across all nine derived tables, and a full refresh takes about 3 seconds. Differences from the plan below: the audit log is written by the write functions at field level (old and new value, claim, run, approver) instead of by triggers on every table, which would have logged the whole bulk load; exported files list nested keys in the database's order, so the first export in Phase 3 will reformat the files once.
 
@@ -61,19 +61,48 @@ Original plan:
 - A weekly scheduled export commits `catalog/*.jsonl` so the repo keeps a readable history of the data.
 - **Done when:** production serves from Neon, a test claim applied on `main` shows on the live page after revalidation, and the export matches.
 
-### Phase 4: live updates and a review screen
+### Phase 4: the data foundation (proposed; needs Jake's OK before any building)
+
+**Goal.** One normalized catalog of every New York City building, built from reliable public sources, refreshed monthly, with the ~1,950 researched buildings kept on top. The website's pages do not change in this phase. No AI, no paid services, no new page designs.
+
+**Principle: approve the rules, not the rows.** Jake approves each source's field mapping, join rules and checks once, in a PR. After that a scheduled job loads and publishes without per-row approval, and refuses to publish if its checks fail. Facts from official data never overwrite a researched value; a disagreement is listed for review.
+
+**What it also fixes.** Several known gaps are just missing data and should close on their own: standing buildings with no map point (35), unknown status (55), missing built or demolition dates. It will not fix photos (no city dataset has them), and the 16 held records are decisions, not data.
+
+**Why normalize.** The current records show the problem: 1,259 architect entries are 648 distinct strings, many of them one firm written several ways ("McKim, Mead & White", "McKim, Mead & White [Stanford White]", "...[Sanford White]"), and 557 contain several names in one string. People, places and styles need one canonical entry each, with aliases, before anything can link them (see `docs/IDEAS.md`).
+
+#### Steps (each ends with its checks; each is its own PR)
+1. **Raw layer.** A `raw` schema, one table per source, loaded whole by script; every load recorded (source, version, retrieved_at, row count, checksum); each load compares with the last and records what was added, changed or removed. Idempotent and staged, so a failed check leaves the previous data live.
+2. **Sources** (all free): OTI Building Footprints, DCP PLUTO, LPC Individual Landmark and Historic District Building Database, LPC designated sites, DOB filings and permits, National Register, Wikidata. Later: ACRIS, certificates of occupancy, film permits.
+3. **Normalize names.** Canonical tables with aliases for people and firms (one row per person or firm; a building links to one or more), architectural styles, building types and uses, places (neighborhoods, historic districts). Built by rules plus the sources' own IDs where they exist (Wikidata QIDs, LPC fields). Strings the rules cannot resolve go to a list, not a guess. The existing 1,952 records are normalized first, since that is small and the design depends on it.
+4. **Join and attach facts.** BIN first, then BBL; every fact is a row with its source and retrieval date. Join cases to handle explicitly: reused BINs, merged footprints, many-to-many landmark-to-lot, condos, several buildings on one lot. A fact is attached only when the join is unambiguous; otherwise it goes to a review list. PLUTO is per lot, so lot facts stay labeled as lot facts.
+5. **One ID space.** Every building keeps one stable id of ours; city ids (BIN, BBL, LP, footprint, museum tile) are labels in the existing identifiers table. Buildings with no BIN (demolished, unbuilt, announced) stay first-class entries. A BIN can be reused by the city, so it is never the id.
+6. **Monthly refresh.** A scheduled GitHub Action: take a Neon snapshot, load, validate, rebuild, run `db:check` and new source checks, and post a summary of what changed. Stops on any failed check.
+
+#### Checks
+Row counts within 2% of the source's own count; BIN unique; at least 99% of footprints joined to a lot; no fact without a source and date; no `-00` dates; every curated BIN present or explained; conflicts and review-list sizes reported; a random sample of 100 buildings compared by hand against the source.
+
+#### Open decisions
+- **Scale on Neon.** The free plan allows 1 GiB per branch (about 70 MB used). Loading a million buildings plus permit history whole will probably not fit; plan: keep slim columns in Neon (no polygons), archive full files in R2, measure on one borough first. Any plan change needs Jake's yes and a stated monthly cost.
+- **Owner and person names** (PLUTO, ACRIS) can identify private individuals on a public site: do not show them for residential or small lots; decide before loading those fields.
+- **Pilot area.** Start with the existing 1,952 for normalization, then one borough for the full load.
+- **Monthly job secret.** The job needs a database login stored as a GitHub secret; Jake adds it himself from the Neon console.
+
+**Done when:** the existing records have normalized people, styles, types and places; one borough is loaded with sourced facts and passing checks; conflicts with researched data are listed, not overwritten; and a second monthly run shows only real changes.
+
+### Phase 5: live updates and a review screen
 - `POST /api/revalidate` (secret-protected) called by the write functions' caller after an approval; refreshes only the tagged pages.
 - A private review page (`/review`, behind Vercel deployment protection or Neon Auth) listing proposals with their sources, one-click accept or reject. This is the portfolio centerpiece: agents propose, you approve, the site updates.
 - **Done when:** approving a proposal on the review page changes the live building page within a few minutes, and the change shows in `change_log`.
 
-### Phase 5: the agent program
-The pilot can start now (proposals only); publishing waits for Phase 1.
+### Phase 6: the agent program (narrowed)
+Structured public data now comes from Phase 4, not from agents. Agents handle what a dataset cannot give: stories and context from LPC designation report PDFs, photos, projects announced but not yet in city data, and cross-checks of conflicts. Proposals only, reviewed by a person; any paid model run needs an exact cost and Jake's explicit yes first. The pilot waits for Phase 4 so agents don't spend effort on fields the datasets already fill (architect and style, for example, come from LPC and Wikidata first; only the remaining gaps become tasks).
 
 Agents are Claude sessions given one role, one database login (member of `catalog_agent`), and the rules in `AGENTS.md` and `docs/METHODS.md`. They take work only from `claim_next_task()`, write only proposals, and end every run with `finish_task` and an `agent_runs` status.
 
 | Agent | Takes tasks | Writes | Sources it may use |
 | --- | --- | --- | --- |
-| Intake | `add_building` (leads from the Ten & Taller index, LPC designations, NYC Open Data) | `candidates` after `match_building()` | City records (BIN/BBL, LPC), museum index, CTBUH, AIA Guide |
+| Intake (narrowed) | `add_building` only for buildings missing from city data: announced projects, museum-index leads. Which base buildings to research next is a promotion queue ranked by rules (landmark, height, age, Wikidata presence), not an agent. | `candidates` after `match_building()` | City records (BIN/BBL, LPC), museum index, CTBUH, AIA Guide |
 | Enricher | `enrich_field` (`/people/architect`, `/dates/*`, `/architecture/building_type`, `/spatial/point`) | `proposed_claims` with source and quote | LPC reports, NYC Open Data, museum index, CTBUH, AIA Guide, Wikidata |
 | Photo finder | `find_photo` | `photo_candidates` with `identity_basis` | Commons, Wikidata, Openverse/Flickr CC, Municipal Archives only |
 | Verifier | `verify_building`, and a sample of other agents' proposals | `proposed_claims` (confirming or contradicting) | same as above |
@@ -81,19 +110,20 @@ Agents are Claude sessions given one role, one database login (member of `catalo
 
 How a run goes: start a run → claim a batch (for example 25 tasks) → research → propose → finish tasks → close the run → `npm run db:status`. Several agents can run at once; the queue never hands the same task out twice.
 
-**Pilot (next):** one Enricher run on 25 iconic buildings missing an architect, and one Intake run on 10 leads. Judge the proposals by hand, then tighten the runbook before scaling.
+**Pilot (after Phase 4, or sooner if Jake chooses; it only writes proposals):** one Enricher run on 25 iconic buildings missing an architect, and one Intake run on 10 leads. Judge the proposals by hand, then tighten the runbook before scaling.
 
 **Quality bar:** a verifier spot-checks at least 1 in 10 accepted proposals; any agent whose proposals are rejected more than 1 time in 5 is paused and its runbook revised. No paid model or API spend without Jake's OK and a stated cost.
 
-### Phase 6: AI features on the finished product (later)
+### Phase 7: AI features on the finished product (later)
 - Embeddings (`vector` is already installed) for semantic search: "Art Deco towers by women architects in Brooklyn".
 - "Ask the catalog": answers built only from records and their cited sources, with links.
 - Agent-suggested related buildings, walking tours, comparisons.
 
 ## What Jake does
 - Approve each phase's PR (nothing merges without it).
+- Phase 4: answer the six decisions at the end of that phase, and add the `ingest` database password as a GitHub Actions secret (from the Neon console, never in chat).
 - Approve adding the read-only database login to Vercel's environment variables (Phase 2).
-- Review proposals (on the database until Phase 4, then on the review page).
+- Review proposals (on the database until Phase 5, then on the review page).
 
 ## Rules for any agent working this plan
 - Follow `AGENTS.md`. Branch, draft PR, Vercel preview, never merge without Jake's OK, no AI co-author lines.
@@ -102,4 +132,4 @@ How a run goes: start a run → claim a batch (for example 25 tasks) → researc
 - Keep catalog IDs stable. Never merge two buildings because they share an address.
 
 ## Costs and limits
-Neon free plan: the data is about 70 MB against a 0.5 GB limit; compute suspends when idle, and cached pages keep queries rare. Vercel: building pages are cached, so database reads happen on revalidation, not on every visit. Photos stay in R2. Nothing here needs a paid plan; check again before Phase 6 (embeddings).
+Neon free plan: the data is about 70 MB against a 0.5 GB limit; compute suspends when idle, and cached pages keep queries rare. Vercel: building pages are cached, so database reads happen on revalidation, not on every visit. Photos stay in R2. Phases 1–3 need no paid plan. Phase 4's raw and base data probably exceed the free 1 GiB branch limit unless trimmed (see 4f); any plan change needs Jake's yes and a stated monthly cost. Check again before Phase 7 (embeddings).
