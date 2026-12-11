@@ -7,15 +7,15 @@
 // transaction by raw.apply_load(); a failed check leaves the previous data in place and the load is marked failed.
 import { createHash } from "node:crypto";
 import { connect } from "./lib/neon-sql.mjs";
-import { datasetInfo, pages, totalRows } from "./lib/socrata.mjs";
+import * as socrata from "./lib/socrata.mjs";
 import { sources } from "./ingest-sources.mjs";
 
 const args = process.argv.slice(2);
 const name = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--limit" && args[i - 1] !== "--where");
 const flag = (f) => args.includes(f);
 const limit = args.includes("--limit") ? Number(args[args.indexOf("--limit") + 1]) : Infinity;
-const config = { ...sources[name] };
-if (args.includes("--where")) config.where = args[args.indexOf("--where") + 1]; // narrow a test load, e.g. --where "borough='MN'"
+const config = sources[name] && { ...sources[name] };
+if (config && args.includes("--where")) config.where = args[args.indexOf("--where") + 1]; // narrow a test load, e.g. --where "borough='MN'"
 if (!config) {
   console.error(`Usage: node scripts/ingest.mjs <source> [--limit N] [--dry-run]\nSources: ${Object.keys(sources).join(", ")}`);
   process.exit(1);
@@ -26,17 +26,20 @@ const canonical = (value) =>
   JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 32);
 
-const info = await datasetInfo(config.dataset);
-const expected = await totalRows(config.dataset, config.where);
-console.log(`${name}: ${info.name}\n  dataset ${config.dataset}, ${expected.toLocaleString("en-US")} rows, updated ${info.updatedAt}, license: ${info.license ?? "NYC Open Data terms"}`);
-
+// A source may bring its own reader (config.provider, same three calls as socrata.mjs); the default is Socrata.
+const { datasetInfo, pages, totalRows } = config.provider ?? socrata;
+let info, expected;
 const all = [];
+const add = (raw) => {
+  const kept = Object.fromEntries(Object.entries(raw).filter(([k]) => (config.keep ? config.keep.includes(k) : !(config.drop ?? []).includes(k))));
+  const data = config.transform ? config.transform(raw, kept) : kept;
+  all.push({ base: config.key(raw), data, row_hash: hash(canonical(data)) });
+};
+info = await datasetInfo(config.dataset);
+expected = await totalRows(config.dataset, config.where);
+console.log(`${name}: ${info.name}\n  dataset ${config.dataset}, ${expected.toLocaleString("en-US")} rows, updated ${info.updatedAt}, license: ${info.license ?? "NYC Open Data terms"}`);
 for await (const batch of pages(config.dataset, { where: config.where, limit })) {
-  for (const raw of batch) {
-    const kept = Object.fromEntries(Object.entries(raw).filter(([k]) => (config.keep ? config.keep.includes(k) : !(config.drop ?? []).includes(k))));
-    const data = config.transform ? config.transform(raw, kept) : kept;
-    all.push({ base: config.key(raw), data, row_hash: hash(canonical(data)) });
-  }
+  for (const raw of batch) add(raw);
   process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);
 }
 // Rows that share a key are numbered in a fixed order (by content hash), so keys are the same on every run.
@@ -63,7 +66,7 @@ const { sql } = connect();
 await sql("select raw.ensure_source($1)", [name]);
 const [{ id }] = (await sql(
   "insert into raw.loads (source, dataset_id, dataset_version, source_updated_at, note) values ($1, $2, $3, $4, $5) returning id",
-  [name, config.dataset, info.updatedAt, info.updatedAt, limit === Infinity ? null : `partial test load (limit ${limit})`],
+  [name, config.dataset ?? config.origin ?? null, info.updatedAt, info.updatedAt, limit === Infinity ? null : `partial test load (limit ${limit})`],
 )).rows;
 
 try {
