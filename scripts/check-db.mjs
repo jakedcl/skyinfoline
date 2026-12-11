@@ -83,6 +83,15 @@ for (const fn of ["apply_claim(bigint,text)", "accept_candidate(bigint,text,text
 const migrations = Number(await one("select count(*) from catalog.schema_migrations"));
 check("migrations recorded", migrations >= 5, `${migrations} applied`);
 
+// Normalized names (Phase 4): present only after migration 0007.
+if (await one("select to_regclass('catalog.vocab') is not null")) {
+  await expectZero("every researched person/firm on a building resolves to one canonical entry", "select count(*) from catalog.buildings b where case when jsonb_typeof(b.profile -> 'people') = 'array' then jsonb_array_length(b.profile -> 'people') else 0 end > 0 and not exists (select 1 from catalog.building_terms t where t.building_id = b.id and t.kind = 'designer')");
+  await expectZero("no building term without a canonical entry", "select count(*) from catalog.building_terms where vocab_id is null");
+  await expectZero("no canonical entry without an alias", "select count(*) from catalog.vocab v where not exists (select 1 from catalog.vocab_alias a where a.vocab_id = v.id)");
+  await expectZero("no two canonical entries share a comparison key", "select count(*) from (select kind, alias_key from catalog.vocab_alias group by 1, 2 having count(distinct vocab_id) > 1) x");
+  check("normalized names built", Number(await one("select count(*) from catalog.building_terms")) > 0);
+}
+
 // Raw layer (Phase 4): present only after migration 0006.
 if (await one("select to_regnamespace('raw') is not null")) {
   for (const role of ["catalog_reader", "catalog_agent"]) {

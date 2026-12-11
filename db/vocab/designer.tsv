@@ -1,0 +1,15 @@
+# Reviewed merges for architects, builders and firms: spelling<TAB>canonical name. Lines starting with # are comments.
+# Only entries that are certainly the same person or firm belong here (typos and well-known name variants).
+# Uncertain pairs stay separate and are listed by `node scripts/build-vocab.mjs --report` for a person to decide.
+Sanford White	Stanford White
+Napoleon Le Brun & Son	Napoleon Le Brun & Sons
+Francis Kimball	Francis H. Kimball
+William Kendall	William M. Kendall
+Rudolphe L. Daus	Rudolph L. Daus
+Rene Chamellan	Rene Chambellan
+Clarence F. True	Clarence True
+Cass W. Gilbert	Cass Gilbert
+Raymond M. Hood	Raymond Hood
+Gordon Bunschaft	Gordon Bunshaft
+Bradford Lee Gilbert	Bradford L. Gilbert
+George Fuller Company	George A. Fuller Company
