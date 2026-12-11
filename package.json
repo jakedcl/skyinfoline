@@ -18,7 +18,8 @@
     "db:roundtrip": "node scripts/db-roundtrip.mjs",
     "db:ingest": "node scripts/ingest.mjs",
     "db:vocab": "node scripts/build-vocab.mjs",
-    "db:facts": "node scripts/build-facts.mjs"
+    "db:facts": "node scripts/build-facts.mjs",
+    "db:locations": "node scripts/suggest-locations.mjs"
   },
   "engines": {"node": "^22.0.0 || ^24.0.0"},
   "dependencies": {

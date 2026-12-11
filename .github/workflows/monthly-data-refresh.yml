@@ -1,0 +1,71 @@
+name: Monthly data refresh
+
+# Reloads the public datasets into the raw layer, rebuilds normalized names and official facts, refreshes
+# the conflict list, and runs the database checks. Safe to re-run: unchanged data changes nothing, and a load
+# that fails its checks is refused and leaves the previous data in place. See docs/DATABASE.md.
+#
+# Needs the repository secret INGEST_DATABASE_URL: a Neon login that is a member of catalog_ingest (never the
+# owner). Without it the job does nothing. SOCRATA_APP_TOKEN (optional, free) raises NYC Open Data rate limits.
+
+on:
+  schedule:
+    - cron: "17 9 3 * *" # 09:17 UTC on the 3rd of every month
+  workflow_dispatch:
+
+concurrency:
+  group: monthly-data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Refresh public data
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NEON_DATABASE_URL: ${{ secrets.INGEST_DATABASE_URL }}
+      SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$NEON_DATABASE_URL" ]; then
+            echo "::notice::INGEST_DATABASE_URL is not set, so there is nothing to refresh."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.config.outputs.ready == 'true'
+      - name: Load sources
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          for source in lpc_buildings lpc_designations lpc_landmark_sites lpc_historic_districts footprints pluto; do
+            echo "### $source" >> "$GITHUB_STEP_SUMMARY"
+            node scripts/ingest.mjs "$source" | tr '\r' '\n' | grep -v -E '^\s*(fetched|staged)' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Rebuild normalized names
+        if: steps.config.outputs.ready == 'true'
+        run: npm run db:vocab | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Rebuild official facts and conflicts
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          npm run -s db:facts | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Trim old change history
+        if: steps.config.outputs.ready == 'true'
+        run: node -e 'import("./scripts/lib/neon-sql.mjs").then(async ({ connect }) => console.log((await connect().sql("select raw.prune_changes(12) as pruned")).rows[0]))'
+      - name: Database checks
+        if: steps.config.outputs.ready == 'true'
+        run: npm run db:check

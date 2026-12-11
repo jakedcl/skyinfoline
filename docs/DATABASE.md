@@ -95,6 +95,33 @@ npm run db:ingest -- lpc_buildings --dry-run  # fetch and check only
 
 Sources are listed in `scripts/ingest-sources.mjs` (dataset id, columns kept, how a row is identified). Approving a source means approving its entry there. Run migrations and first loads on `staging`.
 
+Loaded so far: the LPC building database, LPC designations, LPC landmark sites and LPC historic districts (whole city); building footprints and PLUTO (Manhattan only, set by each source's default `where`, until the storage decision in `docs/ROADMAP.md`). Owner names from PLUTO are not stored.
+
+## Official facts and conflicts (Phase 4)
+
+`npm run db:facts` runs `catalog.build_official_facts()`, which attaches facts from the raw layer to researched buildings and compares them with the researched values. It never changes a building record.
+
+- `catalog.official_facts`: one row per fact: building, field (for example `roof_height_ft`, `year_built`, `lpc_designation`, `designation_report_url`), value, source, the source row it came from, the load and retrieval date, and how it was joined (`join_basis`). `scope` says whether it describes the building or the whole tax lot (PLUTO facts are lot facts; a lot can hold several buildings). Years the source marks as unknown (PLUTO's 0 and 1900) are left out, and bucketed footprint years are marked approximate.
+- **Joins**: by BIN to footprints, the LPC building database and LPC designations; by the footprint's BBL to PLUTO; by LP number to landmark sites. A BIN that matches several LPC rows is skipped rather than guessed.
+- `catalog.conflicts`: a researched value that an official source contradicts, beyond a tolerance (year built more than 5 years from PLUTO on a one-building lot, or outside the LPC date range; roof height more than 5 ft and 5%; floors off by more than 1; a standing building missing from its borough's footprints or marked for demolition). Conflicts are a review list only.
+
+```bash
+npm run db:facts             # rebuild facts and refresh the conflict list
+npm run db:facts -- --list   # also print the open conflicts with their ids
+```
+
+To decide a conflict (owner login): `select catalog.review_conflict(<id>, 'dismissed', 'jake', 'museum date is right');` Decisions are `accepted` (the official value is right; then fix the record with a claim), `dismissed` (ours is right) or `open`. A decision survives every rebuild until the official value itself changes; a conflict that disappears is marked `resolved`.
+
+## Location suggestions
+
+`npm run db:locations -- out.tsv` looks up the recorded address of every standing building with no map point in NYC GeoSearch (free, no key) and writes a review list. It changes nothing. A row is `strong` only when the house number, street, borough and BIN all agree and no other building already has that BIN; everything else is `check`.
+
+## The monthly refresh
+
+`.github/workflows/monthly-data-refresh.yml` runs on the 3rd of each month (and on demand from the Actions tab): it loads every source, rebuilds normalized names and official facts, trims old change history (`raw.prune_changes(12)`) and runs `db:check`. A load that fails its checks is refused and the previous data stays. It needs the repository secret `INGEST_DATABASE_URL`, a login that is a member of `catalog_ingest`; without it the job does nothing. `SOCRATA_APP_TOKEN` (free, optional) raises NYC Open Data's rate limit.
+
+To set it up (Jake, once, after the migrations are on `main`): in the Neon console, on the `main` branch, create a role (for example `ingest_bot`), then in the SQL editor run `grant catalog_ingest to ingest_bot;`. Copy its pooled connection string into GitHub → Settings → Secrets and variables → Actions → New repository secret `INGEST_DATABASE_URL`. Never paste it into chat or a file in the repo.
+
 ## How the site gets its data
 
 `npm run build` first runs `scripts/pull-catalog.mjs`. If `CATALOG_DATABASE_URL` (a read-only login, member of `catalog_reader` or created read-only) is set, it pulls a snapshot of the catalog from Neon into `.catalog/` (git-ignored) and the site builds from that. If it is not set, the site builds from the committed `catalog/` files. The running site never connects to the database. Set the variable in Vercel (Preview now; Production at Phase 3 of `docs/ROADMAP.md`). Locally you do not need it.
@@ -105,7 +132,9 @@ Sources are listed in `scripts/ingest-sources.mjs` (dataset id, columns kept, ho
 - `catalog_reader` can read the whole `catalog` schema. Use it for the website and read-only agents.
 - `catalog_agent` can read, and can add proposals: runs, tasks, candidates, claims, photo candidates. It cannot write to any catalog table, and it cannot set review fields (`match_status`, `status`, `reviewed_by`, …), so an agent can never accept its own work. `npm run db:check` verifies this.
 
-Both are group roles that cannot log in. To give an agent access, create a login role in the Neon console (or with the Neon API) and grant it membership: `grant catalog_agent to <login_role>;`. Give each agent its own login so its work can be traced and its access revoked alone.
+- `catalog_ingest` is for the monthly refresh. It can load into the raw layer (only through `raw.apply_load`, which refuses bad loads), and rebuild the derived tables (normalized names, official facts, conflicts) through their functions. It cannot change a building record, review a conflict, or approve anything.
+
+These are group roles that cannot log in. To give an agent access, create a login role in the Neon console (or with the Neon API) and grant it membership: `grant catalog_agent to <login_role>;`. Give each agent its own login so its work can be traced and its access revoked alone.
 
 ## How agents grow the catalog
 

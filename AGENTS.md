@@ -18,6 +18,7 @@ SkyInfoLine is a sourced architectural catalog of New York City. Live at https:/
 ## Methods
 - [docs/METHODS.md](docs/METHODS.md): how to add or verify a building and how to find, check and publish photos.
 - [docs/DATABASE.md](docs/DATABASE.md): the Neon Postgres copy of the catalog, its tables, and how agents propose new buildings and facts (tasks, candidates, claims). Commands: `npm run db:migrate`, `db:load`, `db:check`, `db:status`.
+- [docs/GUIDE.md](docs/GUIDE.md): plain-language summary of what is built, how to test it, and what Jake decides.
 - [docs/ROADMAP.md](docs/ROADMAP.md): the plan to make the database the source of truth and run agents against it, in phases. Pick up work from there.
 
 ## Gotchas

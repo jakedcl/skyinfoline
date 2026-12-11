@@ -61,7 +61,7 @@ Original plan:
 - A weekly scheduled export commits `catalog/*.jsonl` so the repo keeps a readable history of the data.
 - **Done when:** production serves from Neon, a test claim applied on `main` shows on the live page after revalidation, and the export matches.
 
-### Phase 4: the data foundation (proposed; needs Jake's OK before any building)
+### Phase 4: the data foundation (built on `staging`, PRs #40–#44 await Jake's OK)
 
 **Goal.** One normalized catalog of every New York City building, built from reliable public sources, refreshed monthly, with the ~1,950 researched buildings kept on top. The website's pages do not change in this phase. No AI, no paid services, no new page designs.
 
@@ -88,6 +88,10 @@ Original plan:
 - **PLUTO's BBL is stored as `1021180019.00000000`**; the key is normalized to the plain 10-digit number so it joins to every other source. Owner names are not stored.
 - **Change history can be large** when a dataset's shape changes (a column change re-writes every row), so `raw.prune_changes()` drops old contents beyond the last 12 loads.
 - **Of the 40 standing researched buildings with no map point, 33 are in Manhattan, but only 1 has a BIN that appears in the footprints.** Most have no BIN at all (museum-list entries), so the footprint data will not place them; an address lookup or a manual check will.
+- **Step 4 (join and attach facts): built** (#44). About 28,600 official facts on researched buildings (footprints, PLUTO as lot facts, the LPC building database, LPC designations and designation report links for about 1,650 buildings). 47 conflicts with researched values are listed for review (year built 32, floors 14, roof height 1); review decisions survive rebuilds.
+- **Step 6 (monthly refresh): built** (#44). A GitHub Action loads every source, rebuilds names and facts, trims history and runs `db:check`, using a limited `catalog_ingest` login that cannot change building records or review anything. Tested end to end on `staging` with such a login. Not active until Jake adds the secret.
+- **Location suggestions** (`npm run db:locations`): an address lookup in NYC GeoSearch for the 38 standing buildings still without a point. 6 are safe matches; the rest need a person, mostly because no address is recorded or the BIN already belongs to another record (an older or newer building on the same site).
+- **Not done yet:** DOB, National Register and Wikidata sources; places (neighborhoods, districts) as normalized entries; the curated style list; loading Neon `main`.
 
 #### Checks
 Row counts within 2% of the source's own count; BIN unique; at least 99% of footprints joined to a lot; no fact without a source and date; no `-00` dates; every curated BIN present or explained; conflicts and review-list sizes reported; a random sample of 100 buildings compared by hand against the source.

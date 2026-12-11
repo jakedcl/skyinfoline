@@ -36,6 +36,8 @@ export const sources = {
     dataset: "5zhs-2jue",
     title: "NYC Building Footprints (OTI/DoITT)",
     key: (r) => String(r.bin),
+    // Manhattan only until the storage decision (full city is about 0.5 GB here; see docs/ROADMAP.md).
+    where: "starts_with(base_bbl,'1')",
     drop: ["the_geom", "shape_length"],
     transform: (r, keep) => ({ ...keep, centroid: centroid(r.the_geom) }),
   },
@@ -46,6 +48,8 @@ export const sources = {
     title: "Primary Land Use Tax Lot Output (PLUTO, DCP)",
     // PLUTO writes BBL as "1021180019.00000000"; the key is the plain 10-digit number so it joins to every other source.
     key: (r) => String(Math.trunc(Number(r.bbl))),
+    // Manhattan only until the storage decision (full city is about 0.6 GB here; see docs/ROADMAP.md).
+    where: "borough='MN'",
     keep: [
       "bbl", "borough", "block", "lot", "address", "zipcode", "cd", "bldgclass", "landuse", "numbldgs", "numfloors",
       "yearbuilt", "yearalter1", "yearalter2", "lotarea", "bldgarea", "comarea", "resarea", "unitsres", "unitstotal",
