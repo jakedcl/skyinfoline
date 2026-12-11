@@ -65,6 +65,22 @@ A building's complete record lives in `buildings.profile` (JSON, the same shape 
 
 `change_log` has one row per change: table, row, field, old and new value, the claim and agent run behind it, and who approved. Agents cannot run these functions (`db:check` verifies it). Editing `profile` by hand is possible for the owner but is not logged; if you do, run `select catalog.refresh_buildings(array['<id>'])` afterwards.
 
+## The raw layer (Phase 4)
+
+Public datasets are loaded whole into a separate schema, `raw`, before anything is attached to a building. Nothing on the site reads it; the site and agent logins cannot see it.
+
+- `raw.rows`: every source row as delivered (geometry columns dropped where we keep them elsewhere), one partition per source, with a content hash.
+- `raw.loads`: one row per load: source, dataset id, the publisher's "updated" date, when we retrieved it, counts of rows added, changed, removed and unchanged, and whether it succeeded.
+- `raw.changes`: every difference between one load and the previous one, with the old values for changed and removed rows. Monthly changes are visible without storing a full copy each month.
+- Loads are safe to repeat: an unchanged dataset changes nothing. A load that is empty, much smaller than the last good one (under 90%), or that disagrees with the source's own row count is refused and the previous data stays.
+
+```bash
+npm run db:ingest -- lpc_buildings            # load or refresh one source
+npm run db:ingest -- lpc_buildings --dry-run  # fetch and check only
+```
+
+Sources are listed in `scripts/ingest-sources.mjs` (dataset id, columns kept, how a row is identified). Approving a source means approving its entry there. Run migrations and first loads on `staging`.
+
 ## How the site gets its data
 
 `npm run build` first runs `scripts/pull-catalog.mjs`. If `CATALOG_DATABASE_URL` (a read-only login, member of `catalog_reader` or created read-only) is set, it pulls a snapshot of the catalog from Neon into `.catalog/` (git-ignored) and the site builds from that. If it is not set, the site builds from the committed `catalog/` files. The running site never connects to the database. Set the variable in Vercel (Preview now; Production at Phase 3 of `docs/ROADMAP.md`). Locally you do not need it.
