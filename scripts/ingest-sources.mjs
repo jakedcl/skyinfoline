@@ -44,7 +44,9 @@ export const sources = {
     key: (r) => String(r.bin),
     // Manhattan only until the storage decision (full city is about 0.5 GB here; see docs/ROADMAP.md).
     where: "starts_with(base_bbl,'1')",
-    drop: ["the_geom", "shape_length"],
+    // Slim: only what the site, the joins and the checks use. Internal IDs, shape area, edit dates and the
+    // duplicate lot number are left out (they were about half of each row).
+    keep: ["bin", "base_bbl", "height_roof", "ground_elevation", "construction_year", "last_status_type", "name"],
     transform: (r, keep) => ({ ...keep, centroid: centroid(r.the_geom) }),
   },
   // Tax-lot facts (year built, floors, land use, zoning). One row per lot, so these are lot facts, not
@@ -56,11 +58,11 @@ export const sources = {
     key: (r) => String(Math.trunc(Number(r.bbl))),
     // Manhattan only until the storage decision (full city is about 0.6 GB here; see docs/ROADMAP.md).
     where: "borough='MN'",
+    // Slim: what the facts and checks read, plus the address for identification. Lot and building dimensions,
+    // area splits, unit totals, ownership type, condo and map-lot plumbing are not stored.
     keep: [
-      "bbl", "borough", "block", "lot", "address", "zipcode", "cd", "bldgclass", "landuse", "numbldgs", "numfloors",
-      "yearbuilt", "yearalter1", "yearalter2", "lotarea", "bldgarea", "comarea", "resarea", "unitsres", "unitstotal",
-      "lotfront", "lotdepth", "bldgfront", "bldgdepth", "histdist", "landmark", "zonedist1", "ownertype", "condono",
-      "appbbl", "latitude", "longitude", "version",
+      "bbl", "borough", "address", "bldgclass", "landuse", "numbldgs", "numfloors", "yearbuilt", "yearalter1",
+      "yearalter2", "lotarea", "bldgarea", "unitsres", "histdist", "landmark", "zonedist1",
     ],
   },
   // Every designated or calendared building and site, with its LP number, landmark name, type and dates.
