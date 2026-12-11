@@ -7,7 +7,7 @@
 // transaction by raw.apply_load(); a failed check leaves the previous data in place and the load is marked failed.
 import { createHash } from "node:crypto";
 import { connect } from "./lib/neon-sql.mjs";
-import { datasetInfo, pages, totalRows } from "./lib/socrata.mjs";
+import * as socrata from "./lib/socrata.mjs";
 import { sources } from "./ingest-sources.mjs";
 
 const args = process.argv.slice(2);
@@ -26,9 +26,11 @@ const canonical = (value) =>
   JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 32);
 
-// A source is either a Socrata dataset (`dataset`) or declares its own `fetch`: an async generator that yields
-// pages (arrays) of rows. A custom source has no published row count, so the count check is skipped for it;
-// apply_load still refuses an empty load or one under 90% of the live rows.
+// A source is a Socrata dataset (`dataset`), brings its own reader (config.provider, same three calls as
+// socrata.mjs, used by nrhp_nyc), or declares its own `fetch`: an async generator that yields pages (arrays)
+// of rows (used by wikidata_nyc). A source with `fetch` has no published row count, so the count check is
+// skipped for it; apply_load still refuses an empty load or one under 90% of the live rows.
+const { datasetInfo, pages, totalRows } = config.provider ?? socrata;
 let info, expected;
 const all = [];
 const add = (raw) => {
@@ -78,7 +80,7 @@ const { sql } = connect();
 await sql("select raw.ensure_source($1)", [name]);
 const [{ id }] = (await sql(
   "insert into raw.loads (source, dataset_id, dataset_version, source_updated_at, note) values ($1, $2, $3, $4, $5) returning id",
-  [name, config.dataset ?? config.origin, info.updatedAt, info.updatedAt, limit === Infinity ? null : `partial test load (limit ${limit})`],
+  [name, config.dataset ?? config.origin ?? null, info.updatedAt, info.updatedAt, limit === Infinity ? null : `partial test load (limit ${limit})`],
 )).rows;
 
 try {

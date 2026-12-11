@@ -8,6 +8,7 @@ name: Monthly data refresh
 # owner). Without it the job does nothing. SOCRATA_APP_TOKEN (optional, free) raises NYC Open Data rate limits.
 # wikidata_nyc comes from the public Wikidata Query Service (no key). It makes about 60 polite queries, one at a
 # time, and takes roughly 5 minutes.
+# nrhp_nyc comes from the National Park Service's public ArcGIS layer, not Socrata (no key needed).
 
 on:
   schedule:
@@ -52,7 +53,7 @@ jobs:
         if: steps.config.outputs.ready == 'true'
         run: |
           set -o pipefail
-          for source in lpc_buildings lpc_designations lpc_landmark_sites lpc_historic_districts footprints pluto wikidata_nyc; do
+          for source in lpc_buildings lpc_designations lpc_landmark_sites lpc_historic_districts footprints pluto nrhp_nyc wikidata_nyc; do
             echo "### $source" >> "$GITHUB_STEP_SUMMARY"
             node scripts/ingest.mjs "$source" | tr '\r' '\n' | grep -v -E '^\s*(fetched|staged)' | tee -a "$GITHUB_STEP_SUMMARY"
           done

@@ -105,6 +105,14 @@ if (await one("select to_regclass('catalog.official_facts') is not null")) {
     check("catalog_ingest can run build_wikidata_facts", (await one("select has_function_privilege('catalog_ingest', 'catalog.build_wikidata_facts()', 'EXECUTE')")) === true);
     check("catalog_agent cannot run build_wikidata_facts", (await one("select has_function_privilege('catalog_agent', 'catalog.build_wikidata_facts()', 'EXECUTE')")) === false);
   }
+  if (await one("select to_regclass('catalog.nrhp_candidates') is not null")) {
+    // National Register listings (migration 0012): only a one-to-one, name-checked match becomes a fact.
+    await expectZero("no building has two National Register listings attached", "select count(*) from (select building_id from catalog.official_facts where field = 'nrhp_listing' group by 1 having count(*) > 1) x");
+    await expectZero("no National Register listing is attached to two buildings", "select count(*) from (select value ->> 'ref_number' from catalog.official_facts where field = 'nrhp_listing' group by 1 having count(distinct building_id) > 1) x");
+    await expectZero("no National Register historic district is attached as a building fact", "select count(*) from catalog.official_facts where field = 'nrhp_listing' and value ->> 'category' = 'district'");
+    check("build_official_facts keeps its SECURITY DEFINER setting (0010)", (await one("select prosecdef from pg_proc where oid = 'catalog.build_official_facts()'::regprocedure")) === true);
+    check("catalog_ingest can still run build_official_facts", (await one("select has_function_privilege('catalog_ingest', 'catalog.build_official_facts()', 'EXECUTE')")) === true);
+  }
   await expectZero("every reviewed conflict has a reviewer", "select count(*) from catalog.conflicts where status in ('accepted', 'dismissed') and reviewed_by is null");
 }
 
