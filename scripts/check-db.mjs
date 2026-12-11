@@ -97,6 +97,14 @@ if (await one("select to_regclass('catalog.official_facts') is not null")) {
   await expectZero("every official fact points to a live raw row", "select count(*) from catalog.official_facts f where not exists (select 1 from raw.rows r where r.source = f.source and r.key = f.source_key and r.removed_in_load is null)");
   await expectZero("every official fact comes from a succeeded load", "select count(*) from catalog.official_facts f join raw.loads l on l.id = f.load_id where l.status <> 'succeeded'");
   await expectZero("no placeholder year stored as a fact", "select count(*) from catalog.official_facts where field = 'year_built' and (value #>> '{}')::int in (0, 1900)");
+  // Wikidata facts (migration 0011): matched by BIN only when unambiguous.
+  if (await one("select to_regprocedure('catalog.build_wikidata_facts()') is not null")) {
+    await expectZero("no building has two Wikidata items attached", "select count(*) from (select building_id from catalog.official_facts where field = 'wikidata_qid' group by 1 having count(*) > 1) x");
+    await expectZero("no Wikidata item is attached to two buildings", "select count(*) from (select value from catalog.official_facts where field = 'wikidata_qid' group by 1 having count(distinct building_id) > 1) x");
+    check("build_wikidata_facts runs with owner rights (SECURITY DEFINER)", (await one("select prosecdef from pg_proc where oid = 'catalog.build_wikidata_facts()'::regprocedure")) === true);
+    check("catalog_ingest can run build_wikidata_facts", (await one("select has_function_privilege('catalog_ingest', 'catalog.build_wikidata_facts()', 'EXECUTE')")) === true);
+    check("catalog_agent cannot run build_wikidata_facts", (await one("select has_function_privilege('catalog_agent', 'catalog.build_wikidata_facts()', 'EXECUTE')")) === false);
+  }
   if (await one("select to_regclass('catalog.nrhp_candidates') is not null")) {
     // National Register listings (migration 0012): only a one-to-one, name-checked match becomes a fact.
     await expectZero("no building has two National Register listings attached", "select count(*) from (select building_id from catalog.official_facts where field = 'nrhp_listing' group by 1 having count(*) > 1) x");
