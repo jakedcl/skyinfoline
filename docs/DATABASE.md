@@ -65,6 +65,20 @@ A building's complete record lives in `buildings.profile` (JSON, the same shape 
 
 `change_log` has one row per change: table, row, field, old and new value, the claim and agent run behind it, and who approved. Agents cannot run these functions (`db:check` verifies it). Editing `profile` by hand is possible for the owner but is not logged; if you do, run `select catalog.refresh_buildings(array['<id>'])` afterwards.
 
+## Normalized names (Phase 4)
+
+The researched record keeps names exactly as recorded. `catalog.vocab` holds one canonical entry for each architect, builder or firm, style, building type and use; `catalog.vocab_alias` lists every spelling that points to it; `catalog.building_terms` links each building to its entries, with the role (architect, builder, landscape architect...), a qualifier (attributed, alternative, early, late, altered, transitional) and, for "Firm [Person]", the person inside the firm. So "McKim, Mead & White [Stanford White]" is the firm McKim, Mead & White (member: Stanford White) on 41 buildings, not five different strings.
+
+```bash
+npm run db:vocab -- --dry-run --report review.txt   # rebuild in memory and write the review list
+npm run db:vocab                                     # rebuild the tables (run after db:load)
+```
+
+- **Rules** (in `scripts/lib/vocab.mjs`) merge only spellings that differ in case, punctuation, accents or "&" vs "and", and read `;` lists, `(builder)` roles, `[Person]` members and `(or)` alternatives. `&` is never split: it is usually one firm.
+- **Reviewed merges** live in `db/vocab/<kind>.tsv` (`spelling<TAB>canonical`). They are the place for typos and well-known name variants and are approved in a PR like any code.
+- **Not guessed:** near-duplicates the rules cannot decide (for example `Jr.` vs `Sr.`, which are different people) are listed in the review report and stay separate until someone adds a line to the file.
+- The tables are derived from the profiles and these files, so they are safe to rebuild and are never edited by hand.
+
 ## The raw layer (Phase 4)
 
 Public datasets are loaded whole into a separate schema, `raw`, before anything is attached to a building. Nothing on the site reads it; the site and agent logins cannot see it.

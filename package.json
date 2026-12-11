@@ -16,7 +16,8 @@
     "db:status": "node scripts/db-status.mjs",
     "db:export": "node scripts/db-export.mjs",
     "db:roundtrip": "node scripts/db-roundtrip.mjs",
-    "db:ingest": "node scripts/ingest.mjs"
+    "db:ingest": "node scripts/ingest.mjs",
+    "db:vocab": "node scripts/build-vocab.mjs"
   },
   "engines": {"node": "^22.0.0 || ^24.0.0"},
   "dependencies": {
