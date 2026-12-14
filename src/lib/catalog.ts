@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
-import { officialFactsFor } from "./official-facts";
+import { commonNameFor, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
 import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
@@ -102,7 +102,8 @@ function summarize(building: Building, matchedAlias?: string): BuildingSummary {
 const searchable = publicBuildings.map((record) => ({
   record,
   name: normalize(record.canonical_name),
-  aliases: (record.aliases ?? []).map((alias) => ({ label: alias.name, text: normalize(alias.name) })),
+  aliases: [...(record.aliases ?? []).map((alias) => alias.name), commonNameFor(record.id, [record.canonical_name])]
+    .filter((name): name is string => Boolean(name)).map((name) => ({ label: name, text: normalize(name) })),
   addresses: (record.addresses ?? []).map((address) => normalizeAddress(address.text)),
   relatedAddress: normalizeAddress(relatedAddress(record) ?? ""),
   designations: designationsFor(record.id),

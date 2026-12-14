@@ -51,3 +51,11 @@ export function publicRecordRows(facts: OfficialFact[], opts: { hasOwnFloors: bo
   const qid = first("wikidata_qid"); if (typeof qid === "string") rows.push({ label: "Wikidata", text: qid, href: `https://www.wikidata.org/wiki/${qid}` });
   return rows;
 }
+
+// The common name from Wikidata ("40 Wall Street"), when it differs from every name we already show.
+export function commonNameFor(id: string, shown: string[]): string | null {
+  const label = officialFactsFor(id).find((fact) => fact.field === "wikidata_label")?.value;
+  if (typeof label !== "string" || !label.trim()) return null;
+  const key = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return shown.some((name) => key(name) === key(label)) ? null : label;
+}
