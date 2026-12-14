@@ -37,4 +37,11 @@ if (lines("building-photos.jsonl") < count("building-photos.jsonl") * 0.9 || lin
 
 mkdirSync(out, { recursive: true });
 for (const [name, text] of Object.entries(files)) writeFileSync(join(out, name), text);
+// Dates for the Sources page. Optional: the build carries on without them.
+try {
+  const { rows } = await connect(url).sql("select source, source_updated_at, refreshed_at from catalog.source_freshness()");
+  writeFileSync(join(out, "source-freshness.json"), JSON.stringify(rows));
+} catch (error) {
+  console.warn("[catalog] could not read source freshness:", error.message);
+}
 console.log(`[catalog] built from the database: ${lines("buildings.jsonl")} buildings, ${lines("building-photos.jsonl")} photos`);
