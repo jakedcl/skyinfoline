@@ -26,10 +26,12 @@ const expectZero = async (label, q) => {
 // catalog/*.jsonl until the next export, so they are counted separately; sources can only have grown.
 const hasPromotion = await one("select to_regclass('catalog.promoted_buildings') is not null");
 const promoted = hasPromotion ? Number(await one("select count(*) from catalog.promoted_buildings")) : 0;
+// Photos published for promoted buildings are likewise extra rows until the next export.
+const promotedPhotos = hasPromotion ? Number(await one("select count(*) from catalog.photos where building_id in (select building_id from catalog.promoted_buildings)")) : 0;
 const buildingFiles = lines("buildings.jsonl") + lines("context-entities.jsonl");
 const counts = [
   ["buildings", buildingFiles + promoted],
-  ["photos", lines("building-photos.jsonl")],
+  ["photos", lines("building-photos.jsonl") + promotedPhotos],
   ["sources", lines("source-registry.jsonl")],
   ["status_history", lines("status-history.jsonl")],
   ["geometries", lines("building-geometry.jsonl")],
@@ -37,7 +39,7 @@ const counts = [
 for (const [table, expected] of counts) {
   const n = Number(await one(`select count(*) from catalog.${table}`));
   if (table === "sources") check("sources: every source in the JSONL file is still there (extra sources are allowed)", n >= expected, `db ${n}, file ${expected}`);
-  else check(`${table} count matches the JSONL file${table === "buildings" && promoted ? ` plus ${promoted} promoted` : ""}`, n === expected, `db ${n}, expected ${expected}`);
+  else check(`${table} count matches the JSONL file${table === "buildings" && promoted ? ` plus ${promoted} promoted` : table === "photos" && promotedPhotos ? ` plus ${promotedPhotos} on promoted buildings` : ""}`, n === expected, `db ${n}, expected ${expected}`);
 }
 
 // The original buildings must never go missing: every id in catalog/buildings.jsonl and context-entities.jsonl is in the database.
