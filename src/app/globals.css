@@ -292,3 +292,22 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
   .district-map .map-selection { top: 3rem; bottom: auto; width: min(21rem, calc(100% - 3.6rem)); }
   .skyline-number { width: 1.3rem; height: 1.3rem; font-size: .7rem; border-width: 1.5px; }
 }
+
+/* Top 100 and famous-building cards */
+.top-list { list-style: none; padding: 0; margin: 1.5rem 0; border-top: 1px solid var(--line); }
+.top-list li a { display: grid; grid-template-columns: 2.4rem 120px minmax(0, 1fr); gap: 1rem; align-items: center; padding: .6rem .4rem; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
+.top-list li a:hover { background: var(--surface, rgba(0,0,0,.03)); }
+.top-list.compact li a { grid-template-columns: minmax(0, 1fr); }
+.top-rank { font-size: 1.4rem; font-variant-numeric: tabular-nums; opacity: .55; text-align: right; }
+.top-thumb { width: 120px; height: 90px; overflow: hidden; border-radius: 4px; background: var(--line); display: block; }
+.top-thumb img { width: 120px; height: 90px; object-fit: cover; display: block; }
+.top-text { display: flex; flex-direction: column; gap: .2rem; }
+.top-text span { font-size: .9rem; opacity: .7; }
+.famous-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.famous-card { display: block; text-decoration: none; color: inherit; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.famous-card:hover { border-color: currentColor; }
+.famous-card .famous-photo { aspect-ratio: 4 / 3; background: var(--line); position: relative; display: block; }
+.famous-card .famous-photo img { object-fit: cover; }
+.famous-card .famous-text { padding: .6rem .7rem; display: flex; flex-direction: column; gap: .15rem; }
+.famous-card .famous-text span { font-size: .85rem; opacity: .7; }
+@media (max-width: 640px) { .top-list li a { grid-template-columns: 2rem 84px minmax(0, 1fr); } .top-thumb, .top-thumb img { width: 84px; height: 63px; } }

@@ -1,9 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Box, ChevronRight, Map, Search } from "lucide-react";
+import { Box, ChevronRight, Map, Search, Shuffle, Trophy } from "lucide-react";
 import { BuildingRow } from "@/components/building-row";
-import { boroughCounts, featuredBuildings } from "@/lib/catalog";
-import { boroughs, explorePath } from "@/lib/presentation";
+import { boroughCounts, featuredBuildings, topBuildings } from "@/lib/catalog";
+import { boroughs, buildingPath, explorePath } from "@/lib/presentation";
 import { homeDescription, homeTitle, pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata("/", homeTitle, homeDescription);
@@ -39,6 +39,24 @@ export default function Home() {
             <Link href="/skyline">Identify the buildings</Link>
           </figcaption>
         </figure>
+      </section>
+
+      <section className="featured-section" aria-labelledby="famous-title">
+        <div className="section-head">
+          <h2 id="famous-title">The buildings everyone knows</h2>
+          <span className="section-links">
+            <Link className="text-link" href="/top"><Trophy size={17} aria-hidden="true" /> The 100 to know</Link>
+            <Link className="text-link" href="/random"><Shuffle size={17} aria-hidden="true" /> Surprise me</Link>
+          </span>
+        </div>
+        <div className="famous-grid">
+          {topBuildings(8).map((building) => (
+            <Link key={building.id} className="famous-card" href={buildingPath(building.id)} prefetch={false}>
+              <span className="famous-photo">{building.photo && <Image src={building.photo.path} alt={building.photo.alt} fill sizes="(max-width: 640px) 100vw, 25vw" unoptimized />}</span>
+              <span className="famous-text"><strong>{building.name}</strong><span>{[building.borough, building.year].filter(Boolean).join(" · ")}</span></span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section className="borough-section" aria-labelledby="borough-title">

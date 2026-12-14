@@ -47,7 +47,7 @@ try {
 // Public-record facts shown on building pages. Optional: the build carries on without them.
 try {
   const { rows } = await connect(url).sql(`select building_id, field, source, scope, value from catalog.official_facts
-    where field in ('lpc_designation','designation_report_url','nrhp_listing','lpc_historic_district','historic_district','style','primary_material','original_use','architect_as_recorded','floors','land_use','building_class','zoning','lot_area_sqft','residential_units','wikidata_qid')
+    where field in ('lpc_designation','designation_report_url','nrhp_listing','lpc_historic_district','historic_district','style','primary_material','original_use','architect_as_recorded','floors','land_use','building_class','zoning','lot_area_sqft','residential_units','wikidata_qid','wikidata_sitelinks','roof_height_ft')
     order by building_id, field, source`);
   const grouped = {};
   for (const r of rows) (grouped[r.building_id] ??= []).push({ field: r.field, source: r.source, scope: r.scope, value: r.value });
