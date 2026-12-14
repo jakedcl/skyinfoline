@@ -95,7 +95,7 @@ npm run db:ingest -- lpc_buildings --dry-run  # fetch and check only
 
 Sources are listed in `scripts/ingest-sources.mjs` (dataset id, columns kept, how a row is identified). Approving a source means approving its entry there. Run migrations and first loads on `staging`.
 
-Loaded so far (see also Wikidata below): the LPC building database, LPC designations, LPC landmark sites and LPC historic districts (whole city); building footprints and PLUTO (Manhattan only, set by each source's default `where`, until the storage decision in `docs/ROADMAP.md`). Owner names from PLUTO are not stored.
+Loaded so far (see also Wikidata below and the city layer): the LPC building database, LPC designations, LPC landmark sites and LPC historic districts (whole city); building footprints and PLUTO live in the typed city layer (next section), not in `raw.rows`, and load for the whole city. Owner names from PLUTO are not downloaded or stored.
 
 ### Wikidata (`wikidata_nyc`)
 
@@ -116,6 +116,42 @@ Every Wikidata item that is a building or structure in New York City, one slim r
 - **Reader**: `scripts/lib/arcgis.mjs` (a source config with a `provider` uses it instead of Socrata; it sends `User-Agent: SkyInfoLine-ingest/1.0`, pages 1,000 rows with a pause between requests). The branch `source-wikidata` adds a generic `fetch` async-generator option to `ingest.mjs`; the two mechanisms should be merged into one when both land.
 - **Facts** (migration 0012): `catalog.nrhp_candidates` lists every pairing of a listing with a researched building and a verdict; only `match` becomes the official fact `nrhp_listing` `{ref_number, name, listed, category, url}`. A pairing is a match only if (a) the building has an `nrhp` identifier equal to the reference number, or (b) the normalized NRHP address equals one of the building's street addresses in the same borough, a building name is similar to the NRHP name (trigram similarity 0.5 or more, and numbers in the names do not contradict), the points are within 2 km, and the pairing is one-to-one. Districts and removed listings are never attached. Everything else carries a reason (`select * from catalog.nrhp_candidates where verdict <> 'match'`) and is for a person to review. Nothing is written to building records or conflicts.
 - **Freshness**: the NPS layer has no published update date. The loader records the newest `EDIT_DATE` in the borough rows as the dataset date (August 2026 at the time of writing); new listings appear as the NPS keeps the layer in step with its weekly list, and NYC gains only a few listings a year. A monthly refresh is more than enough; a load that finds nothing new changes nothing.
+
+## The city layer: footprints and PLUTO as real columns (Phase 4)
+
+**Why.** `raw.rows` keeps each row as one JSON cell, plus a change-log copy. That is flexible, and fine for the small sources, but for the two giant datasets it is wasteful: footprints cost about 400 bytes a row plus about 220 bytes of change log, so the whole city (1,082,865 footprints and 858,312 tax lots) came to about 1.4 GB, more than the free plan's 1 GiB. The city layer (schema `city`, migration `0013_city_layer.sql`) gives those two datasets real typed columns instead.
+
+- `city.buildings`: one row per building footprint. BIN (as the text key, with `#1`, `#2` for the 13 BINs the city gives to several footprints), base BBL, borough (generated from the BBL's first digit), centre point (lon, lat), roof height (ft), ground elevation (ft), construction year (a rounded estimate; 0 = unknown), status (a small code; words in `city.building_statuses`, readable view `city.v_buildings`), name. Plus bookkeeping: `row_hash`, `first_load`, `last_changed_load`, `removed_in_load`.
+- `city.lots`: one row per PLUTO tax lot (BBL): address, building class, land use, number of buildings, floors, year built, two alteration years, lot area, building area, residential units, historic district, landmark, zoning district. These are **lot facts**: they are never merged into buildings. There is no owner column and the owner fields are never even downloaded (the loader asks Socrata only for the columns above).
+- No dimensions, geometry, plumbing IDs or owner type: they are not kept.
+- `city.changes`: the change log, for changed rows (only the columns that changed, with their old values), removed rows (the whole old row), and for added rows only when the source already had live rows. The very first full load logs nothing per row. Counts for every load are still in `raw.loads`. `city.prune_changes(12)` drops old values beyond the last 12 loads (the monthly job runs it).
+- `city.stage_buildings`, `city.stage_lots`: unlogged staging tables the loader fills. `city.apply_load(load, source, min_ratio)` applies them in one transaction with the same safety rules as `raw.apply_load`: it refuses an empty load, a load under 90% of the live rows, a row count that differs from the source's own count (recorded in `raw.loads.rows_expected`), repeated keys, and a load that is not running; rows missing from the new load are marked removed, not deleted.
+- **`row_hash`** is 8 bytes (the start of a SHA-256 of the row's values). It is only compared between the old and new version of the same row, so a collision would mean one changed row going unnoticed: odds of about 1 in 10^19 per changed row.
+- **How it relates to the raw layer.** Load bookkeeping is the same (`raw.loads`, sources still named `footprints` and `pluto`). The old `raw.rows` partitions for those two sources are legacy: nothing reads them any more. They are not dropped here; dropping them needs Jake's approval (about 60 MB on Neon `main`).
+- **Facts.** `catalog.build_official_facts()` now reads city.buildings and city.lots. On staging (Manhattan) the rebuilt facts are identical to the ones built from the raw layer: 30,098 facts, 0 differences in building, field, source, value, scope, approximate flag, source key and join basis. `official_facts.source` is still `footprints` or `pluto`; `source_key` is the BIN key or the 10-digit BBL, `load_id` the load that last changed that row.
+
+How to run it (same commands as before; the loader detects the typed sources):
+
+```bash
+npm run db:migrate
+node scripts/ingest.mjs footprints                          # whole city (about 9 minutes)
+node scripts/ingest.mjs pluto                               # whole city (about 3 minutes)
+node scripts/ingest.mjs footprints --where "starts_with(base_bbl,'1')"   # Manhattan only, for a test
+node scripts/ingest.mjs pluto --where "borough='MN'"
+node scripts/ingest.mjs footprints --dry-run                # read and check, write nothing
+npm run db:facts && npm run db:check
+```
+
+**Measured sizes** (Neon branch `city-test`, a copy of `main`, all five boroughs):
+
+| Table | Rows | Size | Bytes per row (table + key index) |
+| --- | --- | --- | --- |
+| `city.buildings` | 1,082,865 | 143 MB (112 heap, 30 index) | 139 |
+| `city.lots` | 858,312 | 122 MB (97 heap, 24 index) | 150 |
+
+The database went from 252 MB (a copy of `main`) to 518 MB after both whole-city loads and 520 MB after the facts rebuild: the loads add the 265 MB of city tables and nothing else, because the staging tables are unlogged and emptied by `truncate` when a load finishes (sampled every 20 seconds, the size never went above the final figure). A second run of both loads reported 0 added, 0 changed, 0 removed. Projected total on `main` after this lands: about 520 MB (252 MB today in `pg_database_size`, plus 265 MB for the city layer, plus about 3 MB of extra facts), or about 460 MB once the legacy footprints and PLUTO rows in `raw.rows` (60 MB) are dropped, against the 1 GiB limit. Neon's dashboard figure can lag by many minutes.
+
+Limits worth knowing: the HTTPS SQL endpoint allows about 60 seconds per statement; the whole-city `city.apply_load` ran well inside that. PLUTO has a handful of mistyped alteration years in the source (1201, 2790...); `db:check` tolerates up to 50.
 
 ## Official facts and conflicts (Phase 4)
 
@@ -152,7 +188,7 @@ To set it up (Jake, once, after the migrations are on `main`): in the Neon conso
 - `catalog_reader` can read the whole `catalog` schema. Use it for the website and read-only agents.
 - `catalog_agent` can read, and can add proposals: runs, tasks, candidates, claims, photo candidates. It cannot write to any catalog table, and it cannot set review fields (`match_status`, `status`, `reviewed_by`, …), so an agent can never accept its own work. `npm run db:check` verifies this.
 
-- `catalog_ingest` is for the monthly refresh. It can load into the raw layer (only through `raw.apply_load`, which refuses bad loads), and rebuild the derived tables (normalized names, official facts, conflicts) through their functions. It cannot change a building record, review a conflict, or approve anything.
+- `catalog_ingest` is for the monthly refresh. It can load into the raw layer (only through `raw.apply_load`, which refuses bad loads) and the city layer (it fills the stage tables and calls `city.apply_load`; it can read the city tables but not write them directly), and rebuild the derived tables (normalized names, official facts, conflicts) through their functions. It cannot change a building record, review a conflict, or approve anything. `catalog_reader`, `catalog_agent` and `site_reader` cannot see the `city` schema.
 
 These are group roles that cannot log in. To give an agent access, create a login role in the Neon console (or with the Neon API) and grant it membership: `grant catalog_agent to <login_role>;`. Give each agent its own login so its work can be traced and its access revoked alone.
 
