@@ -12,7 +12,7 @@ import {
   publicBuildings, relatedBuildings, sourceLink, uniqueReferences,
 } from "@/lib/catalog";
 import { buildingPath, displayAddress, humanize, isHistorical, showDate } from "@/lib/presentation";
-import { officialFactsFor, publicRecordRows } from "@/lib/official-facts";
+import { commonNameFor, officialFactsFor, publicRecordRows } from "@/lib/official-facts";
 import { pageMetadata } from "@/lib/site-metadata";
 import { buildingStructuredData } from "@/lib/structured-data";
 import type { Building, Evidence } from "@/lib/types";
@@ -238,7 +238,12 @@ export default async function BuildingPage({ params }: PageProps) {
       <header className="entry-header">
         <Link className="eyebrow" href={`/explore?borough=${encodeURIComponent(building.borough)}`}>{building.borough}</Link>
         <h1>{building.canonical_name}</h1>
-        {building.aliases?.length ? <p className="entry-aliases">Also known as {building.aliases.map((alias) => alias.name).join(" · ")}</p> : null}
+        {(() => {
+          const known = (building.aliases ?? []).map((alias) => alias.name);
+          const common = commonNameFor(building.id, [building.canonical_name, ...known]);
+          const all = common ? [common, ...known] : known;
+          return all.length ? <p className="entry-aliases">Also known as {all.join(" · ")}</p> : null;
+        })()}
         <div className="entry-meta">
           <StatusLabel status={status} />
           {statusDate && <span>As of {statusDate}</span>}

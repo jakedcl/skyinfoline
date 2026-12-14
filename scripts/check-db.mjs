@@ -36,7 +36,9 @@ const counts = [
 ];
 for (const [table, expected] of counts) {
   const n = Number(await one(`select count(*) from catalog.${table}`));
-  if (table === "sources") check("sources: every source in the JSONL file is still there (extra sources are allowed)", n >= expected, `db ${n}, file ${expected}`);
+  // Photos are published through the database (publish_photo), so the export can lag behind; it must never shrink.
+  if (table === "photos") check("photos: at least as many as the JSONL file (newly published photos are allowed)", n >= expected, `db ${n}, file ${expected}`);
+  else if (table === "sources") check("sources: every source in the JSONL file is still there (extra sources are allowed)", n >= expected, `db ${n}, file ${expected}`);
   else check(`${table} count matches the JSONL file${table === "buildings" && promoted ? ` plus ${promoted} promoted` : ""}`, n === expected, `db ${n}, expected ${expected}`);
 }
 
