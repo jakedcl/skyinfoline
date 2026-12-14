@@ -1,39 +1,39 @@
 # Guide: what's built and how to use it
 
-Plain-language version, for Jake. Details are in `docs/DATABASE.md` and the plan is in `docs/ROADMAP.md`.
+Plain-language version, for Jake. Details are in `docs/DATABASE.md`; the plan is in `docs/ROADMAP.md`.
 
 ## The short version
 
-- **Live now:** the website builds from the Neon database (Phase 3, merged in #39). The site looks the same; the data now comes from the database.
-- **Built but not live (Phase 4, "the data foundation"):** the database can load NYC's public datasets, give one name to each architect, style and building type, attach official facts to our buildings, and list where official data disagrees with ours. All of it is tested on the Neon **`staging`** branch only. Neon `main` and the website are untouched.
-- **Nothing was merged or spent overnight.** The Phase 4 work is a stack of draft PRs that wait for your OK.
+- **The Neon database is the source of truth.** The site builds from a snapshot of it; the running site never queries the database.
+- **Every building in the catalog gets a page.** Some pages are rich (photos, story, sourced facts) and some are sparse. Filters decide what shows where. The only real line is whether a building is in the catalog at all; ranking and promoting buildings into it is on hold.
+- **Public data is loaded systematically** ("approve the rules, not the rows"): NYC footprints and tax lots for the whole city, landmark records, the National Register and Wikidata. Each fact keeps its source. Where the city's data disagrees with ours, it is flagged as a conflict, never overwritten.
+- **Everything stays free.** Main is about 460 MB of Neon's free 1 GiB.
 
-## The pull requests (merge in this order, only when you're happy)
+## What is live
 
-| PR | What it is |
+| Piece | State |
 | --- | --- |
-| #40 | The updated plan (`docs/ROADMAP.md`) and your product ideas (`docs/IDEAS.md`). Docs only. |
-| #41 | The raw layer: public datasets are copied into the database whole, and each monthly load records what changed. A bad load is refused. |
-| #42 | Normalized names: "McKim, Mead & White [Stanford White]" and its variants become one firm, with Stanford White as the member. Same for styles, types and uses. |
-| #43 | Building footprints and PLUTO (tax lots) as sources; a cleanup function for old history. |
-| #44 | Official facts, the conflict list, LPC designation report links, the monthly refresh job, its limited login, location suggestions, and this guide. |
+| Raw layer for small sources (landmarks, National Register, Wikidata) | Live on `main` |
+| City layer for footprints and tax lots (whole city, slim columns) | Live on `main` |
+| Normalized names (architects, styles, types) | Live |
+| Official facts and the conflict list | Live (about 38,500 facts) |
+| Public Sources page (`/sources`) | Live |
+| Monthly refresh job | Built; waits for the login and secret below |
 
-Each PR builds on the one before. Merging changes nothing in the database by itself: after merging, the migrations and the first loads are run on Neon `main` (I can do that when you say so).
+## What you still need to do
 
-## What Phase 4 found (on staging)
+1. **Create the refresh login** in the Neon SQL editor (branch `main`, database `neondb`):
+   `create role ingest_bot login password '<24+ letters and digits>'; grant catalog_ingest to ingest_bot;`
+   Use SQL, not the console's "Add role" button (that grants more power).
+2. **Save it as a GitHub secret** named `INGEST_DATABASE_URL`, in the form `postgresql://ingest_bot:YOUR_PASSWORD@ep-floral-cake-aqxokypx-pooler.c-8.us-east-1.aws.neon.tech/neondb?sslmode=require`.
+3. **Run the workflow once** (GitHub → Actions → "Monthly data refresh" → Run workflow) and tell me how it went. After that it runs by itself on the 3rd of each month.
 
-- **Official facts:** about 28,600 facts attached to researched buildings: roof heights and map points from footprints; floors, year built, zoning and lot size from PLUTO (labeled as *lot* facts); architect, style, material and dates from the LPC database; landmark designation and a link to the LPC designation report PDF for about 1,650 buildings.
-- **Conflicts:** 47 places where the city's data disagrees with ours (mostly year built and floors). Examples: Henry Miller's Theater, 1917 (ours) vs 2005 in PLUTO, because the theater was rebuilt behind its facade; AT&T Building, 1978 vs 1984. These are a review list. Nothing is overwritten.
-- **Names:** 1,386 architect mentions become 674 people and firms. 12 known spellings were merged by hand (for example "Sanford White" → Stanford White). 7 pairs are still uncertain (for example Berlenbach Jr. vs Sr.) and are left separate until you decide.
-- **Missing map points:** 38 standing buildings have no map point. The location suggester found a safe match for 6 of them. The others need a person to check them: most have no address recorded, or the city's building ID already belongs to another of our records (for example the old and new building on one site). Never merge those automatically.
-- **City data is noisy:** PLUTO says "year built 0" or exactly "1900" for 16% of Manhattan lots. Those values are ignored, not trusted.
+## How to check things yourself
 
-## How to test it yourself
-
-You need a Neon connection string in your terminal. Get it from the Neon console (project → branch **staging** → Connect). Never paste it into chat.
+Get a connection string from the Neon console (project → branch → Connect). Never paste it into chat.
 
 ```bash
-export NEON_DATABASE_URL='<staging connection string from the Neon console>'
+export NEON_DATABASE_URL='<connection string from the Neon console>'
 ```
 
 ```bash
@@ -44,24 +44,9 @@ All checks should pass.
 ```bash
 npm run db:facts -- --list
 ```
-This prints the open conflicts with their ids.
+Prints the open conflicts with their ids.
 
-```bash
-npm run db:locations -- locations.tsv
-```
-This writes the map-point suggestions to `locations.tsv`. Open it in a spreadsheet.
-
-```bash
-npm run db:vocab -- --dry-run --report review.txt
-```
-This writes the names review list to `review.txt` (merges, uncertain pairs, unreadable strings).
-
-```bash
-npm run db:ingest -- lpc_historic_districts
-```
-Re-runs a small load. It should report 0 added, 0 changed, 0 removed, which proves a repeat load is safe.
-
-In the Neon SQL editor (staging), some quick looks:
+In the Neon SQL editor:
 
 ```sql
 select field, count(*) from catalog.official_facts group by 1 order by 2 desc;
@@ -70,21 +55,15 @@ select b.name, c.field, c.curated_value, c.official_value, c.detail
 select source, status, rows_added, rows_changed, rows_removed, finished_at from raw.loads order by id desc limit 10;
 ```
 
-## How to use it day to day (after merging)
+## Day to day
 
-- **Review a conflict:** `select catalog.review_conflict(<id>, 'dismissed', 'jake', 'why');` Use `dismissed` when our value is right, or `accepted` when the city's value is right (then fix the record). Your decision sticks through every monthly refresh.
-- **Monthly refresh:** runs by itself on the 3rd of each month once the secret below is set. You can also run it from GitHub → Actions → "Monthly data refresh" → Run workflow. Its summary page shows what changed.
-- **Add a name merge:** add a line `spelling<TAB>canonical name` to `db/vocab/designer.tsv` (or `style.tsv` and so on) in a PR.
+- **Review a conflict:** `select catalog.review_conflict(<id>, 'dismissed', 'jake', 'why');` Use `dismissed` when our value is right, `accepted` when the city's is right (then the record is fixed). Decisions stick across rebuilds.
+- **Add a name merge:** add a line `spelling<TAB>canonical name` to `db/vocab/designer.tsv` (or `style.tsv`, and so on) in a PR.
+- **Backups:** before big changes I copy `main` to a Neon branch (`before-...`). The free plan allows only one snapshot, so branch copies serve as backups.
 
-## What only you can decide
+## Still open
 
-1. **Merge #40 → #44** (in order). Then I apply the migrations and loads to Neon `main`.
-2. **Storage:** the whole city (footprints and PLUTO) is about 1.1 GB, above Neon's free 1 GiB. The options are to stay Manhattan-only for now (free; this is the current setting), to keep fewer columns, or to move to a paid Neon plan (I'd quote the exact monthly cost first).
-3. **Monthly job login:** after the merge, create the login in the Neon console on `main` and add it as the GitHub secret `INGEST_DATABASE_URL`. Steps are in `docs/DATABASE.md` → "The monthly refresh".
-4. **The 7 uncertain name pairs** and the **curated style list** (best done together).
-5. **The 47 conflicts** and the **32 location "check" rows** (any time; nothing breaks while they wait).
-6. **Neon `staging` branch:** keep it (recommended; it's free and is where every change is tested first) or delete it. It also holds a test login, `ingest_test`, that can be removed.
-
-## What's next after that
-
-The agent pilot (Phase 6 in the roadmap): agents fill what the datasets can't, such as stories from the LPC reports, photos, and announced projects. They only make proposals, which you approve.
+- A few open conflicts need the LPC designation report (for example the Trinity and Seligman Buildings) and 37 National Register matches are held for review (see PR #45).
+- Standing buildings without a map point are being reviewed.
+- Next data to load: a building-permit summary per building (first and last filing, new-building and demolition filings, counts; no applicant or contractor names).
+- On hold until you say go: ranking buildings by significance, promoting more buildings into the catalog, and the agent pilot (stories, photos, announced projects).
