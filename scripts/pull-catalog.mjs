@@ -44,4 +44,15 @@ try {
 } catch (error) {
   console.warn("[catalog] could not read source freshness:", error.message);
 }
+// Public-record facts shown on building pages. Optional: the build carries on without them.
+try {
+  const { rows } = await connect(url).sql(`select building_id, field, source, scope, value from catalog.official_facts
+    where field in ('lpc_designation','designation_report_url','nrhp_listing','lpc_historic_district','historic_district','style','primary_material','original_use','architect_as_recorded','floors','land_use','building_class','zoning','lot_area_sqft','residential_units','wikidata_qid')
+    order by building_id, field, source`);
+  const grouped = {};
+  for (const r of rows) (grouped[r.building_id] ??= []).push({ field: r.field, source: r.source, scope: r.scope, value: r.value });
+  writeFileSync(join(out, "official-facts.json"), JSON.stringify(grouped));
+} catch (error) {
+  console.warn("[catalog] could not read official facts:", error.message);
+}
 console.log(`[catalog] built from the database: ${lines("buildings.jsonl")} buildings, ${lines("building-photos.jsonl")} photos`);
