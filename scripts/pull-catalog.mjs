@@ -20,17 +20,18 @@ if (!url) {
   process.exit(0);
 }
 
-const count = (name) => readFileSync(join(root, "catalog", name), "utf8").split("\n").filter(Boolean).length;
 const files = await buildCatalogFiles(connect(url).sql);
 const lines = (name) => files[name].split("\n").filter(Boolean).length;
 
 // Guard: never publish a site built from an empty or half-loaded database.
-const committed = count("buildings.jsonl");
+// The floor is the number of buildings the catalog started with (db/original-building-ids.txt), not the size of the
+// exported files: Preview builds read a smaller test branch that is allowed to hold fewer buildings than the export.
+const committed = readFileSync(join(root, "db", "original-building-ids.txt"), "utf8").split("\n").filter(Boolean).length;
 if (lines("buildings.jsonl") < committed * 0.9) {
-  console.error(`[catalog] The database returned ${lines("buildings.jsonl")} buildings but catalog/ has ${committed}. Refusing to build from it.`);
+  console.error(`[catalog] The database returned ${lines("buildings.jsonl")} buildings but at least ${Math.ceil(committed * 0.9)} are expected. Refusing to build from it.`);
   process.exit(1);
 }
-if (lines("building-photos.jsonl") < count("building-photos.jsonl") * 0.9 || lines("source-registry.jsonl") < 1) {
+if (lines("building-photos.jsonl") < 3240 /* 90% of the 3,600 photos the catalog started with */ || lines("source-registry.jsonl") < 1) {
   console.error("[catalog] The database snapshot is missing photos or sources. Refusing to build from it.");
   process.exit(1);
 }

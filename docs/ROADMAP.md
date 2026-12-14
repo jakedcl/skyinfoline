@@ -1,6 +1,6 @@
 # Roadmap: the database becomes the catalog
 
-Status: **Phases 1–3 done. Proposed next: Phase 4, the data foundation (awaiting Jake's OK); the agent program moves behind it** (Dec 11, 2026). Each phase below is a unit of work an agent session can pick up. Work top to bottom; a phase starts only when the one before it is merged, unless it says it can run in parallel.
+Status: **Phases 1–4 done and merged (PRs #40–#51, Dec 14, 2026): raw layer, normalized names, official facts, National Register, Wikidata and the whole-city footprints/PLUTO city layer are live on Neon `main` (about 460 MB of the free 1 GiB). Waiting on Jake: the monthly-refresh login and GitHub secret. Next: permit summary loader. On hold: ranking and the agent pilot.** Every building in the catalog gets a page (richness varies; filters decide what shows); there are no light-entry or reserve tiers.
 
 ## Where we are and where we're going
 
@@ -61,7 +61,7 @@ Original plan:
 - A weekly scheduled export commits `catalog/*.jsonl` so the repo keeps a readable history of the data.
 - **Done when:** production serves from Neon, a test claim applied on `main` shows on the live page after revalidation, and the export matches.
 
-### Phase 4: the data foundation (built on `staging`, PRs #40–#44 await Jake's OK)
+### Phase 4: the data foundation (done; merged in #40–#51)
 
 **Goal.** One normalized catalog of every New York City building, built from reliable public sources, refreshed monthly, with the ~1,950 researched buildings kept on top. The website's pages do not change in this phase. No AI, no paid services, no new page designs.
 
