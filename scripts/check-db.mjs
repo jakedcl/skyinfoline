@@ -26,9 +26,13 @@ const expectZero = async (label, q) => {
 // catalog/*.jsonl until the next export, so they are counted separately; sources can only have grown.
 const hasPromotion = await one("select to_regclass('catalog.promoted_buildings') is not null");
 const promoted = hasPromotion ? Number(await one("select count(*) from catalog.promoted_buildings")) : 0;
+const originalIds = ["buildings.jsonl", "context-entities.jsonl"].flatMap((f) =>
+  readFileSync(join(root, "catalog", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).id));
+// Buildings created by accepting a reviewed candidate (accept_candidate) are also not in the files until the next export.
+const accepted = Number(await one("select count(*) from catalog.candidates c where c.matched_building_id is not null and c.match_status = 'new_building' and exists (select 1 from catalog.buildings b where b.id = c.matched_building_id) and not (c.matched_building_id = any (array(select jsonb_array_elements_text($1::jsonb))))".replace("$1::jsonb", `'${JSON.stringify(originalIds)}'::jsonb`)));
 const buildingFiles = lines("buildings.jsonl") + lines("context-entities.jsonl");
 const counts = [
-  ["buildings", buildingFiles + promoted],
+  ["buildings", buildingFiles + promoted + accepted],
   ["photos", lines("building-photos.jsonl")],
   ["sources", lines("source-registry.jsonl")],
   ["status_history", lines("status-history.jsonl")],
@@ -39,12 +43,10 @@ for (const [table, expected] of counts) {
   // Photos are published through the database (publish_photo), so the export can lag behind; it must never shrink.
   if (table === "photos") check("photos: at least as many as the JSONL file (newly published photos are allowed)", n >= expected, `db ${n}, file ${expected}`);
   else if (table === "sources") check("sources: every source in the JSONL file is still there (extra sources are allowed)", n >= expected, `db ${n}, file ${expected}`);
-  else check(`${table} count matches the JSONL file${table === "buildings" && promoted ? ` plus ${promoted} promoted` : ""}`, n === expected, `db ${n}, expected ${expected}`);
+  else check(`${table} count matches the JSONL file${table === "buildings" && (promoted || accepted) ? ` plus ${promoted} promoted and ${accepted} accepted` : ""}`, n === expected, `db ${n}, expected ${expected}`);
 }
 
 // The original buildings must never go missing: every id in catalog/buildings.jsonl and context-entities.jsonl is in the database.
-const originalIds = ["buildings.jsonl", "context-entities.jsonl"].flatMap((f) =>
-  readFileSync(join(root, "catalog", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).id));
 const missingOriginals = Number((await sql(
   "select count(*) from jsonb_array_elements_text($1::jsonb) i where not exists (select 1 from catalog.buildings b where b.id = i)",
   [JSON.stringify(originalIds)])).rows[0].count);
