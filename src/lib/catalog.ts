@@ -151,26 +151,11 @@ function computeFame(record: Building) {
 }
 const fameById = new Map(publicBuildings.map((record) => [record.id, computeFame(record)]));
 export const fameOf = (id: string) => fameById.get(id) ?? 0;
-export const wikipediaLanguages = (id: string) => Number(officialFactsFor(id).find((fact) => fact.field === "wikidata_sitelinks")?.value ?? 0) || 0;
 
 function compareBuildings(a: Building, b: Building) {
   return fameOf(b.id) - fameOf(a.id) || names.compare(a.canonical_name, b.canonical_name);
 }
 
-// The most-wanted buildings, best first, with a lead photo where we have one.
-export function topBuildings(count: number, filter: (record: Building) => boolean = () => true) {
-  return [...publicBuildings].filter(filter).sort(compareBuildings).slice(0, count).map((record) => ({
-    ...summarize(record),
-    photo: buildingPhotos.get(record.id)?.[0] ?? null,
-    languages: wikipediaLanguages(record.id),
-  }));
-}
-
-export function randomBuildingId() {
-  const pool = publicBuildings.filter((record) => fameOf(record.id) >= 3);
-  const list = pool.length ? pool : publicBuildings;
-  return list[Math.floor(Math.random() * list.length)].id;
-}
 
 export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
 
