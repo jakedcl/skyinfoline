@@ -61,6 +61,7 @@ A building's complete record lives in `buildings.profile` (JSON, the same shape 
 | `review_candidate(candidate_id, reviewer, status, matched_building_id, note)` | Records the decision: `new_building`, `matched_existing`, `needs_review` or `rejected`. |
 | `accept_candidate(candidate_id, reviewer, reason)` | Creates the building for a candidate marked `new_building`, with a fresh `nyc-<uuid>` id and its source as evidence. `reason` becomes its significance statement. |
 | `publish_photo(photo_candidate_id, reviewer, photo_json, position)` | Adds a photo row (the same fields as a row of `building-photos.jsonl`, with the R2 `path`), position 0 for the lead photo; later photos move down. |
+| `rename_building(building_id, new_name, source_id, locator, actor, reason)` | Sets `canonical_name` in the building's profile, appends evidence for `/canonical_name`, re-derives searchable tables, and logs the change. The building id is unchanged. |
 | `profile_problems(record)` | Lists what is wrong with a record (empty list = valid). `db:check` runs it on every building. |
 
 `change_log` has one row per change: table, row, field, old and new value, the claim and agent run behind it, and who approved. Agents cannot run these functions (`db:check` verifies it). Editing `profile` by hand is possible for the owner but is not logged; if you do, run `select catalog.refresh_buildings(array['<id>'])` afterwards.
@@ -158,7 +159,7 @@ Limits worth knowing: the HTTPS SQL endpoint allows about 60 seconds per stateme
 `npm run db:facts` runs `catalog.build_official_facts()`, which attaches facts from the raw layer to researched buildings and compares them with the researched values. It never changes a building record.
 
 - `catalog.official_facts`: one row per fact: building, field (for example `roof_height_ft`, `year_built`, `lpc_designation`, `designation_report_url`), value, source, the source row it came from, the load and retrieval date, and how it was joined (`join_basis`). `scope` says whether it describes the building or the whole tax lot (PLUTO facts are lot facts; a lot can hold several buildings). Years the source marks as unknown (PLUTO's 0 and 1900) are left out, and bucketed footprint years are marked approximate.
-- **Joins**: by BIN to footprints, the LPC building database and LPC designations; by the footprint's BBL to PLUTO; by LP number to landmark sites. A BIN that matches several LPC rows is skipped rather than guessed.
+- **Joins**: by BIN to footprints, the LPC building database and LPC designations (for designations, when the LPC row has a BBL and the building has a known tax lot from its footprint or a `bbl` identifier, the lots must match or the designation is skipped); by the footprint's BBL to PLUTO; by LP number to landmark sites. A BIN that matches several LPC building-database rows is skipped rather than guessed.
 - `catalog.conflicts`: a researched value that an official source contradicts, beyond a tolerance (year built more than 5 years from PLUTO on a one-building lot, or outside the LPC date range; roof height more than 5 ft and 5%; floors off by more than 1; a standing building missing from its borough's footprints or marked for demolition). Conflicts are a review list only.
 
 ```bash
