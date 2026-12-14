@@ -22,10 +22,13 @@ const expectZero = async (label, q) => {
   check(label, n === 0, n ? `${n} found` : "");
 };
 
-// Row counts match the files.
+// Row counts match the files. Buildings promoted from public data (migration 0015) are extra rows that are not in
+// catalog/*.jsonl until the next export, so they are counted separately; sources can only have grown.
+const hasPromotion = await one("select to_regclass('catalog.promoted_buildings') is not null");
+const promoted = hasPromotion ? Number(await one("select count(*) from catalog.promoted_buildings")) : 0;
 const buildingFiles = lines("buildings.jsonl") + lines("context-entities.jsonl");
 const counts = [
-  ["buildings", buildingFiles],
+  ["buildings", buildingFiles + promoted],
   ["photos", lines("building-photos.jsonl")],
   ["sources", lines("source-registry.jsonl")],
   ["status_history", lines("status-history.jsonl")],
@@ -33,8 +36,18 @@ const counts = [
 ];
 for (const [table, expected] of counts) {
   const n = Number(await one(`select count(*) from catalog.${table}`));
-  check(`${table} count matches the JSONL file`, n === expected, `db ${n}, file ${expected}`);
+  if (table === "sources") check("sources: every source in the JSONL file is still there (extra sources are allowed)", n >= expected, `db ${n}, file ${expected}`);
+  else check(`${table} count matches the JSONL file${table === "buildings" && promoted ? ` plus ${promoted} promoted` : ""}`, n === expected, `db ${n}, expected ${expected}`);
 }
+
+// The original buildings must never go missing: every id in catalog/buildings.jsonl and context-entities.jsonl is in the database.
+const originalIds = ["buildings.jsonl", "context-entities.jsonl"].flatMap((f) =>
+  readFileSync(join(root, "catalog", f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).id));
+const missingOriginals = Number((await sql(
+  "select count(*) from jsonb_array_elements_text($1::jsonb) i where not exists (select 1 from catalog.buildings b where b.id = i)",
+  [JSON.stringify(originalIds)])).rows[0].count);
+check(`all ${originalIds.length} original building ids from catalog/*.jsonl are in the database`, missingOriginals === 0, missingOriginals ? `${missingOriginals} missing` : "");
+check("the original building ids are unique", new Set(originalIds).size === originalIds.length);
 
 // Structure and relationships.
 await expectZero("every building has at least one evidence row",
@@ -70,6 +83,29 @@ await expectZero("derived columns agree with the building record",
 await expectZero("every building's evidence table matches its record",
   `select count(*) from catalog.buildings b where (select count(*) from catalog.evidence e where e.building_id = b.id)
      <> jsonb_array_length(catalog.jarr(b.profile -> 'evidence'))`);
+
+// Buildings promoted from public data (migration 0015).
+if (hasPromotion) {
+  await expectZero("every promoted building exists and is in a recorded batch", "select count(*) from catalog.promoted_buildings p where not exists (select 1 from catalog.buildings b where b.id = p.building_id) or not exists (select 1 from catalog.promotion_batches x where x.batch = p.batch)");
+  await expectZero("every promoted building carries its BIN as an identifier", "select count(*) from catalog.promoted_buildings p where not exists (select 1 from catalog.building_identifiers i where i.building_id = p.building_id and i.scheme = 'bin' and i.value = p.bin)");
+  await expectZero("a record flagged promoted_public_data is in promoted_buildings, and the other way round", "select count(*) from catalog.buildings b where (b.profile -> 'research' -> 'flags' ? 'promoted_public_data') <> exists (select 1 from catalog.promoted_buildings p where p.building_id = b.id)");
+  await expectZero("no promoted building has an id from the original files", "select count(*) from catalog.promoted_buildings p where p.building_id = any (array(select jsonb_array_elements_text($1::jsonb)))".replace("$1::jsonb", `'${JSON.stringify(originalIds)}'::jsonb`));
+  await expectZero("promoted buildings cite only the public-data sources", "select count(*) from catalog.promoted_buildings p join catalog.evidence e on e.building_id = p.building_id where e.source_id not in ('OTI-FOOT', 'DCP-PLUTO', 'LPC-SITES', 'WIKIDATA', 'NPS-NRHP')");
+  await expectZero("promoted buildings have a map point on the footprint", "select count(*) from catalog.promoted_buildings p join catalog.buildings b on b.id = p.building_id where b.point is null or b.point_method <> 'point_on_oti_footprint'");
+  await expectZero("promoted buildings state which rule qualified them", "select count(*) from catalog.promoted_buildings p join catalog.buildings b on b.id = p.building_id where cardinality(p.rules) = 0 or b.significance_reason is null or b.significance_reason !~ '^Added from public data by rule'");
+  for (const fn of ["promote_buildings(text,boolean,numeric,numeric,integer,integer,boolean,integer,text,boolean)", "rollback_promotion(text,text,boolean,integer)", "promotion_candidates(numeric,numeric,integer,integer,boolean)"]) {
+    for (const role of ["catalog_agent", "catalog_ingest", "catalog_reader", "site_reader"]) {
+      if (await one(`select exists (select 1 from pg_roles where rolname = '${role}')`)) {
+        check(`${role} cannot run ${fn.split("(")[0]}`, (await one(`select has_function_privilege('${role}', 'catalog.${fn}', 'EXECUTE')`)) === false);
+      }
+    }
+  }
+  for (const role of ["catalog_agent", "catalog_ingest", "catalog_reader", "site_reader"]) {
+    if (await one(`select exists (select 1 from pg_roles where rolname = '${role}')`)) {
+      check(`${role} cannot modify the promotion tables`, (await one(`select has_table_privilege('${role}', 'catalog.promoted_buildings', 'INSERT,UPDATE,DELETE') or has_table_privilege('${role}', 'catalog.promotion_batches', 'INSERT,UPDATE,DELETE')`)) === false);
+    }
+  }
+}
 
 // Agents cannot write to the catalog.
 for (const t of ["buildings", "photos", "evidence", "sources"]) {
