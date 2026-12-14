@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import {
+  addCatalogPinLayers,
+  attachCatalogPinHandlers,
+  syncCatalogPinSelection,
+} from "@/lib/map-pins";
 import { blankStyle, baseStyle } from "@/lib/map-style";
 import { buildingPath } from "@/lib/presentation";
 import { StatusLabel } from "./building-row";
 import type { CatalogMarkers, CatalogOutlines, MapMarker } from "@/lib/types";
+import type { Map as MapLibreMap } from "maplibre-gl";
 
 type Camera = { center: [number, number]; zoom: number };
 type Props = {
@@ -34,6 +40,8 @@ function storeCamera(key: string, camera: Camera) {
 
 export function MapPanel({ markers, outlines, back, detail }: Props) {
   const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const selectedOnMapRef = useRef<string | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
   const [selection, setSelection] = useState<MapMarker | null>(null);
 
@@ -43,6 +51,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
 
     let cancelled = false;
     let dispose: (() => void) | undefined;
+    let detachPins: (() => void) | undefined;
 
     void import("maplibre-gl").then((maplibre) => {
       if (cancelled) return;
@@ -51,6 +60,9 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       const storageKey = back ? "skyinfoline-map:" + back : null;
       const saved = storageKey ? readCamera(storageKey) : null;
       const coordinates = first?.geometry.coordinates as [number, number] | undefined;
+      const detailId = detail && markers.features.length === 1
+        ? (markers.features[0].properties?.id ?? null)
+        : null;
 
       const map = new maplibre.Map({
         container: element,
@@ -61,6 +73,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
         cooperativeGestures: true,
         attributionControl: { compact: true },
       });
+      mapRef.current = map;
       let failed = false;
       let initialized = false;
       let online = false;
@@ -68,7 +81,9 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       dispose = () => {
         basemapRequest.abort();
         window.clearTimeout(basemapTimeout);
+        detachPins?.();
         map.remove();
+        mapRef.current = null;
       };
 
       map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
@@ -87,33 +102,27 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
           });
         }
         map.addSource("catalog", {
-          type: "geojson", data: markers, cluster: !detail, clusterRadius: 46, clusterMaxZoom: 14,
+          type: "geojson",
+          data: markers,
+          promoteId: "id",
           attribution: "Building locations: SkyInfoLine catalog sources",
         });
-        map.addLayer({
-          id: "clusters", source: "catalog", type: "circle", filter: ["has", "point_count"],
-          paint: {
-            "circle-color": "#305a53", "circle-opacity": 0.94,
-            "circle-radius": ["step", ["get", "point_count"], 17, 25, 21, 100, 26],
-            "circle-stroke-color": "#fcfaf2", "circle-stroke-width": 2,
-          },
-        });
-        map.addLayer({
-          id: "cluster-count", source: "catalog", type: "symbol", filter: ["has", "point_count"],
-          layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 12 },
-          paint: { "text-color": "#fff" },
-        });
-        map.addLayer({
-          id: "catalog-point", source: "catalog", type: "circle", filter: ["!", ["has", "point_count"]],
-          paint: {
-            "circle-color": [
-              "match", ["get", "status"], ["demolished", "destroyed", "lost_unspecified"], "#8b622f",
-              ["under_construction", "planned_approved", "unbuilt"], "#3a6184", "#b94b2e",
-            ],
-            "circle-radius": detail ? 8 : 6,
-            "circle-stroke-color": "#fffaf2", "circle-stroke-width": 2,
-          },
-        });
+        addCatalogPinLayers(map);
+        detachPins?.();
+        if (!detail) {
+          detachPins = attachCatalogPinHandlers(map, "catalog", {
+            initialSelectedId: null,
+            onSelect: (marker) => {
+              selectedOnMapRef.current = marker?.id ?? null;
+              setSelection(marker);
+            },
+          });
+        } else if (detailId) {
+          selectedOnMapRef.current = detailId;
+          detachPins = attachCatalogPinHandlers(map, "catalog", {
+            initialSelectedId: detailId,
+          });
+        }
       };
 
       const layerReady = () => {
@@ -132,25 +141,6 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       };
 
       map.on("style.load", layerReady);
-      if (!detail) {
-        map.on("click", "clusters", async (event) => {
-          const id = event.features?.[0]?.properties.cluster_id;
-          const source = map.getSource<import("maplibre-gl").GeoJSONSource>("catalog");
-          if (id === undefined || !source) return;
-          try {
-            const zoom = await source.getClusterExpansionZoom(id);
-            if (!cancelled) map.easeTo({ center: event.lngLat, zoom, duration: 450 });
-          } catch {
-            // The cluster may have changed during zoom or navigation.
-          }
-        });
-        map.on("click", "catalog-point", (event) => {
-          const properties = event.features?.[0]?.properties;
-          if (properties?.id) setSelection({ id: properties.id, name: properties.name, status: properties.status });
-        });
-        map.on("mouseenter", ["catalog-point", "clusters"], () => { map.getCanvas().style.cursor = "pointer"; });
-        map.on("mouseleave", ["catalog-point", "clusters"], () => { map.getCanvas().style.cursor = ""; });
-      }
 
       if (storageKey) {
         map.on("moveend", () => {
@@ -196,6 +186,16 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       dispose?.();
     };
   }, [back, detail, markers, outlines]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("catalog")) return;
+    const previous = selectedOnMapRef.current;
+    const next = selection?.id ?? null;
+    if (previous === next) return;
+    syncCatalogPinSelection(map, "catalog", previous, next);
+    selectedOnMapRef.current = next;
+  }, [selection]);
 
   return (
     <div className={detail ? "map-panel map-detail" : "map-panel"}>

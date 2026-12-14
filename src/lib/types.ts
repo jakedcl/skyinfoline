@@ -120,7 +120,14 @@ export type BuildingSummary = {
   alias: string | null;
 };
 
-export type MapMarker = { id: string; name: string; status: string };
+export type MapMarker = {
+  id: string;
+  name: string;
+  status: string;
+  tier: string;
+  /** Mapped roof height in feet for draw order; 0 when unknown. */
+  h: number;
+};
 export type CatalogMarkers = FeatureCollection<Point, MapMarker>;
 export type CatalogOutlines = FeatureCollection<Polygon | MultiPolygon>;
 

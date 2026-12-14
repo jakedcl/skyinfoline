@@ -182,6 +182,14 @@ export function searchResults(matches: ReturnType<typeof searchBuildings>) {
   return matches.map(({ record, alias }) => summarize(record, alias));
 }
 
+function mappedRoofHeightFeet(record: Building): number {
+  const roof = record.measurements?.heights?.find((height) =>
+    height.type === "roof" && height.unit === "ft" && height.condition === "observed" &&
+    height.reference === "lowest_building_ground" && height.value > 0,
+  );
+  return roof?.value ?? 0;
+}
+
 export function markersFor(records: Building[]): CatalogMarkers {
   return {
     type: "FeatureCollection",
@@ -192,7 +200,13 @@ export function markersFor(records: Building[]): CatalogMarkers {
         type: "Feature",
         id: record.id,
         geometry: { type: "Point", coordinates: [point.lon, point.lat] },
-        properties: { id: record.id, name: record.canonical_name, status: record.status?.value ?? "unknown" },
+        properties: {
+          id: record.id,
+          name: record.canonical_name,
+          status: record.status?.value ?? "unknown",
+          tier: record.significance.tier,
+          h: mappedRoofHeightFeet(record),
+        },
       }];
     }),
   };
