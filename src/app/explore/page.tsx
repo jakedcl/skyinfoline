@@ -2,7 +2,7 @@ import Link from "next/link";
 import { List, Map, Search } from "lucide-react";
 import { BuildingRow } from "@/components/building-row";
 import { MapPanel } from "@/components/map-panel";
-import { availableTypes, markersFor, searchBuildings, searchResults } from "@/lib/catalog";
+import { availableTypes, designationNames, markersFor, searchBuildings, searchResults } from "@/lib/catalog";
 import { boroughs, eraNames, explorePath, statusGroupNames } from "@/lib/presentation";
 import { pageMetadata } from "@/lib/site-metadata";
 
@@ -23,12 +23,14 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   const status = read(params, "status");
   const era = read(params, "era");
   const type = read(params, "type");
+  const designation = read(params, "designation");
   const filters = {
     q: read(params, "q"),
     borough: boroughs.some((value) => value === borough) ? borough : "",
     status: Object.hasOwn(statusGroupNames, status) ? status : "",
     era: Object.hasOwn(eraNames, era) ? era : "",
     type: availableTypes.includes(type) ? type : "",
+    designation: Object.hasOwn(designationNames, designation) ? designation : "",
   };
   const view = read(params, "view") === "map" ? "map" : "";
   const matches = searchBuildings(filters);
@@ -72,6 +74,12 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
           <select name="type" defaultValue={filters.type}>
             <option value="">All types</option>
             {availableTypes.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>Designation
+          <select name="designation" defaultValue={filters.designation}>
+            <option value="">Any</option>
+            {Object.entries(designationNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
           </select>
         </label>
         <button className="button-accent" type="submit">Search</button>

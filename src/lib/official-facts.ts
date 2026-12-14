@@ -37,12 +37,16 @@ export function publicRecordRows(facts: OfficialFact[], opts: { hasOwnFloors: bo
   const material = first("primary_material"); if (typeof material === "string") rows.push({ label: "Primary material (LPC)", text: material });
   const use = first("original_use"); if (typeof use === "string") rows.push({ label: "Original use (LPC)", text: use });
   const arch = first("architect_as_recorded"); if (typeof arch === "string" && arch.trim()) rows.push({ label: "Architect (as recorded by LPC)", text: arch });
+  const built = first("construction_date") as { text?: string } | undefined;
+  if (built?.text) rows.push({ label: "Construction date (LPC)", text: built.text });
   const floors = first("floors");
   if (!opts.hasOwnFloors && typeof floors === "number" && floors > 0) rows.push({ label: "Floors", text: String(floors), note: "tax lot record" });
   const landUse = first("land_use"); if (typeof landUse === "string" && LAND_USE[landUse.padStart(2, "0")]) rows.push({ label: "Land use", text: LAND_USE[landUse.padStart(2, "0")], note: "tax lot record" });
   const cls = first("building_class"); if (typeof cls === "string" && cls.trim()) rows.push({ label: "City building class", text: cls, note: "tax lot record" });
   const zone = first("zoning"); if (typeof zone === "string" && zone.trim()) rows.push({ label: "Zoning", text: zone, note: "tax lot record" });
   const area = first("lot_area_sqft"); if (typeof area === "number" && area > 0) rows.push({ label: "Lot area", text: `${area.toLocaleString("en-US")} sq ft`, note: "tax lot record" });
+  const bArea = first("building_area_sqft"); if (typeof bArea === "number" && bArea > 1) rows.push({ label: "Building floor area", text: `${bArea.toLocaleString("en-US")} sq ft`, note: "tax lot record" });
+  const onLot = first("buildings_on_lot"); if (typeof onLot === "number" && onLot > 1) rows.push({ label: "Buildings on the lot", text: String(onLot), note: "tax lot record" });
   const units = first("residential_units"); if (typeof units === "number" && units > 0) rows.push({ label: "Residential units", text: units.toLocaleString("en-US"), note: "tax lot record" });
   const qid = first("wikidata_qid"); if (typeof qid === "string") rows.push({ label: "Wikidata", text: qid, href: `https://www.wikidata.org/wiki/${qid}` });
   return rows;

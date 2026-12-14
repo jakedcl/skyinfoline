@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
+import { officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
 import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
@@ -89,6 +90,11 @@ const searchable = publicBuildings.map((record) => ({
   aliases: (record.aliases ?? []).map((alias) => ({ label: alias.name, text: normalize(alias.name) })),
   addresses: (record.addresses ?? []).map((address) => normalizeAddress(address.text)),
   relatedAddress: normalizeAddress(relatedAddress(record) ?? ""),
+  designations: designationsFor(record.id),
+  // Architect and style as recorded in public records, so a search for "McKim" or "Art Deco" finds them.
+  recorded: normalize(officialFactsFor(record.id)
+    .filter((fact) => (fact.field === "architect_as_recorded" || fact.field === "style") && typeof fact.value === "string")
+    .map((fact) => fact.value as string).join(" ")),
 }));
 
 type Searchable = typeof searchable[number];
@@ -107,6 +113,7 @@ function score(entry: Searchable, query: string, addressQuery: string) {
   if (entry.name.includes(query) || substring || entry.addresses.some((value) => value.includes(addressQuery))) {
     return { rank: 3, alias: substring?.label };
   }
+  if (entry.recorded && entry.recorded.includes(query)) return { rank: 2, alias: undefined };
   const haystack = [entry.name, ...entry.aliases.map((value) => value.text), ...entry.addresses].join(" ");
   const tokens = addressQuery.split(" ");
   return { rank: tokens.every((token) => haystack.includes(token)) ? 2 : 0, alias: undefined };
@@ -121,7 +128,25 @@ function compareBuildings(a: Building, b: Building) {
     names.compare(a.canonical_name, b.canonical_name);
 }
 
-export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string };
+export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
+
+export const designationNames: Record<string, string> = {
+  landmark: "Individual or interior landmark",
+  district: "In a historic district",
+  nrhp: "National Register of Historic Places",
+};
+
+// Which official designations a building carries, from public-record facts (empty in local builds without them).
+function designationsFor(id: string) {
+  const facts = officialFactsFor(id);
+  const found = new Set<string>();
+  for (const fact of facts) {
+    if (fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District") found.add("landmark");
+    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") found.add("district");
+    if (fact.field === "nrhp_listing") found.add("nrhp");
+  }
+  return found;
+}
 
 const usedTypes = new Set(publicBuildings.map((building) => typeGroup(building.architecture?.building_type)));
 export const availableTypes = typeGroups.filter((group) => usedTypes.has(group));
@@ -131,11 +156,12 @@ export function searchBuildings(filters: SearchFilters) {
   const addressQuery = normalizeAddress(filters.q);
   const statusFilter = statusGroups[filters.status as keyof typeof statusGroups] as readonly string[] | undefined;
 
-  const filtered = searchable.filter(({ record }) =>
+  const filtered = searchable.filter((entry) => { const { record } = entry; return (
     (!filters.borough || filters.borough === record.borough) &&
     (!filters.era || filters.era === record.era) &&
+    (!filters.designation || entry.designations.has(filters.designation)) &&
     (!filters.type || filters.type === typeGroup(record.architecture?.building_type)) &&
-    (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown")),
+    (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown"))); },
   );
   let matches = filtered.flatMap((entry) => {
     const match = score(entry, query, addressQuery);
