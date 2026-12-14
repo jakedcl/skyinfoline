@@ -36,12 +36,27 @@ const statusHistory = indexBy(readRows<StatusEvent>("status-history.jsonl"), (ev
 const buildingPhotos = indexBy(readRows<BuildingPhoto>("building-photos.jsonl"), (photo) => photo.entity_id);
 let outlineIndex: Map<string, CatalogGeometry[]> | undefined;
 
-export const publicBuildings = catalog.filter((record) =>
+const listedBuildings = catalog.filter((record) =>
   record.borough &&
   record.significance?.reason &&
   record.evidence.some((claim) => sources.has(claim.source_id)) &&
   !record.research.flags?.some((flag) => heldIdentityFlags.has(flag)),
 );
+
+// Buildings added from public data by rule can repeat a researched building that sits on a second city footprint
+// (same name, a few hundred metres at most). Those repeats are left out of the site until someone reviews them.
+const isPromoted = (record: Building) => Boolean(record.research.flags?.includes("promoted_public_data"));
+const researchedByName = indexBy(listedBuildings.filter((record) => !isPromoted(record)), (record) => normalize(record.canonical_name));
+const near = (a: Building, b: Building) => {
+  const p = a.spatial?.point, q = b.spatial?.point;
+  if (!p || !q) return true;
+  return Math.hypot((p.lat - q.lat) * 111_000, (p.lon - q.lon) * 84_000) < 400;
+};
+export const hiddenRepeats = new Set(listedBuildings.filter((record) =>
+  isPromoted(record) && (researchedByName.get(normalize(record.canonical_name)) ?? []).some((other) => near(record, other)),
+).map((record) => record.id));
+
+export const publicBuildings = listedBuildings.filter((record) => !hiddenRepeats.has(record.id));
 
 const buildingsById = new Map(publicBuildings.map((record) => [record.id, record]));
 const linkTargets = new Map([...context, ...publicBuildings].map((record) => [record.id, record]));
@@ -119,13 +134,42 @@ function score(entry: Searchable, query: string, addressQuery: string) {
   return { rank: tokens.every((token) => haystack.includes(token)) ? 2 : 0, alias: undefined };
 }
 
-const tierRank: Record<string, number> = { iconic: 4, significant: 3, locally_significant: 2 };
-const stageRank: Record<string, number> = { profiled: 3, curated_candidate: 2, source_indexed: 1 };
+const tierPoints: Record<string, number> = { iconic: 6, significant: 2.5, locally_significant: 0 };
+const stagePoints: Record<string, number> = { profiled: 1, curated_candidate: 0.5, source_indexed: 0 };
+
+// How much people are likely to want this building: how many Wikipedia language editions cover it (the strongest
+// signal), our own research tier, landmark and National Register status, height, and whether we have a photo.
+function computeFame(record: Building) {
+  const facts = officialFactsFor(record.id);
+  const value = (field: string) => facts.find((fact) => fact.field === field)?.value;
+  const sitelinks = Number(value("wikidata_sitelinks") ?? 0) || 0;
+  const roof = Number(value("roof_height_ft") ?? 0) || 0;
+  const landmark = facts.some((fact) => fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District");
+  const nrhp = facts.some((fact) => fact.field === "nrhp_listing");
+  return 3 * Math.log1p(sitelinks) + (tierPoints[record.significance?.tier] ?? 0) + (stagePoints[record.research.stage] ?? 0) +
+    (landmark ? 1.5 : 0) + (nrhp ? 1 : 0) + Math.min(2, roof / 400) + (buildingPhotos.has(record.id) ? 1 : 0);
+}
+const fameById = new Map(publicBuildings.map((record) => [record.id, computeFame(record)]));
+export const fameOf = (id: string) => fameById.get(id) ?? 0;
+export const wikipediaLanguages = (id: string) => Number(officialFactsFor(id).find((fact) => fact.field === "wikidata_sitelinks")?.value ?? 0) || 0;
 
 function compareBuildings(a: Building, b: Building) {
-  return (tierRank[b.significance.tier] ?? 0) - (tierRank[a.significance.tier] ?? 0) ||
-    (stageRank[b.research.stage] ?? 0) - (stageRank[a.research.stage] ?? 0) ||
-    names.compare(a.canonical_name, b.canonical_name);
+  return fameOf(b.id) - fameOf(a.id) || names.compare(a.canonical_name, b.canonical_name);
+}
+
+// The most-wanted buildings, best first, with a lead photo where we have one.
+export function topBuildings(count: number, filter: (record: Building) => boolean = () => true) {
+  return [...publicBuildings].filter(filter).sort(compareBuildings).slice(0, count).map((record) => ({
+    ...summarize(record),
+    photo: buildingPhotos.get(record.id)?.[0] ?? null,
+    languages: wikipediaLanguages(record.id),
+  }));
+}
+
+export function randomBuildingId() {
+  const pool = publicBuildings.filter((record) => fameOf(record.id) >= 3);
+  const list = pool.length ? pool : publicBuildings;
+  return list[Math.floor(Math.random() * list.length)].id;
 }
 
 export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
