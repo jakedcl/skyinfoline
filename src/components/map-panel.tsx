@@ -1,12 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   addCatalogPinLayers,
   attachCatalogPinHandlers,
+  syncCatalogPinPitchAlignment,
   syncCatalogPinSelection,
 } from "@/lib/map-pins";
+import {
+  applyExplore3dCamera,
+  EXPLORE_3D_PITCH,
+  osmBuildingIdAt,
+  readExplore3dEnabled,
+  setExplore3dHighlight,
+  storeExplore3dEnabled,
+  syncExplore3dLayers,
+  withExploreBasemapBuildings,
+} from "@/lib/map-basemap-3d";
 import { blankStyle, baseStyle } from "@/lib/map-style";
 import { buildingPath } from "@/lib/presentation";
 import { StatusLabel } from "./building-row";
@@ -38,12 +49,47 @@ function storeCamera(key: string, camera: Camera) {
   }
 }
 
+function coordinatesFor(markers: CatalogMarkers, id: string): [number, number] | null {
+  const feature = markers.features.find((item) => item.properties?.id === id);
+  if (!feature || feature.geometry.type !== "Point") return null;
+  return feature.geometry.coordinates as [number, number];
+}
+
 export function MapPanel({ markers, outlines, back, detail }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const selectedOnMapRef = useRef<string | null>(null);
+  const highlightOsmRef = useRef<number | string | null>(null);
+  const mode3dRef = useRef(false);
+  const explore3d = !detail;
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
   const [selection, setSelection] = useState<MapMarker | null>(null);
+  const [mode3d, setMode3d] = useState(false);
+
+  useEffect(() => {
+    mode3dRef.current = mode3d;
+  }, [mode3d]);
+
+  useEffect(() => {
+    if (!explore3d) return;
+    const enabled = readExplore3dEnabled();
+    mode3dRef.current = enabled;
+    // Restore explore 3D preference from session storage once on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- external session preference
+    setMode3d(enabled);
+  }, [explore3d]);
+
+  const syncSelectionHighlight = useCallback((map: MapLibreMap, marker: MapMarker | null) => {
+    if (!explore3d || !mode3dRef.current) {
+      highlightOsmRef.current = null;
+      setExplore3dHighlight(map, null);
+      return;
+    }
+    const coords = marker ? coordinatesFor(markers, marker.id) : null;
+    const osmId = coords ? osmBuildingIdAt(map, coords) : null;
+    highlightOsmRef.current = osmId;
+    setExplore3dHighlight(map, osmId);
+  }, [explore3d, markers]);
 
   useEffect(() => {
     const element = container.current;
@@ -63,17 +109,26 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       const detailId = detail && markers.features.length === 1
         ? (markers.features[0].properties?.id ?? null)
         : null;
+      const start3d = explore3d && readExplore3dEnabled();
 
       const map = new maplibre.Map({
         container: element,
         style: blankStyle,
         center: saved?.center ?? coordinates ?? [-73.975, 40.704],
         zoom: saved?.zoom ?? (markers.features.length === 1 ? 15.3 : 10),
+        maxPitch: explore3d ? 68 : 0,
+        pitch: start3d ? EXPLORE_3D_PITCH : 0,
         scrollZoom: false,
         cooperativeGestures: true,
+        touchPitch: false,
         attributionControl: { compact: true },
       });
       mapRef.current = map;
+      if (start3d) {
+        map.dragRotate.enable();
+        map.touchZoomRotate.enableRotation();
+        map.touchPitch.enable();
+      }
       let failed = false;
       let initialized = false;
       let online = false;
@@ -86,7 +141,20 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
         mapRef.current = null;
       };
 
-      map.addControl(new maplibre.NavigationControl({ showCompass: false }), "top-right");
+      map.addControl(
+        new maplibre.NavigationControl({
+          showCompass: explore3d,
+          visualizePitch: explore3d,
+        }),
+        "top-right",
+      );
+
+      const applyExplore3d = () => {
+        const enabled = explore3d && mode3dRef.current;
+        syncExplore3dLayers(map, enabled, highlightOsmRef.current);
+        syncCatalogPinPitchAlignment(map, enabled);
+        if (enabled) applyExplore3dCamera(map, true, false);
+      };
 
       const addCatalogLayers = () => {
         if (map.getSource("catalog")) return;
@@ -115,6 +183,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
             onSelect: (marker) => {
               selectedOnMapRef.current = marker?.id ?? null;
               setSelection(marker);
+              syncSelectionHighlight(map, marker);
             },
           });
         } else if (detailId) {
@@ -123,6 +192,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
             initialSelectedId: detailId,
           });
         }
+        applyExplore3d();
       };
 
       const layerReady = () => {
@@ -167,7 +237,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       }).then((style) => {
         if (cancelled || failed) return;
         online = true;
-        map.setStyle(style, { diff: false });
+        map.setStyle(withExploreBasemapBuildings(style), { diff: false });
       }).catch(fallBack).finally(() => window.clearTimeout(basemapTimeout));
 
       map.on("error", ({ error }) => {
@@ -185,7 +255,18 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       cancelled = true;
       dispose?.();
     };
-  }, [back, detail, markers, outlines]);
+  }, [back, detail, explore3d, markers, outlines, syncSelectionHighlight]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !explore3d) return;
+    storeExplore3dEnabled(mode3d);
+    syncExplore3dLayers(map, mode3d, highlightOsmRef.current);
+    syncCatalogPinPitchAlignment(map, mode3d);
+    applyExplore3dCamera(map, mode3d, true);
+    if (selection) syncSelectionHighlight(map, selection);
+    else setExplore3dHighlight(map, null);
+  }, [explore3d, mode3d, selection, syncSelectionHighlight]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -197,9 +278,21 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
     selectedOnMapRef.current = next;
   }, [selection]);
 
+  const toggle3d = () => setMode3d((value) => !value);
+
   return (
     <div className={detail ? "map-panel map-detail" : "map-panel"}>
       <div className="map-canvas" ref={container} role="region" aria-label={detail ? "Building location map" : "Building results map"} />
+      {explore3d && loadState === "ready" && (
+        <button
+          type="button"
+          className="map-3d-toggle"
+          aria-pressed={mode3d}
+          onClick={toggle3d}
+        >
+          {mode3d ? "2D map" : "3D buildings"}
+        </button>
+      )}
       {loadState === "loading" && <p className="map-notice" role="status">Loading map…</p>}
       {loadState === "fallback" && <p className="map-notice" role="status">Basemap unavailable. Catalog locations are still shown.</p>}
       {loadState === "error" && <p className="map-notice" role="status">The map couldn’t load on this device.</p>}
