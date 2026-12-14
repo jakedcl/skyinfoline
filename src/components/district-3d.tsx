@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpressionSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import { baseStyle, blankStyle } from "@/lib/map-style";
+import { PIN_SELECTED_COLOR } from "@/lib/map-pins";
 import { buildingPath } from "@/lib/presentation";
 import type { DistrictBuilding, DistrictShapes } from "@/lib/district";
 
 const pagePath = "/lower-manhattan-3d";
 const cameraKey = "skyinfoline-3d:lower-manhattan";
 const catalogColor = "#b4543a";
-const selectedColor = "#2f5b52";
+const selectedColor = PIN_SELECTED_COLOR;
 
 type Camera = { center: [number, number]; zoom: number; pitch: number; bearing: number };
 type Props = {
