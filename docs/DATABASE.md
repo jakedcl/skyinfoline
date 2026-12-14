@@ -168,6 +168,44 @@ npm run db:facts -- --list   # also print the open conflicts with their ids
 
 To decide a conflict (owner login): `select catalog.review_conflict(<id>, 'dismissed', 'jake', 'museum date is right');` Decisions are `accepted` (the official value is right; then fix the record with a claim), `dismissed` (ours is right) or `open`. A decision survives every rebuild until the official value itself changes; a conflict that disappears is marked `resolved`.
 
+## Promoting public-data buildings (migration 0015)
+
+Adds buildings that the city layer, the LPC and Wikidata already describe, so the catalog is not limited to the researched 1,952. It is rule-based, additive and reversible. Code: `db/migrations/0015_promote_buildings.sql`, `scripts/promote-buildings.mjs`.
+
+**The rule.** A footprint (`city.buildings`, matched by BIN) is added if ANY of these holds:
+
+| Rule | Meaning |
+| --- | --- |
+| `landmark` | An individual NYC landmark: `lpc_designations` with `lm_type = 'Individual Landmark'`, `status = 'DESIGNATED'` and a real BIN. |
+| `wikidata` | A Wikidata item (`wikidata_nyc`) lists the building's BIN. |
+| `tall` | Roof height of at least 200 ft, or at least 100 ft and built 1600 to 1944. |
+| `nrhp` | Off by default (`--nrhp`): a National Register building or structure whose address equals the address of the building's tax lot, when the lot has one footprint and the listing matches one building, within 300 m. |
+
+Historic-district membership alone never qualifies. **The thresholds are in one place**: the `RULES` constant at the top of `scripts/promote-buildings.mjs` (or `--tall-ft 250`, `--mid-ft`, `--mid-from`, `--mid-to`, `--nrhp` on the command line); they are passed to the SQL as parameters.
+
+**Skipped or held, never merged.** A BIN already in `building_identifiers` is skipped. Footprints with a repeated BIN (`#2` keys) are not promoted. A building at the same address, or within 15 m, of a standing/unknown catalog building that has **no** BIN is held as a possible duplicate (counted, not promoted, never merged). A building with neither a name nor a tax-lot address is held (`--allow-unlabeled` to include it).
+
+**What a promoted record holds** (and nothing more): name (LPC name, else Wikidata label, else the tax-lot address in title case), tax-lot address, footprint status and map point (`point_on_oti_footprint`), footprint roof height, a construction year (the footprint year, marked approximate; else the Wikidata year), the LPC designation for landmarks, and the sources OTI-FOOT, DCP-PLUTO, LPC-SITES and WIKIDATA (two sources are added to the registry if missing: `WIKIDATA`, `NPS-NRHP`). The BIN and BBL appear once, in the OTI-FOOT evidence locator, which is how `refresh_buildings()` derives the `bin` and `bbl` identifiers (the same way as for every older record). No owner or person names, no architects, styles or stories. Stage `source_indexed`; the significance statement starts "Added from public data by rule; not yet researched" and says which rule qualified it. The record carries `research.flags = ['promoted_public_data']`.
+
+**Safety.**
+
+- Additive: the functions only INSERT (buildings and their derived rows, the batch record, `change_log`, two registry sources `on conflict do nothing`). Nothing existing is updated or deleted.
+- Proof: `--apply` records, before and after, the row counts and an md5 hash of every row of 16 building tables, claims, candidates, tasks and sources for all pre-existing buildings, and a hash of each pre-existing building profile; it fails unless they are identical.
+- Idempotent: the BIN is the key (`promoted_buildings.bin` is unique); a second run adds 0.
+- Marker: every new building is in `catalog.promoted_buildings` with its batch id and rules.
+- Rollback: `npm run db:promote -- --rollback <batch> --apply` removes exactly that batch (and open tasks for it). It refuses if a promoted building has since gained photos, claims, holds, candidates or non-promotion changes. The `change_log` keeps the insert and delete rows.
+- `db:check` fails if any of the original ids in `catalog/buildings.jsonl` or `context-entities.jsonl` is missing, and checks the promotion tables and roles. Agents, the ingest role and readers cannot run the promotion functions.
+
+```bash
+npm run db:promote                                          # dry run: counts only (default)
+npm run db:promote -- --apply --batch promote-2026-12 --proof proof.json --sample sample.tsv
+npm run db:promote -- --list
+npm run db:promote -- --rollback promote-2026-12            # dry run; add --apply to remove the batch
+npm run db:facts && npm run db:check                        # afterwards: attach official facts to the new buildings
+```
+
+Notes: promoted buildings are not in `catalog/*.jsonl` until the next `npm run db:export`; `db:check` expects `files + promoted`. `db:load` (disaster recovery from the files) would not restore them, and `db:roundtrip` will differ until you export. `seed_tasks()` will create find-photo and other tasks for them. Each call is a transaction of up to 400 buildings, so it can be interrupted and re-run.
+
 ## Location suggestions
 
 `npm run db:locations -- out.tsv` looks up the recorded address of every standing building with no map point in NYC GeoSearch (free, no key) and writes a review list. It changes nothing. A row is `strong` only when the house number, street, borough and BIN all agree and no other building already has that BIN; everything else is `check`.
