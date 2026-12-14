@@ -12,6 +12,7 @@ import {
   publicBuildings, relatedBuildings, sourceLink, uniqueReferences,
 } from "@/lib/catalog";
 import { buildingPath, displayAddress, humanize, isHistorical, showDate } from "@/lib/presentation";
+import { officialFactsFor, publicRecordRows } from "@/lib/official-facts";
 import { pageMetadata } from "@/lib/site-metadata";
 import { buildingStructuredData } from "@/lib/structured-data";
 import type { Building, Evidence } from "@/lib/types";
@@ -103,6 +104,25 @@ function EntryFacts({ building }: { building: Building }) {
           <div key={paths.join("|")}>
             <dt>{label}</dt>
             <dd>{text}<CitationLinks claims={paths.flatMap((field) => citationsFor(building, field))} /></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function PublicRecords({ building }: { building: Building }) {
+  const rows = publicRecordRows(officialFactsFor(building.id), { hasOwnFloors: Boolean(building.measurements?.floor_counts?.length) });
+  if (!rows.length) return null;
+  return (
+    <section className="entry-section" aria-labelledby="records-title">
+      <h2 id="records-title">From public records</h2>
+      <p className="source-meta">City, National Park Service and Wikidata records. Tax lot facts describe the lot, which can hold more than one building.</p>
+      <dl className="fact-list">
+        {rows.map(({ label, text, href, note }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{href ? <a href={href}>{text}</a> : text}{note && <span className="source-meta"> · {note}</span>}</dd>
           </div>
         ))}
       </dl>
@@ -269,6 +289,7 @@ export default async function BuildingPage({ params }: PageProps) {
         <div className="entry-main">
           <EntryFacts building={building} />
           <EntryNotes building={building} />
+          <PublicRecords building={building} />
           <EntryTimeline building={building} />
           {relations.length > 0 && (
             <section className="entry-section">
