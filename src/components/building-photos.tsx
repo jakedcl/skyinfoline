@@ -5,7 +5,7 @@ import type { BuildingPhoto } from "@/lib/types";
 type Props = { photo: BuildingPhoto; eager?: boolean; variant?: "lead" | "inline" };
 
 export function BuildingPhotoFigure({ photo, eager = false, variant = "inline" }: Props) {
-  const { author, license, licenseUrl, sourceUrl, processing } = photoAttribution(photo);
+  const { author, license, licenseUrl, sourceUrl } = photoAttribution(photo);
 
   return (
     <figure className={`entry-photo${variant === "lead" ? " entry-photo-lead" : ""}`}>
@@ -32,12 +32,6 @@ export function BuildingPhotoFigure({ photo, eager = false, variant = "inline" }
             <a href={sourceUrl} className="photo-source-link">Source</a>
           )}
         </p>
-        {processing && (
-          <details className="photo-processing">
-            <summary>Processing note</summary>
-            <p>{processing}</p>
-          </details>
-        )}
       </figcaption>
     </figure>
   );

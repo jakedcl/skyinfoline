@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Building2 } from "lucide-react";
+import { buildingHasPhoto } from "@/lib/catalog";
 import { buildingPath, displayBuildingName } from "@/lib/presentation";
 import { StatusLabel } from "./building-row";
 
@@ -15,15 +16,24 @@ export type BuildingCardData = {
   photoPath?: string | null;
 };
 
-function CardMedia({ photo, name }: { photo?: string | null; name: string }) {
+function CardMedia({
+  photo,
+  name,
+  eager,
+}: {
+  photo?: string | null;
+  name: string;
+  eager?: boolean;
+}) {
   if (photo) {
     return (
       <Image
         src={photo}
         alt=""
-        width={480}
-        height={360}
-        sizes="(max-width: 760px) 50vw, 240px"
+        fill
+        sizes={eager ? "240px" : "(max-width: 760px) 50vw, 240px"}
+        className="building-card-img"
+        loading={eager ? "eager" : "lazy"}
         unoptimized
       />
     );
@@ -36,13 +46,22 @@ function CardMedia({ photo, name }: { photo?: string | null; name: string }) {
   );
 }
 
-export function BuildingCard({ building, back }: { building: BuildingCardData; back?: string }) {
+export function BuildingCard({
+  building,
+  back,
+  eager,
+}: {
+  building: BuildingCardData;
+  back?: string;
+  eager?: boolean;
+}) {
   const title = displayBuildingName(building.name);
   const detail = [building.borough, building.address, building.year].filter(Boolean).join(" · ");
+  const showPhoto = Boolean(building.photoPath && buildingHasPhoto(building.id));
   return (
     <Link className="building-card" href={buildingPath(building.id, back)} prefetch={false}>
       <div className="building-card-media">
-        <CardMedia photo={building.photoPath} name={building.name} />
+        <CardMedia photo={showPhoto ? building.photoPath : null} name={building.name} eager={eager} />
       </div>
       <div className="building-card-body">
         <h3>{title}</h3>
@@ -53,10 +72,20 @@ export function BuildingCard({ building, back }: { building: BuildingCardData; b
   );
 }
 
-export function BuildingCardGrid({ buildings, back }: { buildings: BuildingCardData[]; back?: string }) {
+export function BuildingCardGrid({
+  buildings,
+  back,
+  eager,
+}: {
+  buildings: BuildingCardData[];
+  back?: string;
+  eager?: boolean;
+}) {
   return (
     <div className="building-card-grid">
-      {buildings.map((building) => <BuildingCard key={building.id} building={building} back={back} />)}
+      {buildings.map((building) => (
+        <BuildingCard key={building.id} building={building} back={back} eager={eager} />
+      ))}
     </div>
   );
 }

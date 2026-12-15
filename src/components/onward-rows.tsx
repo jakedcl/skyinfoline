@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BuildingCard, type BuildingCardData } from "./building-card";
 import {
+  buildingHasPhoto,
   buildingSummary,
   buildingsByArchitect,
   buildingsWithStyle,
@@ -31,8 +32,8 @@ function OnwardSection({
   distances?: Map<string, number>;
 }) {
   if (!buildings.length) return null;
-  const withPhotos = buildings.filter((building) => building.photoPath);
-  const withoutPhotos = buildings.filter((building) => !building.photoPath);
+  const withPhotos = buildings.filter((building) => building.photoPath && buildingHasPhoto(building.id));
+  const withoutPhotos = buildings.filter((building) => !building.photoPath || !buildingHasPhoto(building.id));
   const sectionId = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
   return (
@@ -45,7 +46,7 @@ function OnwardSection({
         <div className="building-card-grid onward-card-grid">
           {withPhotos.map((building) => (
             <div key={building.id} className="onward-card-wrap">
-              <BuildingCard building={building} />
+              <BuildingCard building={building} eager />
               {distances?.has(building.id) && (
                 <span className="onward-distance-badge">{formatDistance(distances.get(building.id)!)}</span>
               )}

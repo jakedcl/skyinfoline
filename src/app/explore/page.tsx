@@ -4,13 +4,14 @@ import { BuildingCardGrid } from "@/components/building-card";
 import { ExploreFilterChips, ExploreFilterSidebar } from "@/components/explore-filters";
 import { ExploreMobileBar } from "@/components/explore-mobile-bar";
 import {
+  availableTypes,
   enrichSummaries,
   filterFacetCounts,
   markersFor,
   searchBuildings,
   searchResults,
 } from "@/lib/catalog";
-import { boroughs, designationNames, eraNames, explorePath } from "@/lib/presentation";
+import { boroughs, designationNames, eraNames, explorePath, statusGroupNames } from "@/lib/presentation";
 import { emptySearchFilters } from "@/lib/search-types";
 import { pageMetadata } from "@/lib/site-metadata";
 
@@ -34,13 +35,17 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   const borough = read(params, "borough");
   const era = read(params, "era");
   const designation = read(params, "designation");
+  const status = read(params, "status");
+  const type = read(params, "type");
   const style = read(params, "style");
   const architect = read(params, "architect");
   const filters = {
     ...emptySearchFilters(),
     q: read(params, "q"),
     borough: boroughs.some((value) => value === borough) ? borough : "",
+    status: Object.hasOwn(statusGroupNames, status) ? status : "",
     era: Object.hasOwn(eraNames, era) ? era : "",
+    type: availableTypes.includes(type) ? type : "",
     designation: Object.hasOwn(designationNames, designation) ? designation : "",
     style,
     architect,

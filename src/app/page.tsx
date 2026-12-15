@@ -55,7 +55,7 @@ export default function Home() {
         </div>
         <div className="era-browse-grid">
           {heroEras.map((era) => {
-            const cards = photoBuildingsForEra(era, 3);
+            const cards = photoBuildingsForEra(era, 6);
             return (
               <article key={era} className="era-browse-card">
                 <header>

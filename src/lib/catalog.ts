@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, officialFactsFor } from "./official-facts";
-import { boroughs, designationNames, displayAddress, eraNames, showDate, statusGroups } from "./presentation";
+import { boroughs, designationNames, displayAddress, eraNames, showDate, statusGroupNames, statusGroups } from "./presentation";
 import type { SearchFilters } from "./search-types";
 import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
@@ -257,6 +257,21 @@ export function filterFacetCounts(filters: SearchFilters) {
       label,
       count: matchingEntries(filters, "designation").filter((entry) => entry.designations.has(id)).length,
     })),
+    statuses: Object.entries(statusGroupNames).map(([id, label]) => ({
+      id,
+      label,
+      count: matchingEntries(filters, "status").filter((entry) => {
+        const group = statusGroups[id as keyof typeof statusGroups] as readonly string[] | undefined;
+        return group?.includes(entry.record.status?.value ?? "unknown");
+      }).length,
+    })),
+    types: availableTypes.map((id) => ({
+      id,
+      label: id,
+      count: matchingEntries(filters, "type").filter((entry) =>
+        typeGroup(entry.record.architecture?.building_type) === id,
+      ).length,
+    })),
     photos: {
       with: base.filter((entry) => buildingPhotos.has(entry.record.id)).length,
       without: base.filter((entry) => !buildingPhotos.has(entry.record.id)).length,
@@ -271,6 +286,13 @@ function distanceMeters(a: Building, b: Building) {
   return Math.hypot((p.lat - q.lat) * 111_000, (p.lon - q.lon) * 84_000);
 }
 
+function rankByPhotoThenFame(records: Building[]) {
+  return [...records].sort((a, b) => {
+    const photoDelta = Number(buildingPhotos.has(b.id)) - Number(buildingPhotos.has(a.id));
+    return photoDelta || compareBuildings(a, b);
+  });
+}
+
 export function nearbyBuildings(record: Building, limit = 8) {
   return publicBuildings
     .filter((other) => other.id !== record.id)
@@ -282,18 +304,16 @@ export function nearbyBuildings(record: Building, limit = 8) {
 
 export function buildingsWithStyle(style: string, limit = 12) {
   const wanted = normalize(style);
-  return publicBuildings
-    .filter((record) => stylesForRecord(record).some((value) => normalize(value) === wanted))
-    .sort(compareBuildings)
-    .slice(0, limit);
+  return rankByPhotoThenFame(
+    publicBuildings.filter((record) => stylesForRecord(record).some((value) => normalize(value) === wanted)),
+  ).slice(0, limit);
 }
 
 export function buildingsByArchitect(architect: string, limit = 12) {
   const wanted = normalize(architect);
-  return publicBuildings
-    .filter((record) => architectsForRecord(record).some((value) => normalize(value) === wanted))
-    .sort(compareBuildings)
-    .slice(0, limit);
+  return rankByPhotoThenFame(
+    publicBuildings.filter((record) => architectsForRecord(record).some((value) => normalize(value) === wanted)),
+  ).slice(0, limit);
 }
 
 export function primaryStyleFor(record: Building) {
