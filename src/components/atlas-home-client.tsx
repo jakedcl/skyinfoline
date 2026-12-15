@@ -659,7 +659,6 @@ export function AtlasHomeClient({
         pitch: initial3d ? initialCamera.pitch : 0,
         bearing: initial3d ? initialCamera.bearing : 0,
         maxPitch: 68,
-        cooperativeGestures: true,
         attributionControl: { compact: true },
       });
       mapRef.current = map;
