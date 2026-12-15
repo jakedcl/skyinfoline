@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BuildingPhotoGallery } from "@/components/building-photo-gallery";
 import {
-  claimsForPaths, mapHomeHref, sourceNumsFor,
+  claimsForPaths, formatRecordedArchitectSpellings, mapHomeHref, sourceNumsFor,
 } from "@/lib/building-reference";
 import type { buildBuildingReference } from "@/lib/building-reference";
 import { buildingPath } from "@/lib/presentation";
@@ -27,9 +27,7 @@ export function BuildingReferenceArticle({ model }: Props) {
   const numsForPaths = (paths: string[]) =>
     sourceNumsFor(numbered, claimsForPaths(building, paths));
 
-  const architectIntro = architectName && architectVariants.length
-    ? `Recorded spellings include ${architectVariants.join(", ")}.`
-    : undefined;
+  const architectIntro = architectName ? formatRecordedArchitectSpellings(architectVariants) : undefined;
 
   return (
     <div className="ref-layout">

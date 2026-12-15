@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  citationsFor, getBuilding, getBuildingPhotos, getLocation, getStatusEvents, sourceLink, uniqueReferences,
+  citationsFor, getBuilding, getBuildingPhotos, getLocation, getStatusEvents, publicBuildings, sourceLink,
+  uniqueReferences,
 } from "./catalog";
 import { atlasDerived, atlasSearch, distanceMeters } from "./atlas";
 import { officialFactsFor, publicRecordRows } from "./official-facts";
@@ -93,17 +94,26 @@ function yearFor(record: Building): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
-function styleKeysFor(record: Building): string[] {
+function catalogStyleKeysFor(record: Building): string[] {
   const keys = new Set<string>();
-  const addRaw = (raw: string) => {
+  for (const raw of record.architecture?.styles ?? []) {
     for (const style of parseStyles(raw)) {
       const key = keyOf(style.name);
       if (key) keys.add(key);
     }
-  };
-  for (const raw of record.architecture?.styles ?? []) addRaw(raw);
+  }
+  return [...keys];
+}
+
+function styleKeysFor(record: Building): string[] {
+  const keys = new Set(catalogStyleKeysFor(record));
   const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
-  if (typeof recorded === "string") addRaw(recorded);
+  if (typeof recorded === "string") {
+    for (const style of parseStyles(recorded)) {
+      const key = keyOf(style.name);
+      if (key) keys.add(key);
+    }
+  }
   return [...keys];
 }
 
@@ -159,7 +169,7 @@ function loadArchitectAliases(): { byAliasKey: Map<string, string>; entries: Arc
   return { byAliasKey, entries: json.entries };
 }
 
-const { byAliasKey: architectAliasMap, entries: architectAliasEntries } = loadArchitectAliases();
+const { byAliasKey: architectAliasMap } = loadArchitectAliases();
 
 function creditCountsAsArchitect(role: string | null) {
   if (!role) return true;
@@ -184,16 +194,10 @@ function rawCreditMentionsArchitect(raw: string, architectKey: string, personRol
 
 function architectVariantLabels(
   architectKey: string | null,
-  canonicalName: string | null,
   derived: ReturnType<typeof atlasDerived>,
 ): string[] {
-  if (!architectKey || !canonicalName) return [];
-  const canonicalKey = keyOf(canonicalName);
+  if (!architectKey) return [];
   const variants = new Set<string>();
-
-  for (const { alias, canonical } of architectAliasEntries) {
-    if (keyOf(canonical) === canonicalKey && keyOf(alias) !== canonicalKey) variants.add(alias);
-  }
 
   for (const id of derived.groupings.architect[architectKey] ?? []) {
     const record = getBuilding(id);
@@ -212,19 +216,15 @@ function architectVariantLabels(
   return [...variants].sort((a, b) => a.localeCompare(b));
 }
 
-function styleSequencePosition(
-  derived: ReturnType<typeof atlasDerived>,
-  styleKey: string,
-  buildingId: string,
-) {
-  const chain = derived.styleYear[styleKey];
-  if (!chain) return null;
+/** Match phase 6 style pages: `architecture.styles` must include the style label as recorded. */
+function catalogStyleYearSequence(styleName: string, buildingId: string) {
   const collator = new Intl.Collator("en-US", { numeric: true });
-  const ordered = Object.entries(chain)
-    .map(([id, link]) => ({
-      id,
-      year: link.year,
-      name: getBuilding(id)?.canonical_name ?? id,
+  const ordered = publicBuildings
+    .filter((record) => (record.architecture?.styles ?? []).includes(styleName))
+    .map((record) => ({
+      id: record.id,
+      year: yearFor(record),
+      name: record.canonical_name,
     }))
     .sort((a, b) => {
       const ya = a.year ?? Number.POSITIVE_INFINITY;
@@ -233,7 +233,12 @@ function styleSequencePosition(
     });
   const index = ordered.findIndex((item) => item.id === buildingId);
   if (index < 0) return null;
-  return { position: index + 1, total: ordered.length };
+  return {
+    position: index + 1,
+    total: ordered.length,
+    prev: index > 0 ? ordered[index - 1] : null,
+    next: index < ordered.length - 1 ? ordered[index + 1] : null,
+  };
 }
 
 function peerCardsFor(ids: string[], excludeId: string, limit = 4): PeerCard[] {
@@ -353,25 +358,21 @@ export function buildBuildingReference(id: string): BuildingReference | null {
   const derived = atlasDerived();
   const { key: architectKey, name: architectName } = primaryArchitect(building);
   const styleKeys = styleKeysFor(building);
-  const primaryStyleKey = styleKeys[0] ?? null;
+  const catalogStyleKeys = catalogStyleKeysFor(building);
+  const sequenceStyleKey = catalogStyleKeys[0] ?? null;
 
   let primaryStyle: StyleNav | null = null;
-  if (primaryStyleKey) {
-    const chain = derived.styleYear[primaryStyleKey]?.[building.id];
-    const position = styleSequencePosition(derived, primaryStyleKey, building.id);
-    const nameOf = (peerId: string | null) => {
-      if (!peerId) return null;
-      const peer = getBuilding(peerId);
-      return peer ? { id: peerId, name: peer.canonical_name } : null;
-    };
+  if (sequenceStyleKey) {
+    const sequenceStyleName = styleNameForKey(sequenceStyleKey, building);
+    const sequence = catalogStyleYearSequence(sequenceStyleName, building.id);
     primaryStyle = {
-      styleKey: primaryStyleKey,
-      styleName: styleNameForKey(primaryStyleKey, building),
-      year: chain?.year ?? yearFor(building),
-      position: position?.position ?? 0,
-      total: position?.total ?? 0,
-      prev: nameOf(chain?.prev ?? null),
-      next: nameOf(chain?.next ?? null),
+      styleKey: sequenceStyleKey,
+      styleName: sequenceStyleName,
+      year: yearFor(building),
+      position: sequence?.position ?? 0,
+      total: sequence?.total ?? 0,
+      prev: sequence?.prev ? { id: sequence.prev.id, name: sequence.prev.name } : null,
+      next: sequence?.next ? { id: sequence.next.id, name: sequence.next.name } : null,
     };
   }
 
@@ -585,16 +586,17 @@ export function buildBuildingReference(id: string): BuildingReference | null {
   if (catalogRows.length) sections.push({ id: "records", label: "Public records" });
   if (timeline.length) sections.push({ id: "timeline", label: "Timeline" });
   if (architectKey && architectName) sections.push({ id: "same-architect", label: "Same architect" });
-  if (primaryStyleKey) sections.push({ id: "same-style", label: "Same style" });
+  if (sequenceStyleKey ?? styleKeys[0]) sections.push({ id: "same-style", label: "Same style" });
   if (era) sections.push({ id: "same-era", label: "Same era" });
   sections.push({ id: "nearby", label: "Nearby" });
   sections.push({ id: "sources", label: "Sources" });
 
   const architectPeers = architectKey ? (derived.groupings.architect[architectKey]?.length ?? 0) : 0;
   const eraPeers = era ? (derived.groupings.era[era]?.length ?? 0) : 0;
-  const architectVariants = architectVariantLabels(architectKey, architectName, derived);
+  const architectVariants = architectVariantLabels(architectKey, derived);
   const architectCards = architectKey ? peerCardsFor(derived.groupings.architect[architectKey] ?? [], building.id) : [];
-  const styleCards = primaryStyleKey ? peerCardsFor(derived.groupings.style[primaryStyleKey] ?? [], building.id) : [];
+  const styleGroupKey = styleKeys[0] ?? null;
+  const styleCards = styleGroupKey ? peerCardsFor(derived.groupings.style[styleGroupKey] ?? [], building.id) : [];
   const eraCards = era ? peerCardsFor(derived.groupings.era[era] ?? [], building.id) : [];
 
   return {
@@ -637,12 +639,24 @@ export function mapHomeHref(id: string, point: { lat: number; lon: number } | nu
   return `/?sel=${encodeURIComponent(id)}&at=${at}`;
 }
 
+/** Phase 6 index routes: vocabulary keys with spaces become hyphen slugs. */
+export function atlasSlugFromKey(key: string) {
+  return key.trim().replace(/\s+/g, "-");
+}
+
 export function architectIndexPath(key: string) {
-  return `/architects/${encodeURIComponent(key)}`;
+  return `/architects/${encodeURIComponent(atlasSlugFromKey(key))}`;
 }
 
 export function styleIndexPath(key: string) {
-  return `/styles/${encodeURIComponent(key)}`;
+  return `/styles/${encodeURIComponent(atlasSlugFromKey(key))}`;
+}
+
+export function formatRecordedArchitectSpellings(variants: string[]): string | undefined {
+  if (!variants.length) return undefined;
+  const body = variants.join("; ");
+  if (body.endsWith(".")) return `Recorded spellings include ${body}`;
+  return `Recorded spellings include ${body}.`;
 }
 
 export function eraIndexPath(era: string) {
