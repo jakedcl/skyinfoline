@@ -1,8 +1,9 @@
 import type { FeatureCollection, Point } from "geojson";
 import { atlasPoints } from "./atlas";
-import { boundsForCamera, DEFAULT_ATLAS_CAMERA, parseAtlasCamera, pointInBounds } from "./atlas-camera";
+import { DEFAULT_ATLAS_CAMERA, parseAtlasCamera } from "./atlas-camera";
+import { boundsForCameraViewport, pointInLngLatBounds } from "./atlas-viewport";
 import { boroughs } from "./presentation";
-import { getBuilding, getLocation, markersFor, publicBuildings, summarize } from "./catalog";
+import { getBuilding, getBuildingPhotos, getLocation, markersFor, publicBuildings, summarize } from "./catalog";
 import type { BuildingSummary, CatalogMarkers } from "./types";
 
 const BOROUGH_CENTERS: Record<string, [number, number]> = {
@@ -13,12 +14,15 @@ const BOROUGH_CENTERS: Record<string, [number, number]> = {
   "Staten Island": [-74.1502, 40.5795],
 };
 
+/** Desktop: list column ~22rem; map uses the rest at 1440×900 below the 56px header. */
 export type AtlasHomeViewport = {
-  widthPx: number;
-  heightPx: number;
+  mapWidthPx: number;
+  mapHeightPx: number;
 };
 
-const DEFAULT_VIEWPORT: AtlasHomeViewport = { widthPx: 1120, heightPx: 844 };
+const DESKTOP_MAP_VIEWPORT: AtlasHomeViewport = { mapWidthPx: 1088, mapHeightPx: 844 };
+
+export type AtlasListBuilding = BuildingSummary & { photoUrl: string | null };
 
 export function resolveAtlasHomeCamera(atParam: string | undefined) {
   return parseAtlasCamera(atParam) ?? DEFAULT_ATLAS_CAMERA;
@@ -28,20 +32,23 @@ export function atlasPointsPayload() {
   return atlasPoints();
 }
 
+function withLeadPhoto(summary: BuildingSummary): AtlasListBuilding {
+  const photos = getBuildingPhotos(summary.id);
+  return { ...summary, photoUrl: photos[0]?.path ?? null };
+}
+
 export function buildingsInAtlasViewport(
   atParam: string | undefined,
-  viewport: AtlasHomeViewport = DEFAULT_VIEWPORT,
+  viewport: AtlasHomeViewport = DESKTOP_MAP_VIEWPORT,
 ) {
   const camera = resolveAtlasHomeCamera(atParam);
-  const bounds = boundsForCamera(camera, viewport.widthPx, viewport.heightPx);
+  const bounds = boundsForCameraViewport(camera, viewport.mapWidthPx, viewport.mapHeightPx);
   const { points } = atlasPointsPayload();
-  const visibleIds = points
-    .filter((point) => pointInBounds(point.lng, point.lat, bounds))
-    .map((point) => point.id);
-  const buildings: BuildingSummary[] = [];
-  for (const id of visibleIds) {
-    const record = getBuilding(id);
-    if (record) buildings.push(summarize(record));
+  const buildings: AtlasListBuilding[] = [];
+  for (const point of points) {
+    if (!pointInLngLatBounds(point.lng, point.lat, bounds)) continue;
+    const record = getBuilding(point.id);
+    if (record) buildings.push(withLeadPhoto(summarize(record)));
   }
   buildings.sort((a, b) => a.name.localeCompare(b.name, "en-US"));
   return { camera, bounds, count: buildings.length, buildings };
@@ -55,11 +62,11 @@ export function atlasCatalogMarkers(): CatalogMarkers {
   return markersFor(withPoint);
 }
 
-export function allLocatedSummaries(): BuildingSummary[] {
-  const items: BuildingSummary[] = [];
+export function allLocatedSummaries(): AtlasListBuilding[] {
+  const items: AtlasListBuilding[] = [];
   for (const point of atlasPointsPayload().points) {
     const record = getBuilding(point.id);
-    if (record) items.push(summarize(record));
+    if (record) items.push(withLeadPhoto(summarize(record)));
   }
   return items;
 }

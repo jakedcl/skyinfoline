@@ -1,16 +1,13 @@
-/** Heuristic for mid-tier phones: skip heavy citywide 3D extrusions. */
-export function prefersAtlas2dFallback() {
+export const ATLAS_SLOW_START_MS = 6000;
+
+/** True when WebGL is not available in this browser (not viewport-based). */
+export function webglUnavailable() {
   if (typeof window === "undefined") return false;
   try {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl") ?? canvas.getContext("experimental-webgl");
-    if (!gl) return true;
+    return !gl;
   } catch {
     return true;
   }
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  if (nav.deviceMemory !== undefined && nav.deviceMemory <= 3) return true;
-  const narrow = window.matchMedia("(max-width: 48rem)").matches;
-  if (narrow && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4) return true;
-  return false;
 }

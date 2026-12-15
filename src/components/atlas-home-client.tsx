@@ -1,17 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BuildingRow } from "@/components/building-row";
+import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import type { AtlasCamera } from "@/lib/atlas-camera";
 import {
   boroughFlyCamera,
   DEFAULT_ATLAS_CAMERA,
   serializeAtlasCamera,
 } from "@/lib/atlas-camera";
-import { ATLAS_BOROUGH_LAYER, ATLAS_COLUMNS_LAYER, atlasColumnsGeoJson } from "@/lib/atlas-columns";
-import { prefersAtlas2dFallback } from "@/lib/atlas-device";
+import {
+  ATLAS_BOROUGH_LAYER,
+  ATLAS_COLUMNS_LAYER,
+  ATLAS_COLUMNS_SOURCE,
+  atlasColumnsGeoJson,
+} from "@/lib/atlas-columns";
+import { ATLAS_SLOW_START_MS, webglUnavailable } from "@/lib/atlas-device";
+import type { AtlasListBuilding } from "@/lib/atlas-home-data";
 import { addAtlasBoroughLabels, addAtlasColumnLayer } from "@/lib/atlas-map-layers";
 import type { AtlasPoint, AtlasPointsPayload } from "@/lib/atlas";
+import { boundsFromMap, pointInLngLatBounds } from "@/lib/atlas-viewport";
 import { addCatalogPinLayers, syncCatalogPinPitchAlignment } from "@/lib/map-pins";
 import {
   applyExplore3dCamera,
@@ -19,33 +26,28 @@ import {
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
 import { baseStyle, blankStyle } from "@/lib/map-style";
-import type { BuildingSummary, CatalogMarkers } from "@/lib/types";
+import type { CatalogMarkers } from "@/lib/types";
 import type { FeatureCollection, Point } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 type Props = {
   initialCamera: AtlasCamera;
-  initialBuildings: BuildingSummary[];
+  initialBuildings: AtlasListBuilding[];
   initialCount: number;
   markers: CatalogMarkers;
   boroughLabels: FeatureCollection<Point>;
-  summariesById: Record<string, BuildingSummary>;
+  summariesById: Record<string, AtlasListBuilding>;
 };
 
-function buildingsFromBounds(
+function buildingsInMapBounds(
   points: AtlasPoint[],
-  bounds: { getWest: () => number; getEast: () => number; getSouth: () => number; getNorth: () => number },
-  summaries: Record<string, BuildingSummary>,
+  map: MapLibreMap,
+  summaries: Record<string, AtlasListBuilding>,
 ) {
-  const west = bounds.getWest();
-  const east = bounds.getEast();
-  const south = bounds.getSouth();
-  const north = bounds.getNorth();
+  const bounds = boundsFromMap(map);
   const ids: string[] = [];
   for (const point of points) {
-    if (point.lng >= west && point.lng <= east && point.lat >= south && point.lat <= north) {
-      ids.push(point.id);
-    }
+    if (pointInLngLatBounds(point.lng, point.lat, bounds)) ids.push(point.id);
   }
   ids.sort((a, b) => (summaries[a]?.name ?? a).localeCompare(summaries[b]?.name ?? "", "en-US"));
   return {
@@ -72,11 +74,13 @@ export function AtlasHomeClient({
   const mode3dRef = useRef(true);
   const exaggeratedRef = useRef(3);
   const columnsRef = useRef<ReturnType<typeof atlasColumnsGeoJson> | null>(null);
+  const loadStartedRef = useRef(0);
+  const slowFallbackAppliedRef = useRef(false);
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
-  const [mode3d, setMode3d] = useState(() => !prefersAtlas2dFallback());
+  const [mode3d, setMode3d] = useState(() => !webglUnavailable());
   const [forced2dReason, setForced2dReason] = useState<string | null>(() =>
-    (prefersAtlas2dFallback() ? "slow device or WebGL unavailable" : null),
+    (webglUnavailable() ? "WebGL unavailable" : null),
   );
   const [columnFactor] = useState(() =>
     (typeof window !== "undefined" && window.matchMedia("(max-width: 48rem)").matches ? 4 : 3),
@@ -86,15 +90,28 @@ export function AtlasHomeClient({
   const [backAt, setBackAt] = useState(`/?at=${serializeAtlasCamera(initialCamera)}`);
 
   useEffect(() => {
-    document.documentElement.classList.add("js");
-  }, []);
-
-  useEffect(() => {
     mode3dRef.current = mode3d;
     const map = mapRef.current;
     if (!map?.getLayer(ATLAS_COLUMNS_LAYER)) return;
     map.setLayoutProperty(ATLAS_COLUMNS_LAYER, "visibility", mode3d ? "visible" : "none");
   }, [mode3d]);
+
+  const applySlowFallbackIfNeeded = useCallback((elapsedMs: number) => {
+    if (slowFallbackAppliedRef.current || elapsedMs <= ATLAS_SLOW_START_MS || !mode3dRef.current) return;
+    slowFallbackAppliedRef.current = true;
+    mode3dRef.current = false;
+    setMode3d(false);
+    setForced2dReason("map load exceeded 6 seconds");
+    const map = mapRef.current;
+    if (map) {
+      syncExplore3dLayers(map, false, null);
+      syncCatalogPinPitchAlignment(map, false);
+      applyExplore3dCamera(map, false, true);
+      if (map.getLayer(ATLAS_COLUMNS_LAYER)) {
+        map.setLayoutProperty(ATLAS_COLUMNS_LAYER, "visibility", "none");
+      }
+    }
+  }, []);
 
   const syncUrl = useCallback((camera: AtlasCamera) => {
     const at = serializeAtlasCamera(camera);
@@ -106,9 +123,32 @@ export function AtlasHomeClient({
   }, []);
 
   const refreshList = useCallback((map: MapLibreMap) => {
-    const bounds = map.getBounds();
-    setInView(buildingsFromBounds(pointsRef.current, bounds, summariesRef.current));
+    setInView(buildingsInMapBounds(pointsRef.current, map, summariesRef.current));
   }, []);
+
+  const mountLayers = useCallback((map: MapLibreMap) => {
+    if (columnsRef.current && !map.getSource(ATLAS_COLUMNS_SOURCE) && mode3dRef.current) {
+      addAtlasColumnLayer(map, columnsRef.current, exaggeratedRef.current);
+    }
+    if (!map.getSource("atlas-boroughs")) {
+      addAtlasBoroughLabels(map, boroughLabels);
+    }
+    if (!map.getSource("catalog")) {
+      map.addSource("catalog", {
+        type: "geojson",
+        data: markers,
+        promoteId: "id",
+        attribution: "Building locations: SkyInfoLine catalog sources",
+      });
+      addCatalogPinLayers(map);
+    }
+    const enabled = mode3dRef.current;
+    syncExplore3dLayers(map, enabled, null);
+    syncCatalogPinPitchAlignment(map, enabled);
+    applyExplore3dCamera(map, enabled, false);
+    map.resize();
+    refreshList(map);
+  }, [boroughLabels, markers, refreshList]);
 
   useEffect(() => {
     const element = mapContainer.current;
@@ -116,9 +156,11 @@ export function AtlasHomeClient({
 
     let cancelled = false;
     let dispose: (() => void) | undefined;
+    let resizeObserver: ResizeObserver | undefined;
     exaggeratedRef.current = columnFactor;
     mode3dRef.current = mode3d;
     const initial3d = mode3d;
+    loadStartedRef.current = performance.now();
 
     void Promise.all([
       import("maplibre-gl"),
@@ -153,32 +195,16 @@ export function AtlasHomeClient({
 
       let basemapFailed = false;
 
-      const apply3d = () => {
-        const enabled = mode3dRef.current;
-        syncExplore3dLayers(map, enabled, null);
-        syncCatalogPinPitchAlignment(map, enabled);
-        applyExplore3dCamera(map, enabled, false);
-      };
-
-      const initLayers = () => {
-        if (map.getSource("catalog")) return;
-        if (columnsRef.current && mode3dRef.current) {
-          addAtlasColumnLayer(map, columnsRef.current, exaggeratedRef.current);
-        }
-        addAtlasBoroughLabels(map, boroughLabels);
-        map.addSource("catalog", {
-          type: "geojson",
-          data: markers,
-          promoteId: "id",
-          attribution: "Building locations: SkyInfoLine catalog sources",
-        });
-        addCatalogPinLayers(map);
-        apply3d();
-        refreshList(map);
+      const markReady = () => {
+        const elapsed = performance.now() - loadStartedRef.current;
+        applySlowFallbackIfNeeded(elapsed);
         setLoadState(basemapFailed ? "fallback" : "ready");
       };
 
-      map.on("style.load", initLayers);
+      map.on("style.load", () => {
+        mountLayers(map);
+        map.once("idle", markReady);
+      });
 
       map.on("moveend", () => {
         const center = map.getCenter();
@@ -213,12 +239,19 @@ export function AtlasHomeClient({
         map.getCanvas().style.cursor = "";
       });
 
+      resizeObserver = new ResizeObserver(() => {
+        map.resize();
+        refreshList(map);
+      });
+      resizeObserver.observe(element);
+      requestAnimationFrame(() => map.resize());
+
       const basemapRequest = new AbortController();
       const basemapTimeout = window.setTimeout(() => {
         basemapRequest.abort();
         basemapFailed = true;
         if (!cancelled) setLoadState("fallback");
-      }, 4000);
+      }, 8000);
 
       void fetch(baseStyle, { signal: basemapRequest.signal })
         .then((response) => {
@@ -247,6 +280,7 @@ export function AtlasHomeClient({
       dispose = () => {
         basemapRequest.abort();
         window.clearTimeout(basemapTimeout);
+        resizeObserver?.disconnect();
         map.remove();
         mapRef.current = null;
       };
@@ -258,7 +292,7 @@ export function AtlasHomeClient({
       cancelled = true;
       dispose?.();
     };
-  }, [boroughLabels, columnFactor, initialCamera, markers, mode3d, refreshList, syncUrl]);
+  }, [applySlowFallbackIfNeeded, boroughLabels, columnFactor, initialCamera, markers, mode3d, mountLayers, refreshList, syncUrl]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -266,6 +300,9 @@ export function AtlasHomeClient({
     syncExplore3dLayers(map, mode3d, null);
     syncCatalogPinPitchAlignment(map, mode3d);
     applyExplore3dCamera(map, mode3d, true);
+    if (map.getLayer(ATLAS_COLUMNS_LAYER)) {
+      map.setLayoutProperty(ATLAS_COLUMNS_LAYER, "visibility", mode3d ? "visible" : "none");
+    }
   }, [mode3d]);
 
   const resetView = () => {
@@ -281,12 +318,31 @@ export function AtlasHomeClient({
     });
   };
 
-  const toggle3d = () => setMode3d((value) => !value);
+  const toggle3d = () => {
+    slowFallbackAppliedRef.current = false;
+    setForced2dReason(null);
+    setMode3d((value) => !value);
+  };
 
   const showBasemapNotice = loadState === "fallback";
 
   return (
     <div className="atlas-home-shell">
+      <aside className="atlas-home-sidebar" aria-label="Buildings in view">
+        <header className="atlas-home-sidebar-head">
+          <h2>In view</h2>
+          <p role="status" aria-live="polite">
+            <strong>{inView.count.toLocaleString("en-US")}</strong>
+            {inView.count === 1 ? " building" : " buildings"}
+          </p>
+        </header>
+        <div className="atlas-home-list">
+          {inView.buildings.map((building) => (
+            <AtlasHomeListRow key={building.id} building={building} back={backAt} />
+          ))}
+        </div>
+      </aside>
+
       <div className="atlas-home-map-panel">
         <div className="atlas-home-map-canvas" ref={mapContainer} role="region" aria-label="New York City building map" />
         <div className="atlas-home-legend" aria-label="Map legend">
@@ -296,7 +352,7 @@ export function AtlasHomeClient({
             <li><span className="atlas-swatch atlas-swatch-nophoto" aria-hidden="true" /> No photo yet</li>
           </ul>
           <p className="atlas-home-legend-note">
-            Heights below zoom 13 are exaggerated ({columnFactor}× on this device). Street level uses surveyed roof heights.
+            Below zoom 13, column heights are exaggerated {columnFactor}× on this device. Street level uses surveyed roof heights.
           </p>
         </div>
         <div className="atlas-home-map-tools">
@@ -321,21 +377,6 @@ export function AtlasHomeClient({
         )}
       </div>
 
-      <aside className="atlas-home-sidebar" aria-label="Buildings in view">
-        <header className="atlas-home-sidebar-head">
-          <h2>In view</h2>
-          <p role="status" aria-live="polite">
-            <strong>{inView.count.toLocaleString("en-US")}</strong>
-            {inView.count === 1 ? " building" : " buildings"}
-          </p>
-        </header>
-        <div className="atlas-home-list">
-          {inView.buildings.map((building) => (
-            <BuildingRow key={building.id} building={building} back={backAt} />
-          ))}
-        </div>
-      </aside>
-
       <button
         type="button"
         className="atlas-home-sheet-trigger"
@@ -351,7 +392,7 @@ export function AtlasHomeClient({
         </div>
         <div className="atlas-home-list">
           {inView.buildings.map((building) => (
-            <BuildingRow key={building.id} building={building} back={backAt} />
+            <AtlasHomeListRow key={building.id} building={building} back={backAt} />
           ))}
         </div>
       </div>

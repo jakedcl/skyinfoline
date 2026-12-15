@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AtlasHomeClient } from "@/components/atlas-home-client";
-import { BuildingRow } from "@/components/building-row";
+import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import {
   allLocatedSummaries,
   atlasCatalogMarkers,
@@ -35,6 +35,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
 
   return (
     <div className="atlas-home">
+      <script
+        dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }}
+      />
       <AtlasHomeClient
         initialCamera={camera}
         initialBuildings={buildings}
@@ -56,9 +59,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
             The interactive map needs JavaScript.{" "}
             <Link href="/explore">Browse the full catalog</Link> or open buildings below.
           </p>
-          <div className="building-list">
+          <div className="atlas-home-list atlas-home-fallback-list">
             {buildings.map((building) => (
-              <BuildingRow key={building.id} building={building} back={backAt} />
+              <AtlasHomeListRow key={building.id} building={building} back={backAt} />
             ))}
           </div>
         </div>
