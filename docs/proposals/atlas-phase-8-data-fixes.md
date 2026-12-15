@@ -105,7 +105,7 @@ Pairs were generated offline from `catalog/buildings.jsonl` by:
 
 Four records share the designation name but **distinct addresses** (428–434 Lafayette Street), ~9–25 m apart:
 
-- `nyc-ad853772-ec2d-5df0-93cb-6c96bdc643c3` — 428 Lafayette  
+- `nyc-ad853772-ec2d-5c64-8d73-b9ec1928fa95` — 428 Lafayette  
 - `nyc-6fda1225-2378-5f63-88cf-d427047243ba` — 430 Lafayette  
 - `nyc-428082d6-5428-58f7-9c4d-1806a3064fd8` — 432 Lafayette  
 - `nyc-653cfd8e-0772-5df0-93cb-6c96bdc643c3` — 434 Lafayette  
