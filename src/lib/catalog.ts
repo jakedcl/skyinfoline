@@ -3,7 +3,7 @@ import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
-import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
+import { fuzzyMatch, normalize, normalizeAddress, wordStartMatch } from "./search-text";
 import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
@@ -158,7 +158,16 @@ function compareBuildings(a: Building, b: Building) {
 }
 
 
-export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
+export type SearchFilters = {
+  q: string;
+  borough: string;
+  status: string;
+  era: string;
+  type: string;
+  designation: string;
+  /** When "words", require word-start matches (atlas palette parity). */
+  match?: string;
+};
 
 export const designationNames: Record<string, string> = {
   landmark: "Individual or interior landmark",
@@ -193,6 +202,18 @@ export function searchBuildings(filters: SearchFilters) {
     (!filters.type || filters.type === typeGroup(record.architecture?.building_type)) &&
     (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown"))); },
   );
+  if (filters.match === "words" && filters.q.trim()) {
+    const matches = filtered
+      .filter((entry) => {
+        const nameParts = [
+          entry.record.canonical_name,
+          ...(entry.record.aliases ?? []).map((alias) => alias.name),
+        ];
+        return wordStartMatch(filters.q, nameParts.join(" "));
+      })
+      .map((entry) => ({ record: entry.record, rank: 4 as const, alias: undefined as string | undefined }));
+    return matches.sort((a, b) => compareBuildings(a.record, b.record));
+  }
   let matches = filtered.flatMap((entry) => {
     const match = score(entry, query, addressQuery);
     return match.rank ? [{ record: entry.record, ...match }] : [];

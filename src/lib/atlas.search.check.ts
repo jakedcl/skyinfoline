@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { atlasSearch } from "./atlas";
 import { searchAtlasIndex } from "./atlas-search";
+import { searchBuildings } from "./catalog";
 import { wordStartMatch } from "./search-text";
+
+const emptyExploreFilters = {
+  borough: "",
+  status: "",
+  era: "",
+  type: "",
+  designation: "",
+};
 
 describe("atlas palette search", () => {
   it('"post" returns 3 architects, 24 buildings, and style spellings without matching Apostle', () => {
@@ -36,6 +45,14 @@ describe("atlas palette search", () => {
       results.buildings.items.some((row) => row.id === apostle.id),
       false,
       "Apostle should not match post",
+    );
+
+    const exploreMatches = searchBuildings({ q: "post", match: "words", ...emptyExploreFilters });
+    assert.equal(exploreMatches.length, 24, "explore word-start matches palette building total");
+    assert.equal(
+      exploreMatches.some((row) => row.record.canonical_name.includes("Apostle")),
+      false,
+      "explore word-start should not include Apostle",
     );
   });
 });

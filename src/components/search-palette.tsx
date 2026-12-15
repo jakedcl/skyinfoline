@@ -118,7 +118,7 @@ export function SearchPalette({ open, onClose }: Props) {
 
   const shellClass = ["atlas-search-shell", narrow ? "is-phone" : ""].filter(Boolean).join(" ");
   const buildingsSeeAll = trimmedQuery
-    ? explorePath({ q: trimmedQuery })
+    ? explorePath({ q: trimmedQuery, match: "words" })
     : "/explore";
 
   return (

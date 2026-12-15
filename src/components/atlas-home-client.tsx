@@ -255,6 +255,7 @@ export function AtlasHomeClient({
   }, []);
 
   const syncHistoryUrl = useCallback((push: boolean) => {
+    if (window.location.pathname !== "/") return;
     const path = atlasHomePath({
       at: cameraAtRef.current,
       sel: selectedIdRef.current,
