@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useLayoutEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
@@ -84,9 +84,24 @@ function SiteHeaderSearchFromParams() {
   return <SiteHeaderSearchForm defaultQ={defaultQ} />;
 }
 
+function syncSiteHeaderOffset(header: HTMLElement) {
+  document.documentElement.style.setProperty("--site-header-offset", `${header.offsetHeight}px`);
+}
+
 export function SiteHeader() {
+  const headerRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    syncSiteHeaderOffset(header);
+    const observer = new ResizeObserver(() => syncSiteHeaderOffset(header));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <header className="site-header">
+    <header className="site-header" ref={headerRef}>
       <div className="site-header-inner">
         <div className="site-header-primary">
           <Wordmark />

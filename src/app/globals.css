@@ -21,6 +21,7 @@
   --green: var(--link);
   --sans: var(--font-inter), system-ui, sans-serif;
   --serif: var(--font-source-serif), Georgia, serif;
+  --site-header-offset: 56px;
 }
 
 .dark {
@@ -260,7 +261,7 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); letter-spacing: -.025em; }
 .source-meta { color: var(--muted); font-size: .88rem; }
 .dataset-list { margin-top: 1rem; border-top: 1px solid var(--line); }
 
-.atlas-home { display: flex; flex-direction: column; height: calc(100dvh - 56px); max-height: calc(100dvh - 56px); overflow: hidden; }
+.atlas-home { display: flex; flex-direction: column; height: calc(100dvh - var(--site-header-offset)); max-height: calc(100dvh - var(--site-header-offset)); overflow: hidden; }
 .atlas-home-shell {
   position: relative;
   flex: 1;
@@ -546,7 +547,7 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
   .atlas-home-map-panel {
     grid-area: map;
     border-left: 0;
-    min-height: calc(100dvh - 56px);
+    min-height: 0;
     height: 100%;
   }
   .atlas-home-sheet-trigger { display: inline-flex; align-items: center; justify-content: center; }
