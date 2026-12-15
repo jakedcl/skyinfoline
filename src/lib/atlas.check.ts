@@ -7,15 +7,15 @@ const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
 
 describe("atlas data layer", () => {
   it("nearest neighbors omit self and Woolworth–Transportation is about 67 m", () => {
-    const { points, search } = buildAtlas();
+    const { points, derived } = buildAtlas();
     const ids = new Set(points.points.map((p) => p.id));
     assert.equal(ids.size, points.points.length, "duplicate ids in points");
 
-    for (const [id, neighbors] of Object.entries(search.nearby)) {
+    for (const [id, neighbors] of Object.entries(derived.nearby)) {
       assert.ok(!neighbors.includes(id), `nearby for ${id} includes itself`);
     }
 
-    const woolworthNearby = search.nearby[WOOLWORTH];
+    const woolworthNearby = derived.nearby[WOOLWORTH];
     assert.ok(woolworthNearby?.includes(TRANSPORTATION), "Transportation Building should be among Woolworth's nearest");
 
     const wPoint = points.points.find((p) => p.id === WOOLWORTH);

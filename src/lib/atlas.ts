@@ -45,17 +45,22 @@ export type AtlasStyleYearLink = {
   next: string | null;
 };
 
-export type AtlasSearchPayload = {
+export type AtlasSearchPublicPayload = {
   meta: AtlasCounts;
   buildings: AtlasSearchBuilding[];
   architects: AtlasSearchNamed[];
   styles: AtlasSearchNamed[];
+};
+
+export type AtlasGroupings = {
+  architect: Record<string, string[]>;
+  style: Record<string, string[]>;
+  era: Record<string, string[]>;
+};
+
+export type AtlasDerived = {
   nearby: Record<string, string[]>;
-  groupings: {
-    architect: Record<string, string[]>;
-    style: Record<string, string[]>;
-    era: Record<string, string[]>;
-  };
+  groupings: AtlasGroupings;
   styleYear: Record<string, Record<string, AtlasStyleYearLink>>;
 };
 
@@ -109,20 +114,26 @@ function yearFor(record: Building): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
+function creditCountsAsArchitect(role: string | null) {
+  if (!role) return true;
+  if (role === "builder" || role === "contractor" || role === "engineer" || role === "landscape architect") return false;
+  return true;
+}
+
 function architectCredits(record: Building): DesignerCredit[] {
   const credits: DesignerCredit[] = [];
   for (const person of record.people ?? []) {
     if (!person.name?.trim()) continue;
     for (const credit of parseDesigners(person.name)) {
       const role = credit.role ?? person.role ?? null;
-      if (role && role !== "architect") continue;
+      if (!creditCountsAsArchitect(role)) continue;
       credits.push({ ...credit, role: "architect" });
     }
   }
   const recorded = officialFactsFor(record.id).find((fact) => fact.field === "architect_as_recorded")?.value;
   if (typeof recorded === "string" && recorded.trim()) {
     for (const credit of parseDesigners(recorded)) {
-      if (credit.role && credit.role !== "architect") continue;
+      if (!creditCountsAsArchitect(credit.role)) continue;
       credits.push({ ...credit, role: "architect" });
     }
   }
@@ -212,9 +223,9 @@ function buildNearby(located: Located[]) {
   return nearby;
 }
 
-function buildStyleYear(located: Located[]) {
+function buildStyleYear(records: Building[]) {
   const byStyle = new Map<string, { id: string; year: number | null; name: string }[]>();
-  for (const { record } of located) {
+  for (const record of records) {
     const year = yearFor(record);
     for (const key of styleKeysFor(record)) {
       const list = byStyle.get(key) ?? [];
@@ -312,7 +323,7 @@ function buildSearchIndex(records: Building[], groupings: ReturnType<typeof buil
   return { buildings, architects, styles };
 }
 
-let cached: { points: AtlasPointsPayload; search: AtlasSearchPayload } | undefined;
+let cached: { points: AtlasPointsPayload; search: AtlasSearchPublicPayload; derived: AtlasDerived } | undefined;
 
 export function buildAtlas() {
   if (cached) return cached;
@@ -344,22 +355,20 @@ export function buildAtlas() {
 
   const groupings = buildGroupings(records);
   const index = buildSearchIndex(records, groupings);
-  const nearby = buildNearby(located);
-  const styleYear = buildStyleYear(located);
+  const derived: AtlasDerived = {
+    nearby: buildNearby(located),
+    groupings,
+    styleYear: buildStyleYear(records),
+  };
 
-  for (const id of Object.keys(nearby)) {
-    if (nearby[id].includes(id)) throw new Error(`Atlas nearby for ${id} includes the building itself.`);
+  for (const id of Object.keys(derived.nearby)) {
+    if (derived.nearby[id].includes(id)) throw new Error(`Atlas nearby for ${id} includes the building itself.`);
   }
 
   cached = {
     points: { meta: counts, points },
-    search: {
-      meta: counts,
-      ...index,
-      nearby,
-      groupings,
-      styleYear,
-    },
+    search: { meta: counts, ...index },
+    derived,
   };
   return cached;
 }
@@ -368,6 +377,12 @@ export function atlasPoints(): AtlasPointsPayload {
   return buildAtlas().points;
 }
 
-export function atlasSearch(): AtlasSearchPayload {
+/** Palette-oriented search index only (no nearby, groupings, or style-year chains). */
+export function atlasSearch(): AtlasSearchPublicPayload {
   return buildAtlas().search;
+}
+
+/** Map and panel helpers kept server-side; not exposed on `/data/search.json`. */
+export function atlasDerived(): AtlasDerived {
+  return buildAtlas().derived;
 }

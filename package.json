@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "atlas:check": "npx --yes tsx --test src/lib/atlas.check.ts",
+    "atlas:check": "tsx --test src/lib/atlas.check.ts",
     "check": "npm run lint && npm run typecheck && npm run atlas:check && npm run build",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:load": "node scripts/load-catalog-db.mjs",
@@ -23,7 +23,9 @@
     "db:locations": "node scripts/suggest-locations.mjs",
     "db:promote": "node scripts/promote-buildings.mjs"
   },
-  "engines": {"node": "^22.0.0 || ^24.0.0"},
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
   "dependencies": {
     "lucide-react": "^1.87.0",
     "maplibre-gl": "^6.21.0",
@@ -39,6 +41,7 @@
     "eslint": "^10.16.0",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.2",
     "typescript": "~6.0.3"
   }
 }

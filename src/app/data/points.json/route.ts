@@ -6,7 +6,7 @@ export const dynamic = "force-static";
 export function GET() {
   return NextResponse.json(atlasPoints(), {
     headers: {
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "public, max-age=0, must-revalidate",
     },
   });
 }
