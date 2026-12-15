@@ -1,0 +1,13 @@
+{
+  "generated_from": "catalog/buildings.jsonl",
+  "listed_building_count": 6782,
+  "hidden_repeat_buildings": 37,
+  "duplicate_pair_tiers": {
+    "A_promoted_near_researched_lt_150m": 33,
+    "B_promoted_far_same_name": 16,
+    "C_researched_near_same_name_lt_80m": 988,
+    "D_far_same_name_collision_gt_500m": 633,
+    "E_other": 2025,
+    "total_undirected_pairs": 3695
+  }
+}
