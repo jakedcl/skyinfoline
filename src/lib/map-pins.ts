@@ -233,3 +233,11 @@ export function syncCatalogPinSelection(
   if (previousId) map.setFeatureState({ source: sourceId, id: previousId }, { selected: false });
   if (nextId) map.setFeatureState({ source: sourceId, id: nextId }, { selected: true });
 }
+
+/** Keep pins legible when the map is pitched in 3D. */
+export function syncCatalogPinPitchAlignment(map: MapLibreMap, viewportAligned: boolean) {
+  const alignment = viewportAligned ? "viewport" : "map";
+  for (const layerId of ["pin-halo", "pin-dot", "pin-ring"] as const) {
+    if (map.getLayer(layerId)) map.setPaintProperty(layerId, "circle-pitch-alignment", alignment);
+  }
+}
