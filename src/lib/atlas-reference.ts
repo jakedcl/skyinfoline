@@ -235,22 +235,20 @@ export function yearRangeLabel(cards: ReferenceBuildingCard[]) {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-/** Verbatim architect strings from catalog people (and LPC architect_as_recorded) on grouped buildings. */
+/** Verbatim architect strings from catalog people and architect_as_recorded; one count per building per spelling. */
 export function architectRecordedSpellings(_architectKey: string, buildingIds: string[]) {
   const counts = new Map<string, number>();
   for (const id of buildingIds) {
     const record = getBuilding(id);
     if (!record) continue;
+    const perBuilding = new Set<string>();
     for (const person of record.people ?? []) {
       const raw = person.name?.trim();
-      if (!raw) continue;
-      counts.set(raw, (counts.get(raw) ?? 0) + 1);
+      if (raw) perBuilding.add(raw);
     }
     const recorded = officialFactsFor(id).find((fact) => fact.field === "architect_as_recorded")?.value;
-    if (typeof recorded === "string" && recorded.trim()) {
-      const raw = recorded.trim();
-      counts.set(raw, (counts.get(raw) ?? 0) + 1);
-    }
+    if (typeof recorded === "string" && recorded.trim()) perBuilding.add(recorded.trim());
+    for (const raw of perBuilding) counts.set(raw, (counts.get(raw) ?? 0) + 1);
   }
   return [...counts.entries()]
     .map(([spelling, count]) => ({ spelling, count }))
