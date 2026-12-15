@@ -28,6 +28,11 @@ import {
 import { ATLAS_SLOW_START_MS, webglUnavailable } from "@/lib/atlas-device";
 import type { AtlasListBuilding } from "@/lib/atlas-home-data";
 import {
+  boroughLabelGeoJsonFromPoints,
+  markersGeoJsonFromPoints,
+  summariesByIdFromPoints,
+} from "@/lib/atlas-home-map-data";
+import {
   addAtlasBoroughLabels,
   addAtlasColumnLayer,
   updateAtlasColumnExaggeration,
@@ -78,15 +83,13 @@ import {
 } from "@/lib/map-basemap-3d";
 import { baseStyle, blankStyle } from "@/lib/map-style";
 import type { CatalogMarkers } from "@/lib/types";
-import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
+import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 type SheetStop = "closed" | "peek" | "half" | "full";
 
 type Props = {
   initialCamera: AtlasCamera;
-  initialBuildings: AtlasListBuilding[];
-  initialCount: number;
   initialSel: string | null;
   initialTab: AtlasPanelTab;
   initialFilters: AtlasFilters;
@@ -94,9 +97,6 @@ type Props = {
   initialAtFromUrl: boolean;
   styleNames: Record<string, string>;
   architectNames: Record<string, string>;
-  markers: CatalogMarkers;
-  boroughLabels: FeatureCollection<Point>;
-  summariesById: Record<string, AtlasListBuilding>;
 };
 
 const FEET_TO_METERS = 0.3048;
@@ -130,22 +130,20 @@ function pointById(points: AtlasPoint[]) {
 
 export function AtlasHomeClient({
   initialCamera,
-  initialBuildings,
-  initialCount,
   initialSel,
   initialTab,
   initialFilters,
   initialAtFromUrl,
   styleNames,
   architectNames,
-  markers,
-  boroughLabels,
-  summariesById,
 }: Props) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const pointsRef = useRef<AtlasPoint[]>([]);
-  const summariesRef = useRef(summariesById);
+  const markersRef = useRef<CatalogMarkers | null>(null);
+  const boroughLabelsRef = useRef<FeatureCollection<import("geojson").Point> | null>(null);
+  const summariesRef = useRef<Record<string, AtlasListBuilding>>({});
+  const [summariesById, setSummariesById] = useState<Record<string, AtlasListBuilding>>({});
   const mode3dRef = useRef(true);
   const exaggeratedRef = useRef(3);
   const columnsRef = useRef<ReturnType<typeof atlasColumnsGeoJson> | null>(null);
@@ -171,7 +169,10 @@ export function AtlasHomeClient({
   );
   const [columnFactor, setColumnFactor] = useState(3);
   const [clientReady, setClientReady] = useState(false);
-  const [inView, setInView] = useState({ count: initialCount, buildings: initialBuildings });
+  const [inView, setInView] = useState<{ count: number; buildings: AtlasListBuilding[] }>({
+    count: 0,
+    buildings: [],
+  });
   const [sheetStop, setSheetStop] = useState<SheetStop>(initialSel ? "half" : "closed");
   const [selectedId, setSelectedId] = useState<string | null>(initialSel);
   const [panelTab, setPanelTab] = useState<AtlasPanelTab>(initialTab);
@@ -557,6 +558,9 @@ export function AtlasHomeClient({
   }, [setHoverId, setHoverPointer]);
 
   const mountLayers = useCallback((map: MapLibreMap) => {
+    const markers = markersRef.current;
+    const boroughLabels = boroughLabelsRef.current;
+    if (!markers || !boroughLabels) return;
     if (columnsRef.current && !map.getSource(ATLAS_COLUMNS_SOURCE) && mode3dRef.current) {
       addAtlasColumnLayer(map, columnsRef.current, exaggeratedRef.current);
     }
@@ -621,7 +625,7 @@ export function AtlasHomeClient({
     map.resize();
     refreshList(map);
     rebuildFootprints(map);
-  }, [applySelection, boroughLabels, markers, rebuildFootprints, refreshList, setHover]);
+  }, [applySelection, rebuildFootprints, refreshList, setHover]);
 
   useEffect(() => {
     const element = mapContainer.current;
@@ -641,6 +645,11 @@ export function AtlasHomeClient({
     ]).then(([maplibre, pointsPayload, outlines]) => {
       if (cancelled) return;
       pointsRef.current = pointsPayload.points;
+      const summaries = summariesByIdFromPoints(pointsPayload.points);
+      summariesRef.current = summaries;
+      setSummariesById(summaries);
+      markersRef.current = markersGeoJsonFromPoints(pointsPayload.points);
+      boroughLabelsRef.current = boroughLabelGeoJsonFromPoints(pointsPayload.points);
       setCatalogPoints(pointsPayload.points);
       columnsRef.current = atlasColumnsGeoJson(pointsPayload.points);
       catalogGeomRef.current.clear();
@@ -778,11 +787,9 @@ export function AtlasHomeClient({
     };
   }, [
     applySlowFallbackIfNeeded,
-    boroughLabels,
     initialAtFromUrl,
     initialCamera,
     initialSel,
-    markers,
     mode3d,
     mountLayers,
     onCameraMove,

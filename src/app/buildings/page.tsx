@@ -2,10 +2,12 @@ import Link from "next/link";
 import { BuildingsFilterTokens } from "@/components/atlas-reference/filter-tokens";
 import { BuildingsIndexFiltersForm } from "@/components/atlas-reference/buildings-index-filters";
 import { BuildingsIndexCards, BuildingsIndexTable } from "@/components/atlas-reference/buildings-index-table";
+import { BuildingsIndexPagination } from "@/components/atlas-reference/buildings-index-pagination";
 import { BuildingsMobileSort } from "@/components/atlas-reference/buildings-mobile-sort";
 import {
   filterBuildingsIndexRows,
   mapHomePathFromBuildingsFilters,
+  paginateBuildingsIndexRows,
   readBuildingsIndexParams,
   sortBuildingsIndexRows,
 } from "@/lib/buildings-index";
@@ -22,9 +24,10 @@ type Params = Record<string, string | string[] | undefined>;
 
 export default async function BuildingsIndexPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const { filters, sort, order } = readBuildingsIndexParams(params);
+  const { filters, sort, order, page } = readBuildingsIndexParams(params);
   const filtered = filterBuildingsIndexRows(filters);
-  const rows = sortBuildingsIndexRows(filtered, sort, order);
+  const sorted = sortBuildingsIndexRows(filtered, sort, order);
+  const { rows: pageRows, page: currentPage, totalPages } = paginateBuildingsIndexRows(sorted, page);
   const counts = referenceCatalogCounts();
 
   return (
@@ -39,8 +42,8 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
 
       <div className="ref-result-bar">
         <p>
-          <strong>{rows.length.toLocaleString("en-US")}</strong>
-          {rows.length === 1 ? " row" : " rows"}
+          <strong>{sorted.length.toLocaleString("en-US")}</strong>
+          {sorted.length === 1 ? " row" : " rows"}
         </p>
         <Link className="text-link" href={mapHomePathFromBuildingsFilters(filters)}>
           Show these on the 3D map
@@ -49,12 +52,30 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
 
       <BuildingsMobileSort filters={filters} sort={sort} order={order} />
 
+      <BuildingsIndexPagination
+        filters={filters}
+        sort={sort}
+        order={order}
+        page={currentPage}
+        totalPages={totalPages}
+        totalRows={sorted.length}
+      />
+
       <div className="ref-desktop-only">
-        <BuildingsIndexTable rows={rows} filters={filters} sort={sort} order={order} />
+        <BuildingsIndexTable rows={pageRows} filters={filters} sort={sort} order={order} />
       </div>
       <div className="ref-mobile-only">
-        <BuildingsIndexCards rows={rows} filters={filters} sort={sort} order={order} />
+        <BuildingsIndexCards rows={pageRows} filters={filters} sort={sort} order={order} />
       </div>
+
+      <BuildingsIndexPagination
+        filters={filters}
+        sort={sort}
+        order={order}
+        page={currentPage}
+        totalPages={totalPages}
+        totalRows={sorted.length}
+      />
     </div>
   );
 }

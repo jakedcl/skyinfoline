@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings,
+  getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
 import { officialFactsFor } from "./official-facts";
 import { statusGroups } from "./presentation";
@@ -31,6 +31,14 @@ export type AtlasPoint = {
   statusGroup: keyof typeof statusGroups | "other";
   /** Normalized name and aliases for buildings-index `q` substring search. */
   searchParts: string[];
+  name: string;
+  status: string;
+  tier: string;
+  address: string | null;
+  year: string | null;
+  type: string | null;
+  alias: string | null;
+  photoUrl: string | null;
 };
 
 export type AtlasCounts = {
@@ -436,12 +444,14 @@ export function buildAtlas() {
 
   const points: AtlasPoint[] = located.map(({ record, lng, lat }) => {
     const designations = designationFlags(record.id);
+    const summary = summarize(record);
+    const photos = getBuildingPhotos(record.id);
     return {
       id: record.id,
       lng,
       lat,
       roofFt: roofHeightFeet(record),
-      hasPhoto: getBuildingPhotos(record.id).length > 0,
+      hasPhoto: photos.length > 0,
       borough: record.borough,
       era: record.era,
       styleKeys: styleKeysFor(record),
@@ -453,6 +463,14 @@ export function buildAtlas() {
       designationNrhp: designations.nrhp,
       statusGroup: statusGroupFor(record),
       searchParts: searchPartsFor(record),
+      name: summary.name,
+      status: summary.status,
+      tier: record.significance.tier,
+      address: summary.address,
+      year: summary.year,
+      type: summary.type,
+      alias: summary.alias,
+      photoUrl: photos[0]?.path ?? null,
     };
   });
 

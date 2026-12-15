@@ -28,11 +28,21 @@ export const buildingsSortOptions: { value: BuildingsIndexSort; label: string }[
   { value: "photos", label: "Photo count" },
 ];
 
-export function buildingsIndexPath(filters: BuildingsIndexFilters & { sort?: string; order?: string }) {
+export const BUILDINGS_INDEX_PAGE_SIZE = 50;
+
+export type BuildingsIndexPathInput = BuildingsIndexFilters & {
+  sort?: string;
+  order?: string;
+  page?: number;
+};
+
+export function buildingsIndexPath(filters: BuildingsIndexPathInput) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
+  const { page, ...rest } = filters;
+  for (const [key, value] of Object.entries(rest)) {
     if (value) params.set(key, value);
   }
+  if (page && page > 1) params.set("page", String(page));
   const query = params.toString();
   return query ? `/buildings?${query}` : "/buildings";
 }

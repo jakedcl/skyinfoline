@@ -407,6 +407,11 @@ html:not(.js) .atlas-home-shell { display: none; }
 .atlas-home-fallback-title { font: 600 clamp(1.5rem, 3vw, 2.25rem)/1.15 var(--serif); max-width: 42rem; margin: 0 0 .75rem; }
 html.js .atlas-home-fallback { display: none; }
 .atlas-home-fallback-list { max-height: none; overflow: visible; border-top: 1px solid var(--line); }
+.atlas-home-fallback-subtitle { font: 600 1.1rem/1.2 var(--serif); margin: 1.5rem 0 .5rem; }
+.atlas-home-fallback-boroughs { margin: 0 0 1rem; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.ref-pagination { margin: 1rem 0; font-size: .92rem; }
+.ref-pagination-summary { margin: 0 0 .35rem; color: var(--muted); }
+.ref-pagination-links { margin: 0; }
 .atlas-home-sheet-trigger {
   display: none;
   position: fixed;

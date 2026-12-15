@@ -2,9 +2,8 @@ import Link from "next/link";
 import { AtlasHomeClient } from "@/components/atlas-home-client";
 import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import {
-  allLocatedSummaries,
-  atlasCatalogMarkers,
-  boroughLabelGeoJson,
+  atlasHomeStaticFallback,
+  atlasPointsPayload,
   buildingsInAtlasViewport,
 } from "@/lib/atlas-home-data";
 import { serializeAtlasCamera } from "@/lib/atlas-camera";
@@ -49,17 +48,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const searchIndex = atlasSearch();
   const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
   const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
-  const { buildings, count, camera } = buildingsInAtlasViewport(atParam, undefined, initialSel);
+  const { camera } = buildingsInAtlasViewport(atParam, undefined, initialSel);
   const backSearch = new URLSearchParams();
   backSearch.set("at", serializeAtlasCamera(camera));
   if (initialSel) backSearch.set("sel", initialSel);
   if (initialSel && initialTab !== "nearby") backSearch.set("tab", initialTab);
   writeAtlasFilters(backSearch, initialFilters);
   const backAt = `/?${backSearch.toString()}`;
-  const markers = atlasCatalogMarkers();
-  const boroughLabels = boroughLabelGeoJson();
-  const summaries = allLocatedSummaries();
-  const summariesById = Object.fromEntries(summaries.map((item) => [item.id, item]));
+  const fallback = atlasHomeStaticFallback();
+  const locatedCount = atlasPointsPayload().points.length;
 
   return (
     <div className="atlas-home">
@@ -68,33 +65,40 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
       />
       <AtlasHomeClient
         initialCamera={camera}
-        initialBuildings={buildings}
-        initialCount={count}
         initialSel={initialSel}
         initialTab={initialTab}
         initialFilters={initialFilters}
         initialAtFromUrl={Boolean(atParam)}
         styleNames={styleNames}
         architectNames={architectNames}
-        markers={markers}
-        boroughLabels={boroughLabels}
-        summariesById={summariesById}
       />
 
-      <section className="atlas-home-fallback" aria-label="Buildings in view without JavaScript">
+      <section className="atlas-home-fallback" aria-label="Map home without JavaScript">
         <div className="atlas-home-fallback-inner">
           <h1 className="atlas-home-fallback-title">{homeDescription}</h1>
           <p>
-            <strong>{count.toLocaleString("en-US")}</strong>
-            {count === 1 ? " building" : " buildings"} in the default map view
-            {atParam ? " for this camera link" : ""}.
+            <strong>{locatedCount.toLocaleString("en-US")}</strong>
+            {locatedCount === 1 ? " building" : " buildings"} on the catalog map.
           </p>
           <p>
-            The interactive map needs JavaScript.{" "}
-            <Link href="/explore">Browse the full catalog</Link> or open buildings below.
+            The interactive 3D map needs JavaScript.{" "}
+            <Link href="/explore">Search the catalog</Link>
+            {" or "}
+            <Link href="/buildings">open the buildings index</Link>.
           </p>
+          <h2 className="atlas-home-fallback-subtitle">Buildings by borough</h2>
+          <ul className="atlas-home-fallback-boroughs">
+            {fallback.boroughCounts.map((row) => (
+              <li key={row.name}>
+                <Link href={`/buildings?borough=${encodeURIComponent(row.name)}`}>
+                  {row.name} ({row.count.toLocaleString("en-US")})
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <h2 className="atlas-home-fallback-subtitle">Tallest on the map</h2>
           <div className="atlas-home-list atlas-home-fallback-list">
-            {buildings.map((building) => (
+            {fallback.tallest.map((building) => (
               <AtlasHomeListRow key={building.id} building={building} back={backAt} />
             ))}
           </div>

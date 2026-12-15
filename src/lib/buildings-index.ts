@@ -18,10 +18,14 @@ import type { Building } from "./types";
 import { officialFactsFor } from "./official-facts";
 
 import type { BuildingsIndexFilters, BuildingsIndexSort } from "./buildings-index-url";
-import { buildingsIndexPath as buildIndexPath, buildingsSortOptions } from "./buildings-index-url";
+import {
+  BUILDINGS_INDEX_PAGE_SIZE,
+  buildingsIndexPath as buildIndexPath,
+  buildingsSortOptions,
+} from "./buildings-index-url";
 
 export type { BuildingsIndexFilters, BuildingsIndexSort } from "./buildings-index-url";
-export { buildingsSortOptions } from "./buildings-index-url";
+export { BUILDINGS_INDEX_PAGE_SIZE, buildingsSortOptions } from "./buildings-index-url";
 
 export type BuildingsIndexRow = {
   id: string;
@@ -157,7 +161,7 @@ export function sortBuildingsIndexRows(rows: BuildingsIndexRow[], sort: Building
   return sorted;
 }
 
-export function buildingsIndexPath(filters: BuildingsIndexFilters & { sort?: string; order?: string }) {
+export function buildingsIndexPath(filters: Parameters<typeof buildIndexPath>[0]) {
   return buildIndexPath(filters);
 }
 
@@ -256,6 +260,8 @@ export function readBuildingsIndexParams(params: Record<string, string | string[
   const sort = read("sort") as BuildingsIndexSort;
   const validSort = buildingsSortOptions.some((option) => option.value === sort) ? sort : "name";
   const order: "asc" | "desc" = read("order") === "desc" ? "desc" : "asc";
+  const pageRaw = Number.parseInt(read("page"), 10);
+  const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const filters: BuildingsIndexFilters = {
     q: read("q"),
     borough: boroughs.some((b) => b === read("borough")) ? read("borough") : "",
@@ -266,5 +272,16 @@ export function readBuildingsIndexParams(params: Record<string, string | string[
     designation: Object.hasOwn(designationNames, read("designation")) ? read("designation") : "",
     photo: read("photo") === "yes" || read("photo") === "no" ? read("photo") : "",
   };
-  return { filters, sort: validSort, order };
+  return { filters, sort: validSort, order, page };
+}
+
+export function paginateBuildingsIndexRows(rows: BuildingsIndexRow[], page: number) {
+  const totalPages = Math.max(1, Math.ceil(rows.length / BUILDINGS_INDEX_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * BUILDINGS_INDEX_PAGE_SIZE;
+  return {
+    rows: rows.slice(start, start + BUILDINGS_INDEX_PAGE_SIZE),
+    page: safePage,
+    totalPages,
+  };
 }
