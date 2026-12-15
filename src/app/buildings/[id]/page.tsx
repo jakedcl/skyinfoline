@@ -59,15 +59,17 @@ export default async function BuildingPage({ params }: PageProps) {
         <span aria-current="page">{building.canonical_name}</span>
       </nav>
 
-      {primaryStyle && (primaryStyle.prev || primaryStyle.next) && (
+      {primaryStyle && primaryStyle.total > 0 && (
         <nav className="ref-style-nav" aria-label="Style sequence by year">
           {primaryStyle.prev ? (
             <Link href={buildingPath(primaryStyle.prev.id)}>← {primaryStyle.prev.name}</Link>
-          ) : <span />}
-          <span>{primaryStyle.styleName}{primaryStyle.year ? ` · ${primaryStyle.year}` : ""}</span>
+          ) : <span className="ref-style-nav-empty" />}
+          <span className="ref-style-nav-label">
+            {primaryStyle.styleName}, by year · {primaryStyle.position} of {primaryStyle.total}
+          </span>
           {primaryStyle.next ? (
             <Link href={buildingPath(primaryStyle.next.id)}>{primaryStyle.next.name} →</Link>
-          ) : <span />}
+          ) : <span className="ref-style-nav-empty" />}
         </nav>
       )}
 

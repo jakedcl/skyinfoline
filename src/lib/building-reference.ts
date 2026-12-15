@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import {
   citationsFor, getBuilding, getBuildingPhotos, getLocation, getStatusEvents, sourceLink, uniqueReferences,
 } from "./catalog";
@@ -22,12 +24,31 @@ export type ReferenceField = {
   muted?: boolean;
 };
 
-export type NearbyRow = { id: string; name: string; meters: number; walkMinutes: number };
+export type NearbyRow = {
+  id: string;
+  name: string;
+  meters: number;
+  walkMinutes: number;
+  year: number | null;
+  styleLabel: string | null;
+  photoPath: string | null;
+  photoAlt: string;
+};
+
+export type PeerCard = {
+  id: string;
+  name: string;
+  year: number | null;
+  photoPath: string | null;
+  photoAlt: string;
+};
 
 export type StyleNav = {
   styleKey: string;
   styleName: string;
   year: number | null;
+  position: number;
+  total: number;
   prev: { id: string; name: string } | null;
   next: { id: string; name: string } | null;
 };
@@ -44,18 +65,25 @@ export type BuildingReference = {
   sparse: boolean;
   nearby: NearbyRow[];
   nextNearest: NearbyRow | null;
+  nextLandmark: { id: string; name: string; designation: string } | null;
   architectKey: string | null;
   architectName: string | null;
+  architectVariants: string[];
   architectPeers: number;
+  architectCards: PeerCard[];
   styleKeys: string[];
   primaryStyle: StyleNav | null;
+  styleCards: PeerCard[];
   era: string | null;
   eraLabel: string | null;
   eraPeers: number;
+  eraCards: PeerCard[];
   sections: { id: string; label: string }[];
   notes: { id: string; title: string; lines: { text: string; paths: string[] }[] }[];
   timeline: { date: string | null; text: string; paths: string[] }[];
-  publicRows: ReturnType<typeof publicRecordRows>;
+  taxLotRows: ReturnType<typeof publicRecordRows>;
+  catalogRows: ReturnType<typeof publicRecordRows>;
+  landmarkDesignation: string | null;
 };
 
 function yearFor(record: Building): number | null {
@@ -115,6 +143,118 @@ function styleNameForKey(key: string, record: Building): string {
     }
   }
   return atlasSearch().styles.find((item) => item.key === key)?.name ?? key;
+}
+
+const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
+
+function loadArchitectAliasMap(): Map<string, string> {
+  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
+  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
+  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
+  const json = JSON.parse(text) as { entries: { alias: string; canonical: string }[] };
+  const map = new Map<string, string>();
+  for (const { alias, canonical } of json.entries) map.set(keyOf(alias), canonical);
+  return map;
+}
+
+const architectAliasMap = loadArchitectAliasMap();
+
+function recordedArchitectNames(building: Building): string[] {
+  const names = new Set<string>();
+  for (const person of building.people ?? []) {
+    if (!person.name?.trim()) continue;
+    for (const credit of parseDesigners(person.name)) {
+      if (credit.name.trim()) names.add(credit.name.trim());
+    }
+  }
+  const recorded = officialFactsFor(building.id).find((fact) => fact.field === "architect_as_recorded")?.value;
+  if (typeof recorded === "string" && recorded.trim()) {
+    for (const credit of parseDesigners(recorded)) {
+      if (credit.name.trim()) names.add(credit.name.trim());
+    }
+  }
+  return [...names];
+}
+
+function architectVariantLabels(building: Building, canonical: string | null): string[] {
+  if (!canonical) return [];
+  const canonicalKey = keyOf(canonical);
+  const variants = new Set<string>();
+  for (const name of recordedArchitectNames(building)) {
+    const resolved = architectAliasMap.get(keyOf(name)) ?? name;
+    if (keyOf(resolved) === canonicalKey && keyOf(name) !== canonicalKey) variants.add(name);
+  }
+  for (const [alias, resolved] of architectAliasMap) {
+    if (resolved === canonical && keyOf(alias) !== canonicalKey) variants.add(alias);
+  }
+  variants.delete(canonical);
+  return [...variants].sort((a, b) => a.localeCompare(b));
+}
+
+function styleSequencePosition(
+  derived: ReturnType<typeof atlasDerived>,
+  styleKey: string,
+  buildingId: string,
+) {
+  const chain = derived.styleYear[styleKey];
+  if (!chain) return null;
+  const collator = new Intl.Collator("en-US", { numeric: true });
+  const ordered = Object.entries(chain)
+    .map(([id, link]) => ({
+      id,
+      year: link.year,
+      name: getBuilding(id)?.canonical_name ?? id,
+    }))
+    .sort((a, b) => {
+      const ya = a.year ?? Number.POSITIVE_INFINITY;
+      const yb = b.year ?? Number.POSITIVE_INFINITY;
+      return ya - yb || collator.compare(a.name, b.name) || a.id.localeCompare(b.id);
+    });
+  const index = ordered.findIndex((item) => item.id === buildingId);
+  if (index < 0) return null;
+  return { position: index + 1, total: ordered.length };
+}
+
+function peerCardsFor(ids: string[], excludeId: string, limit = 4): PeerCard[] {
+  const cards: PeerCard[] = [];
+  for (const peerId of ids) {
+    if (peerId === excludeId) continue;
+    const peer = getBuilding(peerId);
+    if (!peer) continue;
+    const [photo] = getBuildingPhotos(peerId);
+    cards.push({
+      id: peerId,
+      name: peer.canonical_name,
+      year: yearFor(peer),
+      photoPath: photo?.path ?? null,
+      photoAlt: photo?.alt ?? peer.canonical_name,
+    });
+    if (cards.length >= limit) break;
+  }
+  return cards;
+}
+
+function landmarkDesignation(building: Building): string | null {
+  const lp = officialFactsFor(building.id).find((fact) => fact.field === "lpc_designation")?.value;
+  if (lp && typeof lp === "object" && lp !== null && "type" in lp) {
+    const type = (lp as { type?: string }).type;
+    if (type && type !== "Historic District") return type;
+  }
+  if (building.significance?.tags?.includes("individual_landmark")) return "Individual Landmark";
+  if (building.chronology?.some((event) => /individual designation/i.test(event.description))) {
+    return "Individual Landmark";
+  }
+  return null;
+}
+
+function sameLandmarkDesignation(a: string | null, b: string | null) {
+  if (!a || !b) return false;
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+function styleLabelForPeer(peer: Building): string | null {
+  const keys = styleKeysFor(peer);
+  return keys[0] ? styleNameForKey(keys[0], peer) : null;
 }
 
 function collectEvidence(building: Building, locationEvidence: Evidence[]): Evidence[] {
@@ -197,6 +337,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
   let primaryStyle: StyleNav | null = null;
   if (primaryStyleKey) {
     const chain = derived.styleYear[primaryStyleKey]?.[building.id];
+    const position = styleSequencePosition(derived, primaryStyleKey, building.id);
     const nameOf = (peerId: string | null) => {
       if (!peerId) return null;
       const peer = getBuilding(peerId);
@@ -206,6 +347,8 @@ export function buildBuildingReference(id: string): BuildingReference | null {
       styleKey: primaryStyleKey,
       styleName: styleNameForKey(primaryStyleKey, building),
       year: chain?.year ?? yearFor(building),
+      position: position?.position ?? 0,
+      total: position?.total ?? 0,
       prev: nameOf(chain?.prev ?? null),
       next: nameOf(chain?.next ?? null),
     };
@@ -222,13 +365,28 @@ export function buildBuildingReference(id: string): BuildingReference | null {
         { lat: point.lat, lon: point.lon },
         { lat: peerLoc.lat, lon: peerLoc.lon },
       );
+      const [photo] = getBuildingPhotos(peerId);
       nearby.push({
         id: peerId,
         name: peer.canonical_name,
         meters,
         walkMinutes: Math.max(1, Math.round(meters / 80)),
+        year: yearFor(peer),
+        styleLabel: styleLabelForPeer(peer),
+        photoPath: photo?.path ?? null,
+        photoAlt: photo?.alt ?? peer.canonical_name,
       });
     }
+  }
+
+  const designation = landmarkDesignation(building);
+  let nextLandmark: BuildingReference["nextLandmark"] = null;
+  if (designation) {
+    const match = nearby.find((row) => {
+      const peer = getBuilding(row.id);
+      return peer && sameLandmarkDesignation(landmarkDesignation(peer), designation);
+    });
+    if (match) nextLandmark = { id: match.id, name: match.name, designation };
   }
 
   const infobox: ReferenceField[] = [];
@@ -397,16 +555,26 @@ export function buildBuildingReference(id: string): BuildingReference | null {
   if (sparse && missing.length) sections.push({ id: "gaps", label: "Not yet recorded" });
   sections.push({ id: "article", label: "Article" });
   if (notes.length) sections.push({ id: "notes", label: "Notes" });
-  const publicRows = publicRecordRows(officialFactsFor(building.id), {
+  const allPublicRows = publicRecordRows(officialFactsFor(building.id), {
     hasOwnFloors: Boolean(building.measurements?.floor_counts?.length),
   });
-  if (publicRows.length) sections.push({ id: "records", label: "Public records" });
+  const taxLotRows = allPublicRows.filter((row) => row.note === "tax lot record");
+  const catalogRows = allPublicRows.filter((row) => row.note !== "tax lot record");
+  if (taxLotRows.length) sections.push({ id: "tax-lot", label: "Tax lot record" });
+  if (catalogRows.length) sections.push({ id: "records", label: "Public records" });
   if (timeline.length) sections.push({ id: "timeline", label: "Timeline" });
+  if (architectKey && architectName) sections.push({ id: "same-architect", label: "Same architect" });
+  if (primaryStyleKey) sections.push({ id: "same-style", label: "Same style" });
+  if (era) sections.push({ id: "same-era", label: "Same era" });
   sections.push({ id: "nearby", label: "Nearby" });
   sections.push({ id: "sources", label: "Sources" });
 
   const architectPeers = architectKey ? (derived.groupings.architect[architectKey]?.length ?? 0) : 0;
   const eraPeers = era ? (derived.groupings.era[era]?.length ?? 0) : 0;
+  const architectVariants = architectVariantLabels(building, architectName);
+  const architectCards = architectKey ? peerCardsFor(derived.groupings.architect[architectKey] ?? [], building.id) : [];
+  const styleCards = primaryStyleKey ? peerCardsFor(derived.groupings.style[primaryStyleKey] ?? [], building.id) : [];
+  const eraCards = era ? peerCardsFor(derived.groupings.era[era] ?? [], building.id) : [];
 
   return {
     building,
@@ -420,18 +588,25 @@ export function buildBuildingReference(id: string): BuildingReference | null {
     sparse,
     nearby,
     nextNearest: nearby[0] ?? null,
+    nextLandmark,
     architectKey,
     architectName,
+    architectVariants,
     architectPeers,
+    architectCards,
     styleKeys,
     primaryStyle,
+    styleCards,
     era,
     eraLabel: era ? (eraNames[era] ?? humanize(era)) : null,
     eraPeers,
+    eraCards,
     sections,
     notes,
     timeline,
-    publicRows,
+    taxLotRows,
+    catalogRows,
+    landmarkDesignation: designation,
   };
 }
 

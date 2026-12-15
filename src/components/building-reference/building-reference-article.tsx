@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { BuildingPhotoGallery } from "@/components/building-photo-gallery";
 import {
-  buildBuildingReference, claimsForPaths, mapHomeHref, sourceNumsFor,
+  claimsForPaths, mapHomeHref, sourceNumsFor,
 } from "@/lib/building-reference";
+import type { buildBuildingReference } from "@/lib/building-reference";
 import { buildingPath } from "@/lib/presentation";
 import { BuildingInfobox } from "./building-infobox";
 import { CheckFactBox } from "./check-fact";
+import { NearbyTable } from "./nearby-table";
+import { PeerCardsSection, peerIndexHref } from "./peer-cards";
 import { NumberedSourceList, SourceRefs } from "./source-refs";
 
 type Props = { model: NonNullable<ReturnType<typeof buildBuildingReference>> };
 
 export function BuildingReferenceArticle({ model }: Props) {
   const {
-    building, sections, missing, sparse, notes, timeline, numbered, nearby, publicRows,
-    primaryStyle, nextNearest, galleryPhotos, mapped, point,
+    building, sections, missing, sparse, notes, timeline, numbered, nearby, taxLotRows, catalogRows,
+    primaryStyle, nextNearest, nextLandmark, galleryPhotos, mapped, point,
+    architectKey, architectName, architectVariants, architectCards, architectPeers,
+    styleCards, era, eraLabel, eraCards, eraPeers,
   } = model;
 
   const mapHref = mapHomeHref(building.id, point);
@@ -21,6 +26,10 @@ export function BuildingReferenceArticle({ model }: Props) {
 
   const numsForPaths = (paths: string[]) =>
     sourceNumsFor(numbered, claimsForPaths(building, paths));
+
+  const architectIntro = architectName && architectVariants.length
+    ? `Recorded spellings include ${architectVariants.join(", ")}.`
+    : undefined;
 
   return (
     <div className="ref-layout">
@@ -35,14 +44,16 @@ export function BuildingReferenceArticle({ model }: Props) {
         </ol>
       </nav>
 
-      <div className="ref-main">
-        <header className="ref-header">
-          <h1>{building.canonical_name}</h1>
-          {building.aliases?.length ? (
-            <p className="ref-aliases">Also known as {building.aliases.map((alias) => alias.name).join(" · ")}</p>
-          ) : null}
-        </header>
+      <header className="ref-header">
+        <h1>{building.canonical_name}</h1>
+        {building.aliases?.length ? (
+          <p className="ref-aliases">Also known as {building.aliases.map((alias) => alias.name).join(" · ")}</p>
+        ) : null}
+      </header>
 
+      <BuildingInfobox model={model} />
+
+      <div className="ref-main">
         {profiled && (
           <section className="ref-section ref-summary" id="summary">
             <h2>Summary</h2>
@@ -64,7 +75,8 @@ export function BuildingReferenceArticle({ model }: Props) {
         <section className="ref-section" id="article">
           <h2>Article</h2>
           <p className="ref-paragraph">
-            Facts in the infobox are tied to numbered sources. Use the check boxes when a value needs verification.
+            Values cite numbered sources in the list below. When a fact needs verification, a short
+            &ldquo;Check this fact&rdquo; note explains what to confirm.
           </p>
         </section>
 
@@ -85,13 +97,32 @@ export function BuildingReferenceArticle({ model }: Props) {
           </section>
         )}
 
-        {publicRows.length > 0 && (
-          <section className="ref-section" id="records">
-            <h2>Public records</h2>
-            <p className="ref-paragraph">City, National Park Service and Wikidata records. Tax lot facts describe the lot, which can hold more than one building.</p>
+        {taxLotRows.length > 0 && (
+          <section className="ref-section" id="tax-lot">
+            <h2>Tax lot record</h2>
+            <p className="ref-paragraph">Tax lot facts describe the lot, which can hold more than one building.</p>
             <table className="ref-fact-table">
               <tbody>
-                {publicRows.map((row) => (
+                {taxLotRows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    <td>
+                      {row.href ? <a href={row.href}>{row.text}</a> : row.text}
+                      {row.note && <span className="source-meta"> · {row.note}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {catalogRows.length > 0 && (
+          <section className="ref-section" id="records">
+            <h2>Public records</h2>
+            <table className="ref-fact-table">
+              <tbody>
+                {catalogRows.map((row) => (
                   <tr key={row.label}>
                     <th scope="row">{row.label}</th>
                     <td>
@@ -122,6 +153,37 @@ export function BuildingReferenceArticle({ model }: Props) {
           </section>
         )}
 
+        {architectKey && architectName && (
+          <PeerCardsSection
+            id="same-architect"
+            title="Same architect"
+            intro={architectIntro}
+            indexHref={peerIndexHref("architect", architectKey)}
+            indexLabel={`All ${architectPeers.toLocaleString("en-US")} buildings by ${architectName}`}
+            cards={architectCards}
+          />
+        )}
+
+        {primaryStyle && (
+          <PeerCardsSection
+            id="same-style"
+            title="Same style"
+            indexHref={peerIndexHref("style", primaryStyle.styleKey)}
+            indexLabel={`All buildings in the ${primaryStyle.styleName} style`}
+            cards={styleCards}
+          />
+        )}
+
+        {era && eraLabel && (
+          <PeerCardsSection
+            id="same-era"
+            title="Same era"
+            indexHref={peerIndexHref("era", era)}
+            indexLabel={`All ${eraPeers.toLocaleString("en-US")} buildings in the ${eraLabel} era`}
+            cards={eraCards}
+          />
+        )}
+
         {galleryPhotos.length > 0 && (
           <section className="ref-section" aria-label="More photographs">
             <h2>More photographs</h2>
@@ -131,22 +193,7 @@ export function BuildingReferenceArticle({ model }: Props) {
 
         <section className="ref-section" id="nearby">
           <h2>Nearby</h2>
-          {!mapped ? (
-            <p className="ref-paragraph">Not mapped — nearest buildings are listed once this site has map coordinates.</p>
-          ) : nearby.length ? (
-            <ol className="ref-nearby-list">
-              {nearby.map((row) => (
-                <li key={row.id}>
-                  <Link href={buildingPath(row.id)}>{row.name}</Link>
-                  <span className="ref-nearby-meta">
-                    {Math.round(row.meters).toLocaleString("en-US")} m · {row.walkMinutes} min walk
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="ref-paragraph">No other mapped buildings within the nearest-eight radius.</p>
-          )}
+          <NearbyTable rows={nearby} sparse={sparse} mapped={mapped} />
         </section>
 
         <section className="ref-section" id="sources">
@@ -166,6 +213,12 @@ export function BuildingReferenceArticle({ model }: Props) {
               <strong>{nextNearest.name}</strong>
             </Link>
           )}
+          {nextLandmark && (
+            <Link className="ref-next-card" href={buildingPath(nextLandmark.id)}>
+              <span>Next nearby {nextLandmark.designation.toLowerCase()}</span>
+              <strong>{nextLandmark.name}</strong>
+            </Link>
+          )}
           {primaryStyle?.next && (
             <Link className="ref-next-card" href={buildingPath(primaryStyle.next.id)}>
               <span>Next in the {primaryStyle.styleName} sequence</span>
@@ -179,8 +232,6 @@ export function BuildingReferenceArticle({ model }: Props) {
           )}
         </nav>
       </div>
-
-      <BuildingInfobox model={model} />
     </div>
   );
 }
