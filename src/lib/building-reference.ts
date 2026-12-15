@@ -147,47 +147,68 @@ function styleNameForKey(key: string, record: Building): string {
 
 const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
 
-function loadArchitectAliasMap(): Map<string, string> {
+type ArchitectAliasEntry = { alias: string; canonical: string };
+
+function loadArchitectAliases(): { byAliasKey: Map<string, string>; entries: ArchitectAliasEntry[] } {
   const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
   const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
   const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: { alias: string; canonical: string }[] };
-  const map = new Map<string, string>();
-  for (const { alias, canonical } of json.entries) map.set(keyOf(alias), canonical);
-  return map;
+  const json = JSON.parse(text) as { entries: ArchitectAliasEntry[] };
+  const byAliasKey = new Map<string, string>();
+  for (const { alias, canonical } of json.entries) byAliasKey.set(keyOf(alias), canonical);
+  return { byAliasKey, entries: json.entries };
 }
 
-const architectAliasMap = loadArchitectAliasMap();
+const { byAliasKey: architectAliasMap, entries: architectAliasEntries } = loadArchitectAliases();
 
-function recordedArchitectNames(building: Building): string[] {
-  const names = new Set<string>();
-  for (const person of building.people ?? []) {
-    if (!person.name?.trim()) continue;
-    for (const credit of parseDesigners(person.name)) {
-      if (credit.name.trim()) names.add(credit.name.trim());
-    }
-  }
-  const recorded = officialFactsFor(building.id).find((fact) => fact.field === "architect_as_recorded")?.value;
-  if (typeof recorded === "string" && recorded.trim()) {
-    for (const credit of parseDesigners(recorded)) {
-      if (credit.name.trim()) names.add(credit.name.trim());
-    }
-  }
-  return [...names];
+function creditCountsAsArchitect(role: string | null) {
+  if (!role) return true;
+  if (role === "builder" || role === "contractor" || role === "engineer" || role === "landscape architect") return false;
+  return true;
 }
 
-function architectVariantLabels(building: Building, canonical: string | null): string[] {
-  if (!canonical) return [];
-  const canonicalKey = keyOf(canonical);
+function architectKeyForName(name: string): string | null {
+  const canonical = architectAliasMap.get(keyOf(name)) ?? name;
+  const key = keyOf(canonical);
+  return key || null;
+}
+
+function rawCreditMentionsArchitect(raw: string, architectKey: string, personRole?: string | null) {
+  for (const credit of parseDesigners(raw)) {
+    const role = credit.role ?? personRole ?? null;
+    if (!creditCountsAsArchitect(role)) continue;
+    if (architectKeyForName(credit.name) === architectKey) return true;
+  }
+  return false;
+}
+
+function architectVariantLabels(
+  architectKey: string | null,
+  canonicalName: string | null,
+  derived: ReturnType<typeof atlasDerived>,
+): string[] {
+  if (!architectKey || !canonicalName) return [];
+  const canonicalKey = keyOf(canonicalName);
   const variants = new Set<string>();
-  for (const name of recordedArchitectNames(building)) {
-    const resolved = architectAliasMap.get(keyOf(name)) ?? name;
-    if (keyOf(resolved) === canonicalKey && keyOf(name) !== canonicalKey) variants.add(name);
+
+  for (const { alias, canonical } of architectAliasEntries) {
+    if (keyOf(canonical) === canonicalKey && keyOf(alias) !== canonicalKey) variants.add(alias);
   }
-  for (const [alias, resolved] of architectAliasMap) {
-    if (resolved === canonical && keyOf(alias) !== canonicalKey) variants.add(alias);
+
+  for (const id of derived.groupings.architect[architectKey] ?? []) {
+    const record = getBuilding(id);
+    if (!record) continue;
+    for (const person of record.people ?? []) {
+      const raw = person.name?.trim();
+      if (raw && rawCreditMentionsArchitect(raw, architectKey, person.role)) variants.add(raw);
+    }
+    const recorded = officialFactsFor(record.id).find((fact) => fact.field === "architect_as_recorded")?.value;
+    if (typeof recorded === "string") {
+      const raw = recorded.trim();
+      if (raw && rawCreditMentionsArchitect(raw, architectKey)) variants.add(raw);
+    }
   }
-  variants.delete(canonical);
+
   return [...variants].sort((a, b) => a.localeCompare(b));
 }
 
@@ -571,7 +592,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
 
   const architectPeers = architectKey ? (derived.groupings.architect[architectKey]?.length ?? 0) : 0;
   const eraPeers = era ? (derived.groupings.era[era]?.length ?? 0) : 0;
-  const architectVariants = architectVariantLabels(building, architectName);
+  const architectVariants = architectVariantLabels(architectKey, architectName, derived);
   const architectCards = architectKey ? peerCardsFor(derived.groupings.architect[architectKey] ?? [], building.id) : [];
   const styleCards = primaryStyleKey ? peerCardsFor(derived.groupings.style[primaryStyleKey] ?? [], building.id) : [];
   const eraCards = era ? peerCardsFor(derived.groupings.era[era] ?? [], building.id) : [];
