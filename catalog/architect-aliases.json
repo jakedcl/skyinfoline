@@ -1,0 +1,22 @@
+{
+  "note": "Reviewed merges for architect and firm names used at atlas build time (decision D4). Only spellings that are certainly the same person or firm. Moving this table into Postgres catalog.vocab_alias remains open; do not guess unreviewed names.",
+  "entries": [
+    { "alias": "Sanford White", "canonical": "Stanford White" },
+    { "alias": "Napoleon Le Brun & Son", "canonical": "Napoleon Le Brun & Sons" },
+    { "alias": "Francis Kimball", "canonical": "Francis H. Kimball" },
+    { "alias": "William Kendall", "canonical": "William M. Kendall" },
+    { "alias": "Rudolphe L. Daus", "canonical": "Rudolph L. Daus" },
+    { "alias": "Rene Chamellan", "canonical": "Rene Chambellan" },
+    { "alias": "Clarence F. True", "canonical": "Clarence True" },
+    { "alias": "Cass W. Gilbert", "canonical": "Cass Gilbert" },
+    { "alias": "Raymond M. Hood", "canonical": "Raymond Hood" },
+    { "alias": "Gordon Bunschaft", "canonical": "Gordon Bunshaft" },
+    { "alias": "Bradford Lee Gilbert", "canonical": "Bradford L. Gilbert" },
+    { "alias": "George Fuller Company", "canonical": "George A. Fuller Company" },
+    { "alias": "Alexander Stevens", "canonical": "Alexander H. Stevens" },
+    { "alias": "Charles Bunting", "canonical": "Charles T. Bunting" },
+    { "alias": "Richard Smyth", "canonical": "Richard P. Smyth" },
+    { "alias": "Hobart H. Walker", "canonical": "Hobart A. Walker" },
+    { "alias": "Thomas L. Smith", "canonical": "Thomas C. Smith" }
+  ]
+}
