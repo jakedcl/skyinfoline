@@ -1,11 +1,29 @@
 import type { MetadataRoute } from "next";
+import { architectIndex, eraIndex, styleIndex } from "@/lib/atlas-reference";
 import { publicBuildings } from "@/lib/catalog";
 import { buildingPath } from "@/lib/presentation";
 import { siteOrigin } from "@/lib/site-metadata";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages = ["/", "/explore", "/lower-manhattan-3d", "/skyline", "/sources", "/privacy", "/accessibility"];
+  const pages = [
+    "/",
+    "/explore",
+    "/buildings",
+    "/architects",
+    "/styles",
+    "/eras",
+    "/lower-manhattan-3d",
+    "/skyline",
+    "/sources",
+    "/privacy",
+    "/accessibility",
+  ];
+  const architectPages = architectIndex().map((item) => `/architects/${item.slug}`);
+  const stylePages = styleIndex().map((item) => `/styles/${item.slug}`);
+  const eraPages = eraIndex().map((item) => `/eras/${item.key}`);
   const buildingPages = publicBuildings.map(({ id }) => buildingPath(id));
 
-  return [...pages, ...buildingPages].map((pathname) => ({ url: new URL(pathname, siteOrigin).href }));
+  return [...pages, ...architectPages, ...stylePages, ...eraPages, ...buildingPages].map((pathname) => ({
+    url: new URL(pathname, siteOrigin).href,
+  }));
 }
