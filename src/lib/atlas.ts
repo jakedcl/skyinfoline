@@ -14,6 +14,7 @@ export type AtlasPoint = {
   lat: number;
   roofFt: number;
   hasPhoto: boolean;
+  borough: string | null;
   era: string | null;
   styleKeys: string[];
   architectKey: string | null;
@@ -29,6 +30,8 @@ export type AtlasCounts = {
 export type AtlasSearchBuilding = {
   id: string;
   name: string;
+  /** Normalized name and aliases for word-start palette search (addresses excluded). */
+  nameQuery: string;
   query: string;
 };
 
@@ -285,33 +288,77 @@ function buildGroupings(records: Building[]) {
   };
 }
 
+function architectRole(value: string | null | undefined) {
+  if (!value) return true;
+  return value.includes("architect") || value === "designer";
+}
+
 function buildSearchIndex(records: Building[], groupings: ReturnType<typeof buildGroupings>) {
   const buildings: AtlasSearchBuilding[] = records.map((record) => {
-    const parts = [
+    const nameParts = [
       record.canonical_name,
       ...(record.aliases ?? []).map((alias) => alias.name),
+    ];
+    const allParts = [
+      ...nameParts,
       ...((record.addresses ?? []).map((address) => address.text)),
     ];
     return {
       id: record.id,
       name: record.canonical_name,
-      query: normalize(parts.join(" ")) + " " + normalizeAddress(parts.join(" ")),
+      nameQuery: normalize(nameParts.join(" ")),
+      query: normalize(allParts.join(" ")) + " " + normalizeAddress(allParts.join(" ")),
     };
   });
 
-  const architects: AtlasSearchNamed[] = Object.entries(groupings.architect).map(([key, buildingIds]) => {
+  const architectRows = new Map<string, AtlasSearchNamed>();
+  const addArchitect = (key: string, name: string, buildingId: string) => {
+    const existing = architectRows.get(key);
+    if (existing) {
+      if (!existing.buildingIds.includes(buildingId)) existing.buildingIds.push(buildingId);
+      return;
+    }
+    architectRows.set(key, {
+      key,
+      name,
+      query: normalize(name),
+      buildingIds: [buildingId],
+    });
+  };
+
+  for (const record of records) {
+    const credits = architectCredits(record);
+    for (const credit of credits) {
+      const key = architectKeyForName(credit.name);
+      if (!key) continue;
+      addArchitect(key, resolveArchitectName(credit.name), record.id);
+    }
+    for (const person of record.people ?? []) {
+      if (!architectRole(person.role)) continue;
+      const raw = person.name?.trim();
+      if (raw?.includes(";")) addArchitect(`raw:${normalize(raw)}`, raw, record.id);
+    }
+  }
+
+  for (const [key, buildingIds] of Object.entries(groupings.architect)) {
+    if (architectRows.has(key)) {
+      const row = architectRows.get(key)!;
+      for (const id of buildingIds) {
+        if (!row.buildingIds.includes(id)) row.buildingIds.push(id);
+      }
+      continue;
+    }
     let label = key;
     for (const record of records) {
       const credit = architectCredits(record).find((c) => architectKeyForName(c.name) === key);
       if (credit) { label = resolveArchitectName(credit.name); break; }
     }
-    return {
-      key,
-      name: label,
-      query: normalize(label),
-      buildingIds,
-    };
-  }).sort((a, b) => a.name.localeCompare(b.name));
+    architectRows.set(key, { key, name: label, query: normalize(label), buildingIds: [...buildingIds] });
+  }
+
+  const architects: AtlasSearchNamed[] = [...architectRows.values()]
+    .map((row) => ({ ...row, buildingIds: [...row.buildingIds].sort((a, b) => a.localeCompare(b)) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const styles: AtlasSearchNamed[] = Object.entries(groupings.style).map(([key, buildingIds]) => ({
     key,
@@ -344,6 +391,7 @@ export function buildAtlas() {
     lat,
     roofFt: roofHeightFeet(record),
     hasPhoto: getBuildingPhotos(record.id).length > 0,
+    borough: record.borough,
     era: record.era,
     styleKeys: styleKeysFor(record),
     architectKey: primaryArchitectKey(record),

@@ -44,6 +44,30 @@ export const columnColorExpression: ExpressionSpecification = [
   COLUMN_NO_PHOTO_COLOR,
 ];
 
+export const columnColorWithFilterExpression: ExpressionSpecification = [
+  "case",
+  ["boolean", ["feature-state", "dimmed"], false],
+  "#b8bcc4",
+  columnColorExpression,
+];
+
+export function columnHeightWithFilterExpression(exaggeration: number): ExpressionSpecification {
+  const base = columnHeightExpression(exaggeration);
+  return [
+    "case",
+    ["boolean", ["feature-state", "dimmed"], false],
+    ["*", base, 0.35],
+    base,
+  ];
+}
+
+export const columnOpacityWithFilterExpression: ExpressionSpecification = [
+  "case",
+  ["boolean", ["feature-state", "dimmed"], false],
+  0.28,
+  columnOpacityExpression,
+];
+
 export function addAtlasColumnLayer(
   map: MapLibreMap,
   data: FeatureCollection<Polygon>,
@@ -57,10 +81,10 @@ export function addAtlasColumnLayer(
     type: "fill-extrusion",
     maxzoom: 14.01,
     paint: {
-      "fill-extrusion-color": columnColorExpression,
-      "fill-extrusion-height": columnHeightExpression(exaggeration),
+      "fill-extrusion-color": columnColorWithFilterExpression,
+      "fill-extrusion-height": columnHeightWithFilterExpression(exaggeration),
       "fill-extrusion-base": 0,
-      "fill-extrusion-opacity": columnOpacityExpression,
+      "fill-extrusion-opacity": columnOpacityWithFilterExpression,
       "fill-extrusion-vertical-gradient": true,
     },
   });
@@ -68,7 +92,7 @@ export function addAtlasColumnLayer(
 
 export function updateAtlasColumnExaggeration(map: MapLibreMap, exaggeration: number) {
   if (!map.getLayer(ATLAS_COLUMNS_LAYER)) return;
-  map.setPaintProperty(ATLAS_COLUMNS_LAYER, "fill-extrusion-height", columnHeightExpression(exaggeration));
+  map.setPaintProperty(ATLAS_COLUMNS_LAYER, "fill-extrusion-height", columnHeightWithFilterExpression(exaggeration));
 }
 
 export function addAtlasBoroughLabels(map: MapLibreMap, labels: FeatureCollection<Point>) {

@@ -8,6 +8,8 @@ import {
   buildingsInAtlasViewport,
 } from "@/lib/atlas-home-data";
 import { serializeAtlasCamera } from "@/lib/atlas-camera";
+import { parseAtlasFilters, writeAtlasFilters } from "@/lib/atlas-filters";
+import { atlasSearch } from "@/lib/atlas";
 import { parseAtlasPanelTab } from "@/lib/atlas-selection-url";
 import { homeDescription, homeTitle, pageMetadata } from "@/lib/site-metadata";
 
@@ -39,11 +41,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const atParam = readAt(params);
   const initialSel = readSel(params);
   const initialTab = readTab(params);
+  const filterParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") filterParams.set(key, value);
+  }
+  const initialFilters = parseAtlasFilters(filterParams);
+  const searchIndex = atlasSearch();
+  const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
+  const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
   const { buildings, count, camera } = buildingsInAtlasViewport(atParam);
   const backSearch = new URLSearchParams();
   backSearch.set("at", serializeAtlasCamera(camera));
   if (initialSel) backSearch.set("sel", initialSel);
   if (initialSel && initialTab !== "nearby") backSearch.set("tab", initialTab);
+  writeAtlasFilters(backSearch, initialFilters);
   const backAt = `/?${backSearch.toString()}`;
   const markers = atlasCatalogMarkers();
   const boroughLabels = boroughLabelGeoJson();
@@ -61,6 +72,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
         initialCount={count}
         initialSel={initialSel}
         initialTab={initialTab}
+        initialFilters={initialFilters}
+        styleNames={styleNames}
+        architectNames={architectNames}
         markers={markers}
         boroughLabels={boroughLabels}
         summariesById={summariesById}

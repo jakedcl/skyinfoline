@@ -1,3 +1,5 @@
+import { parseAtlasFilters, writeAtlasFilters, type AtlasFilters } from "./atlas-filters";
+
 export type AtlasPanelTab = "nearby" | "architect" | "style" | "era" | "sources";
 
 const TABS: AtlasPanelTab[] = ["nearby", "architect", "style", "era", "sources"];
@@ -11,6 +13,7 @@ export type AtlasHomeParams = {
   sel: string | null;
   tab: AtlasPanelTab;
   at: string | undefined;
+  filters: AtlasFilters;
 };
 
 export function readAtlasHomeParams(search: string): AtlasHomeParams {
@@ -20,6 +23,7 @@ export function readAtlasHomeParams(search: string): AtlasHomeParams {
     sel: sel && sel.length > 0 ? sel : null,
     tab: parseAtlasPanelTab(params.get("tab") ?? undefined),
     at: params.get("at") ?? undefined,
+    filters: parseAtlasFilters(params),
   };
 }
 
@@ -27,6 +31,7 @@ export function buildAtlasHomeSearch(input: {
   sel?: string | null;
   tab?: AtlasPanelTab;
   at?: string;
+  filters?: AtlasFilters;
 }): string {
   const params = new URLSearchParams();
   if (input.at) params.set("at", input.at);
@@ -34,6 +39,7 @@ export function buildAtlasHomeSearch(input: {
     params.set("sel", input.sel);
     if (input.tab && input.tab !== "nearby") params.set("tab", input.tab);
   }
+  if (input.filters) writeAtlasFilters(params, input.filters);
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -42,6 +48,7 @@ export function atlasHomePath(input: {
   sel?: string | null;
   tab?: AtlasPanelTab;
   at?: string;
+  filters?: AtlasFilters;
 }) {
   return `/${buildAtlasHomeSearch(input)}`;
 }

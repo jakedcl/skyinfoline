@@ -110,6 +110,13 @@ export function explorePath(input: Record<string, string> = {}) {
   return "/explore" + (query ? "?" + query : "");
 }
 
+/** Map home URL with atlas filter params (borough, era, style, arch, lm, photo, at, sel). */
+export function atlasPath(input: Record<string, string> = {}) {
+  const supported = Object.entries(input).filter(([, value]) => value);
+  const query = new URLSearchParams(supported).toString();
+  return "/" + (query ? "?" + query : "");
+}
+
 export function buildingPath(id: string, back?: string) {
   const query = back ? "?" + new URLSearchParams({ back }).toString() : "";
   return "/buildings/" + id + query;

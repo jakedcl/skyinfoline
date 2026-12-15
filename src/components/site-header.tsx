@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useLayoutEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
+import { useAtlasSearch } from "@/components/atlas-search-provider";
 
 const navItems = [
   { id: "map", label: "Map", href: "/", link: true },
@@ -56,6 +57,19 @@ function SiteHeaderNav() {
   );
 }
 
+function SiteHeaderSearchButton() {
+  const { openSearch } = useAtlasSearch();
+  return (
+    <button type="button" className="site-header-search" onClick={openSearch}>
+      <Search className="site-header-search-icon" size={15} aria-hidden="true" />
+      <span className="site-header-search-label">Search</span>
+      <kbd className="site-header-search-kbd" aria-hidden="true">
+        ⌘K
+      </kbd>
+    </button>
+  );
+}
+
 function SiteHeaderSearchForm({ defaultQ = "" }: { defaultQ?: string }) {
   return (
     <form className="site-header-search" action="/explore" method="get" role="search">
@@ -75,6 +89,16 @@ function SiteHeaderSearchForm({ defaultQ = "" }: { defaultQ?: string }) {
         ⌘K
       </kbd>
     </form>
+  );
+}
+
+function SiteHeaderSearch() {
+  const pathname = usePathname();
+  if (pathname === "/") return <SiteHeaderSearchButton />;
+  return (
+    <Suspense fallback={<SiteHeaderSearchForm />}>
+      <SiteHeaderSearchFromParams />
+    </Suspense>
   );
 }
 
@@ -107,9 +131,7 @@ export function SiteHeader() {
           <Wordmark />
           <SiteHeaderNav />
         </div>
-        <Suspense fallback={<SiteHeaderSearchForm />}>
-          <SiteHeaderSearchFromParams />
-        </Suspense>
+        <SiteHeaderSearch />
       </div>
     </header>
   );

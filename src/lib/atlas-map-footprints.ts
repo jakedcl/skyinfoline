@@ -38,6 +38,8 @@ const footprintColor: ExpressionSpecification = [
   ATLAS_FOOTPRINT_SELECTED,
   ["boolean", ["feature-state", "hover"], false],
   ATLAS_FOOTPRINT_HOVER,
+  ["boolean", ["feature-state", "dimmed"], false],
+  "#b8bcc4",
   ATLAS_FOOTPRINT_DEFAULT,
 ];
 
