@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense, useLayoutEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 const navItems = [
-  { id: "map", label: "Map", href: "/explore?view=map", link: true },
+  { id: "map", label: "Map", href: "/", link: true },
   { id: "buildings", label: "Buildings", href: "/explore", link: true },
   { id: "architects", label: "Architects", link: false },
   { id: "styles", label: "Styles", link: false },
@@ -23,15 +24,14 @@ function Wordmark() {
 
 function SiteHeaderNav() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const onExplore = pathname === "/explore" || pathname.startsWith("/explore/");
-  const mapView = onExplore && searchParams.get("view") === "map";
+  const onMapHome = pathname === "/";
 
   return (
     <nav className="site-header-nav" aria-label="Main navigation">
       {navItems.map((item) => {
         const current =
-          item.id === "map" ? onExplore && mapView : item.id === "buildings" ? onExplore && !mapView : false;
+          item.id === "map" ? onMapHome : item.id === "buildings" ? onExplore : false;
 
         if (item.link && "href" in item) {
           return (
@@ -56,10 +56,7 @@ function SiteHeaderNav() {
   );
 }
 
-function SiteHeaderSearch() {
-  const searchParams = useSearchParams();
-  const defaultQ = searchParams.get("q") ?? "";
-
+function SiteHeaderSearchForm({ defaultQ = "" }: { defaultQ?: string }) {
   return (
     <form className="site-header-search" action="/explore" method="get" role="search">
       <label className="sr-only" htmlFor="site-header-query">
@@ -81,15 +78,38 @@ function SiteHeaderSearch() {
   );
 }
 
+function SiteHeaderSearchFromParams() {
+  const searchParams = useSearchParams();
+  const defaultQ = searchParams.get("q") ?? "";
+  return <SiteHeaderSearchForm defaultQ={defaultQ} />;
+}
+
+function syncSiteHeaderOffset(header: HTMLElement) {
+  document.documentElement.style.setProperty("--site-header-offset", `${header.offsetHeight}px`);
+}
+
 export function SiteHeader() {
+  const headerRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    syncSiteHeaderOffset(header);
+    const observer = new ResizeObserver(() => syncSiteHeaderOffset(header));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <header className="site-header">
+    <header className="site-header" ref={headerRef}>
       <div className="site-header-inner">
         <div className="site-header-primary">
           <Wordmark />
           <SiteHeaderNav />
         </div>
-        <SiteHeaderSearch />
+        <Suspense fallback={<SiteHeaderSearchForm />}>
+          <SiteHeaderSearchFromParams />
+        </Suspense>
       </div>
     </header>
   );

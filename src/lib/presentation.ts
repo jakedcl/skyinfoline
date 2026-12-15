@@ -116,6 +116,8 @@ export function buildingPath(id: string, back?: string) {
 }
 
 const backDestinations = [
+  { pattern: /^\/\?at=/, label: "Back to map" },
+  { pattern: /^\/(?:\?|$)/, label: "Back to map" },
   { pattern: /^\/explore(?:\?|$)/, label: "Back to explore" },
   { pattern: /^\/lower-manhattan-3d(?:\?|$)/, label: "Back to the 3D view" },
   { pattern: /^\/skyline(?:\?|$)/, label: "Back to the skyline photo" },
