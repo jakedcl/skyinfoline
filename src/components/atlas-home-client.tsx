@@ -148,6 +148,8 @@ export function AtlasHomeClient({
   const osmGeomRef = useRef(new Map<string, Polygon | MultiPolygon>());
   const footprintMatchInFlightRef = useRef(false);
   const selectedIdRef = useRef<string | null>(initialSel);
+  /** Last footprint/pin selection rendered on the map (for clearing feature-state on close). */
+  const lastMapSelectionRef = useRef<string | null>(initialSel);
   const hoverIdRef = useRef<string | null>(null);
   const tabRef = useRef<AtlasPanelTab>(initialTab);
   const filtersRef = useRef<AtlasFilters>(initialFilters);
@@ -317,13 +319,16 @@ export function AtlasHomeClient({
       );
     }
     setFootprintCollection(map, { type: "FeatureCollection", features });
+    const previousSelected = lastMapSelectionRef.current;
+    const nextSelected = selectedIdRef.current;
     syncFootprintFeatureState(
       map,
       null,
       hoverIdRef.current,
-      null,
-      selectedIdRef.current,
+      previousSelected,
+      nextSelected,
     );
+    lastMapSelectionRef.current = nextSelected;
     for (const id of features.map((feature) => String(feature.id))) {
       if (id === hoverIdRef.current) {
         map.setFeatureState({ source: "atlas-footprints", id }, { hover: true });
@@ -399,6 +404,8 @@ export function AtlasHomeClient({
       }
     } else {
       setSheetStop("closed");
+      selectionDetailRef.current = null;
+      setSelectionDetail(null);
     }
     const map = mapRef.current;
     if (map) {
@@ -443,23 +450,29 @@ export function AtlasHomeClient({
   useEffect(() => {
     const onPopState = () => {
       const params = readAtlasHomeParams(window.location.search);
+      const previousSel = selectedIdRef.current;
       selectedIdRef.current = params.sel;
       tabRef.current = params.tab;
       filtersRef.current = params.filters;
       setSelectedId(params.sel);
       setPanelTab(params.tab);
       setFilters(params.filters);
-      if (!params.sel) setSheetStop("closed");
+      if (!params.sel) {
+        setSheetStop("closed");
+        selectionDetailRef.current = null;
+        setSelectionDetail(null);
+      }
       void loadSelectionDetail(params.sel);
       const map = mapRef.current;
       if (map) {
         refreshList(map);
-        syncCatalogPinSelection(map, "catalog", null, params.sel);
+        syncCatalogPinSelection(map, "catalog", previousSel, params.sel);
+        rebuildFootprints(map);
       }
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [loadSelectionDetail, refreshList]);
+  }, [loadSelectionDetail, rebuildFootprints, refreshList]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
