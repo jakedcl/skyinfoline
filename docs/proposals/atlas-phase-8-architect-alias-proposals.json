@@ -1,0 +1,372 @@
+{
+  "generated_from": "catalog/buildings.jsonl people[] via parseDesigners",
+  "existing_reviewed_alias_count": 17,
+  "spelling_variant_groups": 0,
+  "near_duplicate_pairs": 15,
+  "odd_designer_strings": 5,
+  "spelling_variant_groups_detail": [],
+  "near_duplicate_designers": [
+    {
+      "a": "Napoleon Le Brun & Sons",
+      "a_uses": 11,
+      "b": "Napoleon Le Brun & Son",
+      "b_uses": 1,
+      "distance": 1
+    },
+    {
+      "a": "Alexander Stevens",
+      "a_uses": 1,
+      "b": "Alexander H. Stevens",
+      "b_uses": 1,
+      "distance": 2
+    },
+    {
+      "a": "Thomas C. Smith",
+      "a_uses": 1,
+      "b": "Thomas L. Smith",
+      "b_uses": 1,
+      "distance": 1
+    },
+    {
+      "a": "Francis H. Kimball",
+      "a_uses": 5,
+      "b": "Francis Kimball",
+      "b_uses": 1,
+      "distance": 2
+    },
+    {
+      "a": "F. J. Berlenbach, Jr.",
+      "a_uses": 1,
+      "b": "F. J. Berlenbach, Sr.",
+      "b_uses": 1,
+      "distance": 1
+    },
+    {
+      "a": "Charles T. Bunting",
+      "a_uses": 1,
+      "b": "Charles Bunting",
+      "b_uses": 2,
+      "distance": 2
+    },
+    {
+      "a": "Rudolphe L. Daus",
+      "a_uses": 2,
+      "b": "Rudolph L. Daus",
+      "b_uses": 2,
+      "distance": 1
+    },
+    {
+      "a": "Rene Chamellan",
+      "a_uses": 1,
+      "b": "Rene Chambellan",
+      "b_uses": 1,
+      "distance": 1
+    },
+    {
+      "a": "Hobart A. Walker",
+      "a_uses": 27,
+      "b": "Hobart H. Walker",
+      "b_uses": 1,
+      "distance": 1
+    },
+    {
+      "a": "Clarence F. True",
+      "a_uses": 2,
+      "b": "Clarence True",
+      "b_uses": 10,
+      "distance": 2
+    },
+    {
+      "a": "Cass Gilbert",
+      "a_uses": 8,
+      "b": "Cass W. Gilbert",
+      "b_uses": 1,
+      "distance": 2
+    },
+    {
+      "a": "Raymond Hood",
+      "a_uses": 1,
+      "b": "Raymond M. Hood",
+      "b_uses": 2,
+      "distance": 2
+    },
+    {
+      "a": "George A. Fuller Company",
+      "a_uses": 1,
+      "b": "George Fuller Company",
+      "b_uses": 1,
+      "distance": 2
+    },
+    {
+      "a": "Bradford L. Gilbert",
+      "a_uses": 1,
+      "b": "Bradford Lee Gilbert",
+      "b_uses": 1,
+      "distance": 2
+    },
+    {
+      "a": "Richard P. Smyth",
+      "a_uses": 1,
+      "b": "Richard Smyth",
+      "b_uses": 2,
+      "distance": 2
+    }
+  ],
+  "odd_designers": [
+    {
+      "name": "Charles Bulfinch (attributed) & John McComb, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "Johnson/Burgee",
+      "uses": 1
+    },
+    {
+      "name": "Stephen Decatur Hatch/Marc Eidlitz",
+      "uses": 1
+    },
+    {
+      "name": "Eero Saarinen Associates (later K. Roche J. Dinkeloo Assoc.)",
+      "uses": 1
+    },
+    {
+      "name": "Morris (Moritz) A. Gescheidt",
+      "uses": 1
+    }
+  ],
+  "gilbert_related": [
+    {
+      "name": "Cass Gilbert",
+      "uses": 8
+    },
+    {
+      "name": "Gilbert A. Schellenger",
+      "uses": 3
+    },
+    {
+      "name": "C. P. H. Gilbert",
+      "uses": 6
+    },
+    {
+      "name": "J. Armstrong Stenhouse & C. P. H. Gilbert",
+      "uses": 1
+    },
+    {
+      "name": "Cass W. Gilbert",
+      "uses": 1
+    },
+    {
+      "name": "Cass Gilbert, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "Bradford L. Gilbert",
+      "uses": 1
+    },
+    {
+      "name": "Bradford Lee Gilbert",
+      "uses": 1
+    }
+  ],
+  "jr_sr_names": [
+    {
+      "name": "James Renwick, Jr.",
+      "uses": 9
+    },
+    {
+      "name": "Charles Bulfinch (attributed) & John McComb, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "F. J. Berlenbach, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "F. J. Berlenbach, Sr.",
+      "uses": 1
+    },
+    {
+      "name": "F. Burrall Hoffman, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "John McComb, Jr.",
+      "uses": 4
+    },
+    {
+      "name": "Victor A. Bark, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "Irwin S. Chanin & Jacques L. Delamarre, Sr.",
+      "uses": 1
+    },
+    {
+      "name": "James C. Mackenzie, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "George W. Foster, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "Richard Henry Dana, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "George Sears Greene Jr.",
+      "uses": 1
+    },
+    {
+      "name": "Cass Gilbert, Jr.",
+      "uses": 1
+    },
+    {
+      "name": "James Whitford, Sr.",
+      "uses": 1
+    }
+  ],
+  "uncertain_cases": [
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Napoleon Le Brun & Sons",
+      "b": "Napoleon Le Brun & Son",
+      "a_uses": 11,
+      "b_uses": 1,
+      "edit_distance": 1,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Alexander Stevens",
+      "b": "Alexander H. Stevens",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Thomas C. Smith",
+      "b": "Thomas L. Smith",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 1,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Francis H. Kimball",
+      "b": "Francis Kimball",
+      "a_uses": 5,
+      "b_uses": 1,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "F. J. Berlenbach, Jr.",
+      "b": "F. J. Berlenbach, Sr.",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 1,
+      "note": "needs_human_decision"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Charles T. Bunting",
+      "b": "Charles Bunting",
+      "a_uses": 1,
+      "b_uses": 2,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Rudolphe L. Daus",
+      "b": "Rudolph L. Daus",
+      "a_uses": 2,
+      "b_uses": 2,
+      "edit_distance": 1,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Rene Chamellan",
+      "b": "Rene Chambellan",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 1,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Hobart A. Walker",
+      "b": "Hobart H. Walker",
+      "a_uses": 27,
+      "b_uses": 1,
+      "edit_distance": 1,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Clarence F. True",
+      "b": "Clarence True",
+      "a_uses": 2,
+      "b_uses": 10,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Cass Gilbert",
+      "b": "Cass W. Gilbert",
+      "a_uses": 8,
+      "b_uses": 1,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Raymond Hood",
+      "b": "Raymond M. Hood",
+      "a_uses": 1,
+      "b_uses": 2,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "George A. Fuller Company",
+      "b": "George Fuller Company",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Bradford L. Gilbert",
+      "b": "Bradford Lee Gilbert",
+      "a_uses": 1,
+      "b_uses": 1,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "near_duplicate_designer",
+      "a": "Richard P. Smyth",
+      "b": "Richard Smyth",
+      "a_uses": 1,
+      "b_uses": 2,
+      "edit_distance": 2,
+      "note": "partially_curated"
+    },
+    {
+      "kind": "cass_gilbert_jr",
+      "name": "Cass Gilbert, Jr.",
+      "uses": 1,
+      "note": "Decision for Jake: do not merge Cass Gilbert, Jr. into Cass Gilbert without explicit OK"
+    }
+  ]
+}
