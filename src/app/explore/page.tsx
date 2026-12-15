@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { List, Map, Search } from "lucide-react";
 import { BuildingRow } from "@/components/building-row";
 import { MapPanel } from "@/components/map-panel";
@@ -33,6 +34,14 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
     designation: Object.hasOwn(designationNames, designation) ? designation : "",
   };
   const view = read(params, "view") === "map" ? "map" : "";
+  if (view) {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) next.set(key, value);
+    }
+    const query = next.toString();
+    redirect("/" + (query ? `?${query}` : ""));
+  }
   const matches = searchBuildings(filters);
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const requestedPage = Number(read(params, "page"));

@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 const navItems = [
-  { id: "map", label: "Map", href: "/explore?view=map", link: true },
+  { id: "map", label: "Map", href: "/", link: true },
   { id: "buildings", label: "Buildings", href: "/explore", link: true },
   { id: "architects", label: "Architects", link: false },
   { id: "styles", label: "Styles", link: false },
@@ -23,15 +23,14 @@ function Wordmark() {
 
 function SiteHeaderNav() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const onExplore = pathname === "/explore" || pathname.startsWith("/explore/");
-  const mapView = onExplore && searchParams.get("view") === "map";
+  const onMapHome = pathname === "/";
 
   return (
     <nav className="site-header-nav" aria-label="Main navigation">
       {navItems.map((item) => {
         const current =
-          item.id === "map" ? onExplore && mapView : item.id === "buildings" ? onExplore && !mapView : false;
+          item.id === "map" ? onMapHome : item.id === "buildings" ? onExplore : false;
 
         if (item.link && "href" in item) {
           return (

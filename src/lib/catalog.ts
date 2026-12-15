@@ -84,7 +84,7 @@ function relatedAddress(building: Building) {
   )?.text ?? null;
 }
 
-function summarize(building: Building, matchedAlias?: string): BuildingSummary {
+export function summarize(building: Building, matchedAlias?: string): BuildingSummary {
   const address = building.addresses?.[0]?.text ?? relatedAddress(building);
   const date = building.dates?.opening ?? building.dates?.completion ?? building.dates?.construction;
   return {
