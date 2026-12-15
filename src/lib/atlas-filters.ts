@@ -1,5 +1,5 @@
 import type { AtlasPoint } from "./atlas";
-import { boroughs, eraNames, statusGroupNames, statusGroups } from "./presentation";
+import { boroughs, eraNames, statusGroups } from "./presentation";
 import { normalize } from "./search-text";
 
 export type AtlasFilters = {
@@ -158,25 +158,4 @@ export function pointMatchesFilters(point: AtlasPoint, filters: AtlasFilters) {
   if (filters.photo && !point.hasPhoto) return false;
   if (filters.photoNo && point.hasPhoto) return false;
   return true;
-}
-
-export function filterLabel(filters: AtlasFilters, names: {
-  style?: string;
-  architect?: string;
-}) {
-  const parts: string[] = [];
-  if (filters.q) parts.push(`Search: ${filters.q}`);
-  if (filters.borough) parts.push(filters.borough);
-  if (filters.era && eraNames[filters.era]) parts.push(eraNames[filters.era]);
-  if (filters.status && statusGroupNames[filters.status]) parts.push(statusGroupNames[filters.status]);
-  if (filters.styleRec) parts.push(filters.styleRec);
-  else if (filters.styleSlug && names.style) parts.push(names.style);
-  else if (filters.style && names.style) parts.push(names.style);
-  if (filters.arch && names.architect) parts.push(names.architect);
-  if (filters.landmark) parts.push("Landmark");
-  if (filters.designation === "district") parts.push("Historic district");
-  if (filters.designation === "nrhp") parts.push("National Register");
-  if (filters.photo) parts.push("Has photo");
-  if (filters.photoNo) parts.push("No photo");
-  return parts.join(" · ");
 }
