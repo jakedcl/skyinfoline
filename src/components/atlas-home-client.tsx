@@ -16,7 +16,11 @@ import {
 } from "@/lib/atlas-columns";
 import { ATLAS_SLOW_START_MS, webglUnavailable } from "@/lib/atlas-device";
 import type { AtlasListBuilding } from "@/lib/atlas-home-data";
-import { addAtlasBoroughLabels, addAtlasColumnLayer } from "@/lib/atlas-map-layers";
+import {
+  addAtlasBoroughLabels,
+  addAtlasColumnLayer,
+  updateAtlasColumnExaggeration,
+} from "@/lib/atlas-map-layers";
 import type { AtlasPoint, AtlasPointsPayload } from "@/lib/atlas";
 import { boundsFromMap, pointInLngLatBounds } from "@/lib/atlas-viewport";
 import { addCatalogPinLayers, syncCatalogPinPitchAlignment } from "@/lib/map-pins";
@@ -82,12 +86,28 @@ export function AtlasHomeClient({
   const [forced2dReason, setForced2dReason] = useState<string | null>(() =>
     (webglUnavailable() ? "WebGL unavailable" : null),
   );
-  const [columnFactor] = useState(() =>
-    (typeof window !== "undefined" && window.matchMedia("(max-width: 48rem)").matches ? 4 : 3),
-  );
+  const [columnFactor, setColumnFactor] = useState(3);
+  const [clientReady, setClientReady] = useState(false);
   const [inView, setInView] = useState({ count: initialCount, buildings: initialBuildings });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [backAt, setBackAt] = useState(`/?at=${serializeAtlasCamera(initialCamera)}`);
+
+  useEffect(() => {
+    document.documentElement.classList.add("js");
+    const narrow = window.matchMedia("(max-width: 48rem)").matches;
+    const factor = narrow ? 4 : 3;
+    exaggeratedRef.current = factor;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount device factor; SSR legend stays 3×
+    setColumnFactor(factor);
+    setClientReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!clientReady) return;
+    exaggeratedRef.current = columnFactor;
+    const map = mapRef.current;
+    if (map) updateAtlasColumnExaggeration(map, columnFactor);
+  }, [clientReady, columnFactor]);
 
   useEffect(() => {
     mode3dRef.current = mode3d;
@@ -157,7 +177,6 @@ export function AtlasHomeClient({
     let cancelled = false;
     let dispose: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
-    exaggeratedRef.current = columnFactor;
     mode3dRef.current = mode3d;
     const initial3d = mode3d;
     loadStartedRef.current = performance.now();
@@ -292,7 +311,7 @@ export function AtlasHomeClient({
       cancelled = true;
       dispose?.();
     };
-  }, [applySlowFallbackIfNeeded, boroughLabels, columnFactor, initialCamera, markers, mode3d, mountLayers, refreshList, syncUrl]);
+  }, [applySlowFallbackIfNeeded, boroughLabels, initialCamera, markers, mode3d, mountLayers, refreshList, syncUrl]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -352,7 +371,7 @@ export function AtlasHomeClient({
             <li><span className="atlas-swatch atlas-swatch-nophoto" aria-hidden="true" /> No photo yet</li>
           </ul>
           <p className="atlas-home-legend-note">
-            Below zoom 13, column heights are exaggerated {columnFactor}× on this device. Street level uses surveyed roof heights.
+            Below zoom 13, column heights are exaggerated {clientReady ? columnFactor : 3}× on this device. Street level uses surveyed roof heights.
           </p>
         </div>
         <div className="atlas-home-map-tools">

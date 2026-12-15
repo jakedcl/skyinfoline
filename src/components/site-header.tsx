@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
@@ -55,10 +56,7 @@ function SiteHeaderNav() {
   );
 }
 
-function SiteHeaderSearch() {
-  const searchParams = useSearchParams();
-  const defaultQ = searchParams.get("q") ?? "";
-
+function SiteHeaderSearchForm({ defaultQ = "" }: { defaultQ?: string }) {
   return (
     <form className="site-header-search" action="/explore" method="get" role="search">
       <label className="sr-only" htmlFor="site-header-query">
@@ -80,6 +78,12 @@ function SiteHeaderSearch() {
   );
 }
 
+function SiteHeaderSearchFromParams() {
+  const searchParams = useSearchParams();
+  const defaultQ = searchParams.get("q") ?? "";
+  return <SiteHeaderSearchForm defaultQ={defaultQ} />;
+}
+
 export function SiteHeader() {
   return (
     <header className="site-header">
@@ -88,7 +92,9 @@ export function SiteHeader() {
           <Wordmark />
           <SiteHeaderNav />
         </div>
-        <SiteHeaderSearch />
+        <Suspense fallback={<SiteHeaderSearchForm />}>
+          <SiteHeaderSearchFromParams />
+        </Suspense>
       </div>
     </header>
   );

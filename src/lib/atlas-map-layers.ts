@@ -66,6 +66,11 @@ export function addAtlasColumnLayer(
   });
 }
 
+export function updateAtlasColumnExaggeration(map: MapLibreMap, exaggeration: number) {
+  if (!map.getLayer(ATLAS_COLUMNS_LAYER)) return;
+  map.setPaintProperty(ATLAS_COLUMNS_LAYER, "fill-extrusion-height", columnHeightExpression(exaggeration));
+}
+
 export function addAtlasBoroughLabels(map: MapLibreMap, labels: FeatureCollection<Point>) {
   if (map.getSource("atlas-boroughs")) return;
   map.addSource("atlas-boroughs", { type: "geojson", data: labels });
