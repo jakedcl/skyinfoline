@@ -59,7 +59,6 @@ export const hiddenRepeats = new Set(listedBuildings.filter((record) =>
 export const publicBuildings = listedBuildings.filter((record) => !hiddenRepeats.has(record.id));
 
 const buildingsById = new Map(publicBuildings.map((record) => [record.id, record]));
-const linkTargets = new Map([...context, ...publicBuildings].map((record) => [record.id, record]));
 
 if (new Set([...catalog, ...context].map((record) => record.id)).size !== catalog.length + context.length) {
   throw new Error("The catalog contains a duplicate canonical ID.");
@@ -301,14 +300,6 @@ export function getOutlines(id: string): CatalogOutlines | undefined {
   };
 }
 
-export function relatedBuildings(record: Building) {
-  return (record.relationships ?? []).flatMap((relation, index) => {
-    const target = linkTargets.get(relation.target_id);
-    if (!target) return [];
-    return [{ relation, target, index, link: buildingsById.has(target.id) }];
-  });
-}
-
 export function getStatusEvents(id: string) {
   return (statusHistory.get(id) ?? []).filter((event) => !event.is_catalog_summary);
 }
@@ -341,21 +332,6 @@ export function uniqueReferences(evidence: Evidence[]) {
 
   return [...links.values()];
 }
-
-const featuredNames = [
-  "56 Leonard Street", "Pennsylvania Station, original headhouse",
-  "120th Police Precinct Station House", "Pieter Claesen Wyckoff House",
-  "TWA Flight Center headhouse", "Yankee Stadium, original",
-];
-
-export const featuredBuildings = featuredNames.flatMap((name) => {
-  const record = publicBuildings.find((building) => building.canonical_name === name);
-  return record ? [summarize(record)] : [];
-});
-
-export const boroughCounts = new Map(
-  [...indexBy(publicBuildings, (record) => record.borough)].map(([borough, records]) => [borough, records.length]),
-);
 
 const viewpoints = readRows<Viewpoint>("viewpoints.jsonl");
 
