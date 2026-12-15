@@ -1,5 +1,6 @@
 "use client";
 
+import { buildingsMatchCountLabel } from "@/components/filter-bar";
 import type { AtlasFilters } from "@/lib/atlas-filters";
 import { EMPTY_ATLAS_FILTERS } from "@/lib/atlas-filters";
 import type { FacetOption } from "@/lib/atlas-filter-facets";
@@ -82,7 +83,7 @@ export function FilterPanel({
         <div>
           <h2>Filters</h2>
           <p role="status" aria-live="polite">
-            {totalCount.toLocaleString("en-US")} buildings match
+            {buildingsMatchCountLabel(totalCount)}
           </p>
         </div>
         <button type="button" className="atlas-filter-panel-close" onClick={onClose} aria-label="Close filters">

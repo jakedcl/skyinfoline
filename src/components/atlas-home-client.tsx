@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import { AtlasHoverCard } from "@/components/atlas-hover-card";
-import { FilterBar, filterChipsFromState, type FilterChip } from "@/components/filter-bar";
+import {
+  FilterBar,
+  buildingsMatchCountLabel,
+  clearAtlasFilterChip,
+  filterChipHasActiveValue,
+  filterChipsFromState,
+  type FilterChip,
+} from "@/components/filter-bar";
 import { FilterPanel } from "@/components/filter-panel";
 import { AtlasSelectionPanel } from "@/components/atlas-selection-panel";
 import type { AtlasCamera } from "@/lib/atlas-camera";
@@ -57,7 +64,7 @@ import {
   type AtlasFilters,
 } from "@/lib/atlas-filters";
 import { boundsFromMap, pointInLngLatBounds } from "@/lib/atlas-viewport";
-import { eraNames } from "@/lib/presentation";
+import { eraNames, statusGroupNames } from "@/lib/presentation";
 import {
   addCatalogPinLayers,
   attachCatalogPinHandlers,
@@ -191,12 +198,18 @@ export function AtlasHomeClient({
       const key = filters.styleSlug.replace(/-/g, " ");
       style = styleNames[key] ?? filters.styleSlug;
     } else if (filters.style) style = styleNames[filters.style];
-    return {
-      era: filters.era ? eraNames[filters.era] : undefined,
-      style,
-      architect: filters.arch ? architectNames[filters.arch] : undefined,
-    };
-  }, [architectNames, filters.arch, filters.era, filters.style, filters.styleRec, filters.styleSlug, styleNames]);
+    const designation =
+      filters.designation === "district" ? "Historic district"
+        : filters.designation === "nrhp" ? "National Register"
+          : undefined;
+  return {
+    era: filters.era ? eraNames[filters.era] : undefined,
+    status: filters.status ? statusGroupNames[filters.status] : undefined,
+    style,
+    architect: filters.arch ? architectNames[filters.arch] : undefined,
+    designation,
+  };
+  }, [architectNames, filters.arch, filters.designation, filters.era, filters.status, filters.style, filters.styleRec, filters.styleSlug, styleNames]);
 
   const chips = useMemo(
     () => filterChipsFromState(filters, filterLabels),
@@ -857,6 +870,11 @@ export function AtlasHomeClient({
       openFilters(sheet);
       return;
     }
+    const chip = chips.find((row) => row.id === id);
+    if (chip && filterChipHasActiveValue(chip, filters)) {
+      applyFilters(clearAtlasFilterChip(filters, id));
+      return;
+    }
     openFilters(sheet);
   };
 
@@ -872,8 +890,10 @@ export function AtlasHomeClient({
     <div className="atlas-home-shell">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {activeFilters
-          ? `${facetToggles.total.toLocaleString("en-US")} buildings match the current filters. ${inView.count.toLocaleString("en-US")} are in view.`
-          : `${inView.count.toLocaleString("en-US")} buildings in view.`}
+          ? `${buildingsMatchCountLabel(facetToggles.total)} the current filters. ${inView.count.toLocaleString("en-US")} are in view.`
+          : inView.count === 1
+            ? "1 building in view."
+            : `${inView.count.toLocaleString("en-US")} buildings in view.`}
       </div>
       <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
         <FilterPanel
