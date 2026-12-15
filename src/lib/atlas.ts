@@ -16,7 +16,12 @@ export type AtlasPoint = {
   hasPhoto: boolean;
   borough: string | null;
   era: string | null;
+  /** Normalized keys from parsed styles and LPC recorded style (map style facet). */
   styleKeys: string[];
+  /** First `architecture.styles` entry as recorded (style index pages). */
+  recordedStyles: string[];
+  /** keyOf the primary displayed style label (buildings index style filter). */
+  primaryStyleKey: string | null;
   architectKey: string | null;
   landmark: boolean;
 };
@@ -146,6 +151,19 @@ function architectCredits(record: Building): DesignerCredit[] {
 function primaryArchitectKey(record: Building): string | null {
   const credit = architectCredits(record)[0];
   return credit ? architectKeyForName(credit.name) : null;
+}
+
+function recordedStylesFor(record: Building): string[] {
+  return record.architecture?.styles ?? [];
+}
+
+function primaryStyleKeyFor(record: Building): string | null {
+  const raw = record.architecture?.styles?.[0];
+  if (!raw) return null;
+  const parsed = parseStyles(raw)[0];
+  if (!parsed) return null;
+  const key = keyOf(parsed.name);
+  return key || null;
 }
 
 function styleKeysFor(record: Building): string[] {
@@ -394,6 +412,8 @@ export function buildAtlas() {
     borough: record.borough,
     era: record.era,
     styleKeys: styleKeysFor(record),
+    recordedStyles: recordedStylesFor(record),
+    primaryStyleKey: primaryStyleKeyFor(record),
     architectKey: primaryArchitectKey(record),
     landmark: isLandmark(record.id),
   }));

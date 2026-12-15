@@ -107,7 +107,7 @@ export function FilterPanel({
           title="Style"
           options={styles}
           value={filters.style}
-          onPick={(style) => onChange({ ...filters, style })}
+          onPick={(style) => onChange({ ...filters, style, styleRec: "", styleSlug: "" })}
         />
         <FacetSection
           title="Architect"

@@ -89,7 +89,12 @@ export function filterChipsFromState(
   return [
     { id: "borough", label: "Borough", active: Boolean(filters.borough), valueLabel: filters.borough || undefined },
     { id: "era", label: "Era", active: Boolean(filters.era), valueLabel: labels.era },
-    { id: "style", label: "Style", active: Boolean(filters.style), valueLabel: labels.style },
+    {
+      id: "style",
+      label: "Style",
+      active: Boolean(filters.style || filters.styleRec || filters.styleSlug),
+      valueLabel: labels.style,
+    },
     { id: "arch", label: "Architect", active: Boolean(filters.arch), valueLabel: labels.architect },
     { id: "landmark", label: "Landmark", active: filters.landmark },
     { id: "photo", label: "Has photo", active: filters.photo },

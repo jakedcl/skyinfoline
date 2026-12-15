@@ -184,11 +184,19 @@ export function AtlasHomeClient({
     }),
   );
 
-  const filterLabels = useMemo(() => ({
-    era: filters.era ? eraNames[filters.era] : undefined,
-    style: filters.style ? styleNames[filters.style] : undefined,
-    architect: filters.arch ? architectNames[filters.arch] : undefined,
-  }), [architectNames, filters.arch, filters.era, filters.style, styleNames]);
+  const filterLabels = useMemo(() => {
+    let style: string | undefined;
+    if (filters.styleRec) style = filters.styleRec;
+    else if (filters.styleSlug) {
+      const key = filters.styleSlug.replace(/-/g, " ");
+      style = styleNames[key] ?? filters.styleSlug;
+    } else if (filters.style) style = styleNames[filters.style];
+    return {
+      era: filters.era ? eraNames[filters.era] : undefined,
+      style,
+      architect: filters.arch ? architectNames[filters.arch] : undefined,
+    };
+  }, [architectNames, filters.arch, filters.era, filters.style, filters.styleRec, filters.styleSlug, styleNames]);
 
   const chips = useMemo(
     () => filterChipsFromState(filters, filterLabels),

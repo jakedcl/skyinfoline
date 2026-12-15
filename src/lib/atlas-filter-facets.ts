@@ -13,7 +13,11 @@ function matchesExcept(
   const trial = { ...filters };
   if (skip === "landmark") trial.landmark = false;
   else if (skip === "photo") trial.photo = false;
-  else trial[skip] = "";
+  else if (skip === "style") {
+    trial.style = "";
+    trial.styleRec = "";
+    trial.styleSlug = "";
+  } else trial[skip] = "";
   return pointMatchesFilters(point, trial);
 }
 

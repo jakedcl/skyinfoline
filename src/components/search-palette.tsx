@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import type { AtlasSearchPublicPayload } from "@/lib/atlas";
+import { EMPTY_ATLAS_FILTERS } from "@/lib/atlas-filters";
 import { atlasHomePath } from "@/lib/atlas-selection-url";
 import { searchAtlasIndex, type AtlasSearchHit } from "@/lib/atlas-search";
 import { buildingPath, explorePath } from "@/lib/presentation";
@@ -83,12 +84,12 @@ export function SearchPalette({ open, onClose }: Props) {
         return;
       }
       window.location.assign(atlasHomePath({
-        filters: { borough: "", era: "", style: "", arch: hit.key, landmark: false, photo: false },
+        filters: { ...EMPTY_ATLAS_FILTERS, arch: hit.key },
       }));
       return;
     }
     window.location.assign(atlasHomePath({
-      filters: { borough: "", era: "", style: hit.key, arch: "", landmark: false, photo: false },
+      filters: { ...EMPTY_ATLAS_FILTERS, style: hit.key },
     }));
   }, [onClose]);
 

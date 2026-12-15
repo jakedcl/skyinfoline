@@ -7,7 +7,7 @@ import {
   type BuildingsIndexSort,
 } from "@/lib/buildings-index";
 import { buildingPath } from "@/lib/presentation";
-import { mapHomePathFromBuildingsFilters } from "@/lib/buildings-index";
+import { atlasHomePath } from "@/lib/atlas-selection-url";
 
 function dash(value: string | number | null | undefined) {
   if (value == null || value === "" || value === 0) return "—";
@@ -81,7 +81,7 @@ export function BuildingsIndexTable({
               <td>{dash(row.landmark)}</td>
               <td>{dash(row.photos || null)}</td>
               <td>
-                <Link href={mapHomePathFromBuildingsFilters({ ...filters, q: row.name })} className="ref-map-link">
+                <Link href={atlasHomePath({ sel: row.id })} className="ref-map-link">
                   Map
                 </Link>
               </td>
@@ -113,7 +113,7 @@ export function BuildingsIndexCards({
             <Link href={buildingPath(row.id, back)}>
               <strong>{row.name}</strong>
             </Link>
-            <Link href={mapHomePathFromBuildingsFilters({ ...filters, q: row.name })} className="ref-map-link">
+            <Link href={atlasHomePath({ sel: row.id })} className="ref-map-link">
               Map
             </Link>
           </div>

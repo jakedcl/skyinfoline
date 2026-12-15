@@ -1,5 +1,6 @@
 import { designationNames, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
+  atlasKeyFromSlug,
   atlasSlugFromKey,
   completionLabel,
   completionYear,
@@ -164,12 +165,9 @@ export function mapHomePathFromBuildingsFilters(filters: BuildingsIndexFilters) 
   const params: Record<string, string> = {};
   if (filters.borough) params.borough = filters.borough;
   if (filters.era) params.era = filters.era;
-  if (filters.status) params.status = filters.status;
-  if (filters.designation) params.designation = filters.designation;
-  if (filters.style) params.style = filters.style;
-  if (filters.architect) params.architect = filters.architect;
-  if (filters.photo) params.photo = filters.photo;
-  if (filters.q) params.q = filters.q;
+  if (filters.style) params.styleSlug = filters.style;
+  if (filters.architect) params.arch = atlasKeyFromSlug(filters.architect);
+  if (filters.photo === "yes") params.photo = "1";
   return mapHomePath(params);
 }
 

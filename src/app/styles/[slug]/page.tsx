@@ -54,7 +54,7 @@ export default async function StylePage({ params }: Props) {
         {range ? ` · completed ${range}` : ""}
       </p>
       <p>
-        <Link className="text-link" href={mapHomePathForStyle(style.key)}>
+        <Link className="text-link" href={mapHomePathForStyle(style.name)}>
           Show on the 3D map
         </Link>
       </p>

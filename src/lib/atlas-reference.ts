@@ -40,8 +40,8 @@ export function mapHomePathForArchitect(architectKey: string) {
   return mapHomePath({ arch: architectKey });
 }
 
-export function mapHomePathForStyle(styleKey: string) {
-  return mapHomePath({ style: styleKey });
+export function mapHomePathForStyle(styleName: string) {
+  return mapHomePath({ styleRec: styleName });
 }
 
 export function mapHomePathForEra(eraKey: string) {
