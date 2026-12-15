@@ -50,27 +50,3 @@ export function serializeAtlasCamera(camera: AtlasCamera) {
     Math.round(camera.bearing),
   ].join(",");
 }
-
-/** Web-Mercator viewport bounds (accounts for pitch by scaling the lat span). */
-export function boundsForCamera(
-  camera: AtlasCamera,
-  widthPx: number,
-  heightPx: number,
-): { west: number; south: number; east: number; north: number } {
-  const scale = 256 * 2 ** camera.zoom;
-  const lngSpan = (360 / scale) * widthPx * 0.5;
-  const latRad = (camera.lat * Math.PI) / 180;
-  const latSpan =
-    ((360 / scale) * heightPx * 0.5) / Math.cos(latRad) *
-    (1 + Math.min(camera.pitch, 60) / 90);
-  return {
-    west: camera.lng - lngSpan,
-    east: camera.lng + lngSpan,
-    south: camera.lat - latSpan,
-    north: camera.lat + latSpan,
-  };
-}
-
-export function pointInBounds(lng: number, lat: number, bounds: ReturnType<typeof boundsForCamera>) {
-  return lng >= bounds.west && lng <= bounds.east && lat >= bounds.south && lat <= bounds.north;
-}
