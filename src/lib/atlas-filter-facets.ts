@@ -13,6 +13,7 @@ function matchesExcept(
   const trial = { ...filters };
   if (skip === "landmark") trial.landmark = false;
   else if (skip === "photo") trial.photo = false;
+  else if (skip === "photoNo") trial.photoNo = false;
   else if (skip === "style") {
     trial.style = "";
     trial.styleRec = "";

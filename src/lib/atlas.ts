@@ -4,6 +4,7 @@ import {
   getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings,
 } from "./catalog";
 import { officialFactsFor } from "./official-facts";
+import { statusGroups } from "./presentation";
 import { normalize, normalizeAddress } from "./search-text";
 import type { Building } from "./types";
 import { keyOf, parseDesigners, parseStyles, type DesignerCredit } from "./vocab-normalize";
@@ -24,6 +25,12 @@ export type AtlasPoint = {
   primaryStyleKey: string | null;
   architectKey: string | null;
   landmark: boolean;
+  designationDistrict: boolean;
+  designationNrhp: boolean;
+  /** Buildings index status group: standing | lost | projects | other. */
+  statusGroup: keyof typeof statusGroups | "other";
+  /** Normalized name and aliases for buildings-index `q` substring search. */
+  searchParts: string[];
 };
 
 export type AtlasCounts = {
@@ -113,6 +120,30 @@ function isLandmark(id: string) {
   return officialFactsFor(id).some((fact) =>
     fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District",
   );
+}
+
+function designationFlags(id: string) {
+  let district = false;
+  let nrhp = false;
+  for (const fact of officialFactsFor(id)) {
+    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") district = true;
+    if (fact.field === "nrhp_listing") nrhp = true;
+  }
+  return { district, nrhp };
+}
+
+function statusGroupFor(record: Building): keyof typeof statusGroups | "other" {
+  const status = record.status?.value ?? "unknown";
+  for (const [group, values] of Object.entries(statusGroups)) {
+    if ((values as readonly string[]).includes(status)) return group as keyof typeof statusGroups;
+  }
+  return "other";
+}
+
+function searchPartsFor(record: Building): string[] {
+  const parts = [normalize(record.canonical_name)];
+  for (const alias of record.aliases ?? []) parts.push(normalize(alias.name));
+  return parts;
 }
 
 function yearFor(record: Building): number | null {
@@ -403,20 +434,27 @@ export function buildAtlas() {
     withPhotos,
   };
 
-  const points: AtlasPoint[] = located.map(({ record, lng, lat }) => ({
-    id: record.id,
-    lng,
-    lat,
-    roofFt: roofHeightFeet(record),
-    hasPhoto: getBuildingPhotos(record.id).length > 0,
-    borough: record.borough,
-    era: record.era,
-    styleKeys: styleKeysFor(record),
-    recordedStyles: recordedStylesFor(record),
-    primaryStyleKey: primaryStyleKeyFor(record),
-    architectKey: primaryArchitectKey(record),
-    landmark: isLandmark(record.id),
-  }));
+  const points: AtlasPoint[] = located.map(({ record, lng, lat }) => {
+    const designations = designationFlags(record.id);
+    return {
+      id: record.id,
+      lng,
+      lat,
+      roofFt: roofHeightFeet(record),
+      hasPhoto: getBuildingPhotos(record.id).length > 0,
+      borough: record.borough,
+      era: record.era,
+      styleKeys: styleKeysFor(record),
+      recordedStyles: recordedStylesFor(record),
+      primaryStyleKey: primaryStyleKeyFor(record),
+      architectKey: primaryArchitectKey(record),
+      landmark: isLandmark(record.id),
+      designationDistrict: designations.district,
+      designationNrhp: designations.nrhp,
+      statusGroup: statusGroupFor(record),
+      searchParts: searchPartsFor(record),
+    };
+  });
 
   const pointIds = new Set(points.map((p) => p.id));
   if (pointIds.size !== points.length) throw new Error("Atlas points contain a duplicate building id.");

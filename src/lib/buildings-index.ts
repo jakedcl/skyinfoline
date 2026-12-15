@@ -163,11 +163,16 @@ export function buildingsIndexPath(filters: BuildingsIndexFilters & { sort?: str
 
 export function mapHomePathFromBuildingsFilters(filters: BuildingsIndexFilters) {
   const params: Record<string, string> = {};
+  if (filters.q) params.q = filters.q;
   if (filters.borough) params.borough = filters.borough;
   if (filters.era) params.era = filters.era;
+  if (filters.status) params.status = filters.status;
+  if (filters.designation === "landmark") params.lm = "1";
+  else if (filters.designation) params.designation = filters.designation;
   if (filters.style) params.styleSlug = filters.style;
   if (filters.architect) params.arch = atlasKeyFromSlug(filters.architect);
   if (filters.photo === "yes") params.photo = "1";
+  if (filters.photo === "no") params.photo = "0";
   return mapHomePath(params);
 }
 
