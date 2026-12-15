@@ -8,10 +8,10 @@ import { useAtlasSearch } from "@/components/atlas-search-provider";
 
 const navItems = [
   { id: "map", label: "Map", href: "/", link: true },
-  { id: "buildings", label: "Buildings", href: "/explore", link: true },
-  { id: "architects", label: "Architects", link: false },
-  { id: "styles", label: "Styles", link: false },
-  { id: "eras", label: "Eras", link: false },
+  { id: "buildings", label: "Buildings", href: "/buildings", link: true },
+  { id: "architects", label: "Architects", href: "/architects", link: true },
+  { id: "styles", label: "Styles", href: "/styles", link: true },
+  { id: "eras", label: "Eras", href: "/eras", link: true },
 ] as const;
 
 function Wordmark() {
@@ -25,14 +25,21 @@ function Wordmark() {
 
 function SiteHeaderNav() {
   const pathname = usePathname();
-  const onExplore = pathname === "/explore" || pathname.startsWith("/explore/");
   const onMapHome = pathname === "/";
+  const onBuildingsIndex = pathname === "/buildings" || pathname.startsWith("/buildings/");
+  const onArchitects = pathname === "/architects" || pathname.startsWith("/architects/");
+  const onStyles = pathname === "/styles" || pathname.startsWith("/styles/");
+  const onEras = pathname === "/eras" || pathname.startsWith("/eras/");
 
   return (
     <nav className="site-header-nav" aria-label="Main navigation">
       {navItems.map((item) => {
         const current =
-          item.id === "map" ? onMapHome : item.id === "buildings" ? onExplore : false;
+          item.id === "map" ? onMapHome :
+            item.id === "buildings" ? onBuildingsIndex :
+              item.id === "architects" ? onArchitects :
+                item.id === "styles" ? onStyles :
+                  item.id === "eras" ? onEras : false;
 
         if (item.link && "href" in item) {
           return (
@@ -47,11 +54,7 @@ function SiteHeaderNav() {
           );
         }
 
-        return (
-          <span key={item.id} className="site-header-nav-disabled" aria-disabled="true">
-            {item.label}
-          </span>
-        );
+        return null;
       })}
     </nav>
   );
