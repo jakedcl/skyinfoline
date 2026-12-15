@@ -24,6 +24,12 @@ export const statusGroups = {
   other: ["unknown", "ruins"],
 } as const;
 
+export const designationNames: Record<string, string> = {
+  landmark: "Individual or interior landmark",
+  district: "In a historic district",
+  nrhp: "National Register of Historic Places",
+};
+
 export const statusGroupNames = {
   standing: "Standing",
   lost: "Demolished or destroyed",
@@ -59,6 +65,17 @@ export function statusTone(status: string) {
 export function humanize(value: string) {
   const text = value.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export const notYetRecorded = "Not yet recorded";
+
+/** Prefer readable title case when the catalog name is shouting in all caps. */
+export function displayBuildingName(name: string) {
+  if (name !== name.toUpperCase() || name.length < 4) return name;
+  return name
+    .toLowerCase()
+    .replace(/(?:^|[\s/(-])[a-z]/g, (letter) => letter.toUpperCase())
+    .replace(/\b(Nyc|Lp|Llp)\b/g, (word) => word.toUpperCase());
 }
 
 // A numbered street that follows a house number or a direction, as in "338 5 Avenue".

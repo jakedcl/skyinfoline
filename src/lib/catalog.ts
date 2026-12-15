@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, officialFactsFor } from "./official-facts";
-import { displayAddress, showDate, statusGroups } from "./presentation";
+import { boroughs, designationNames, displayAddress, eraNames, showDate, statusGroupNames, statusGroups } from "./presentation";
+import type { SearchFilters } from "./search-types";
 import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
 import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
@@ -84,7 +85,7 @@ function relatedAddress(building: Building) {
   )?.text ?? null;
 }
 
-function summarize(building: Building, matchedAlias?: string): BuildingSummary {
+export function buildingSummary(building: Building, matchedAlias?: string): BuildingSummary {
   const address = building.addresses?.[0]?.text ?? relatedAddress(building);
   const date = building.dates?.opening ?? building.dates?.completion ?? building.dates?.construction;
   return {
@@ -158,13 +159,221 @@ function compareBuildings(a: Building, b: Building) {
 }
 
 
-export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
+export type { SearchFilters } from "./search-types";
 
-export const designationNames: Record<string, string> = {
-  landmark: "Individual or interior landmark",
-  district: "In a historic district",
-  nrhp: "National Register of Historic Places",
+export const catalogBuildingCount = publicBuildings.length;
+
+export function buildingHasPhoto(id: string) {
+  return buildingPhotos.has(id);
+}
+
+export function leadPhotoPath(id: string) {
+  return buildingPhotos.get(id)?.[0]?.path ?? null;
+}
+
+function stylesForRecord(record: Building) {
+  const fromArch = record.architecture?.styles ?? [];
+  const fromFacts = officialFactsFor(record.id)
+    .filter((fact) => fact.field === "style" && typeof fact.value === "string")
+    .map((fact) => fact.value as string);
+  return [...new Set([...fromArch, ...fromFacts])];
+}
+
+function architectsForRecord(record: Building) {
+  const people = (record.people ?? [])
+    .filter((person) => person.role.includes("architect") || person.role.includes("builder"))
+    .map((person) => person.name);
+  const recorded = officialFactsFor(record.id)
+    .filter((fact) => fact.field === "architect_as_recorded" && typeof fact.value === "string")
+    .map((fact) => fact.value as string);
+  return [...new Set([...people, ...recorded])];
+}
+
+function passesFilters(entry: Searchable, filters: SearchFilters, options?: { omit?: keyof SearchFilters }) {
+  const { record } = entry;
+  const statusFilter = statusGroups[filters.status as keyof typeof statusGroups] as readonly string[] | undefined;
+  if (options?.omit !== "borough" && filters.borough && filters.borough !== record.borough) return false;
+  if (options?.omit !== "era" && filters.era && filters.era !== record.era) return false;
+  if (options?.omit !== "designation" && filters.designation && !entry.designations.has(filters.designation)) return false;
+  if (options?.omit !== "type" && filters.type && filters.type !== typeGroup(record.architecture?.building_type)) return false;
+  if (options?.omit !== "status" && statusFilter && !statusFilter.includes(record.status?.value ?? "unknown")) return false;
+  if (options?.omit !== "photos" && filters.photos === "1" && !buildingPhotos.has(record.id)) return false;
+  if (options?.omit !== "style" && filters.style) {
+    const wanted = normalize(filters.style);
+    if (!stylesForRecord(record).some((style) => normalize(style) === wanted)) return false;
+  }
+  if (options?.omit !== "architect" && filters.architect) {
+    const wanted = normalize(filters.architect);
+    if (!architectsForRecord(record).some((name) => normalize(name) === wanted)) return false;
+  }
+  return true;
+}
+
+const styleCounts = new Map<string, number>();
+const architectCounts = new Map<string, number>();
+for (const record of publicBuildings) {
+  for (const style of stylesForRecord(record)) {
+    styleCounts.set(style, (styleCounts.get(style) ?? 0) + 1);
+  }
+  for (const architect of architectsForRecord(record)) {
+    architectCounts.set(architect, (architectCounts.get(architect) ?? 0) + 1);
+  }
+}
+
+export const popularStyles = [...styleCounts.entries()]
+  .sort((a, b) => b[1] - a[1] || names.compare(a[0], b[0]))
+  .map(([name, count]) => ({ name, count }));
+
+export const popularArchitects = [...architectCounts.entries()]
+  .sort((a, b) => b[1] - a[1] || names.compare(a[0], b[0]))
+  .map(([name, count]) => ({ name, count }));
+
+function matchingEntries(filters: SearchFilters, omit?: keyof SearchFilters) {
+  return searchable.filter((entry) => passesFilters(entry, filters, omit ? { omit } : undefined));
+}
+
+export function filterFacetCounts(filters: SearchFilters) {
+  const base = matchingEntries(filters);
+  return {
+    boroughs: boroughs.map((id) => ({
+      id,
+      label: id,
+      count: matchingEntries(filters, "borough").filter((entry) => entry.record.borough === id).length,
+    })),
+    eras: Object.entries(eraNames).map(([id, label]) => ({
+      id,
+      label,
+      count: matchingEntries(filters, "era").filter((entry) => entry.record.era === id).length,
+    })),
+    styles: popularStyles.slice(0, 24).map(({ name }) => ({
+      id: name,
+      label: name,
+      count: matchingEntries(filters, "style").filter((entry) =>
+        stylesForRecord(entry.record).some((style) => normalize(style) === normalize(name)),
+      ).length,
+    })),
+    designations: Object.entries(designationNames).map(([id, label]) => ({
+      id,
+      label,
+      count: matchingEntries(filters, "designation").filter((entry) => entry.designations.has(id)).length,
+    })),
+    statuses: Object.entries(statusGroupNames).map(([id, label]) => ({
+      id,
+      label,
+      count: matchingEntries(filters, "status").filter((entry) => {
+        const group = statusGroups[id as keyof typeof statusGroups] as readonly string[] | undefined;
+        return group?.includes(entry.record.status?.value ?? "unknown");
+      }).length,
+    })),
+    types: availableTypes.map((id) => ({
+      id,
+      label: id,
+      count: matchingEntries(filters, "type").filter((entry) =>
+        typeGroup(entry.record.architecture?.building_type) === id,
+      ).length,
+    })),
+    photos: {
+      with: base.filter((entry) => buildingPhotos.has(entry.record.id)).length,
+      without: base.filter((entry) => !buildingPhotos.has(entry.record.id)).length,
+    },
+  };
+}
+
+function distanceMeters(a: Building, b: Building) {
+  const p = a.spatial?.point;
+  const q = b.spatial?.point;
+  if (!p || !q) return Number.POSITIVE_INFINITY;
+  return Math.hypot((p.lat - q.lat) * 111_000, (p.lon - q.lon) * 84_000);
+}
+
+function rankByPhotoThenFame(records: Building[]) {
+  return [...records].sort((a, b) => {
+    const photoDelta = Number(buildingPhotos.has(b.id)) - Number(buildingPhotos.has(a.id));
+    return photoDelta || compareBuildings(a, b);
+  });
+}
+
+export function nearbyBuildings(record: Building, limit = 8) {
+  return publicBuildings
+    .filter((other) => other.id !== record.id)
+    .map((other) => ({ record: other, meters: distanceMeters(record, other) }))
+    .filter((item) => Number.isFinite(item.meters))
+    .sort((a, b) => a.meters - b.meters)
+    .slice(0, limit);
+}
+
+export function buildingsWithStyle(style: string, limit = 12) {
+  const wanted = normalize(style);
+  return rankByPhotoThenFame(
+    publicBuildings.filter((record) => stylesForRecord(record).some((value) => normalize(value) === wanted)),
+  ).slice(0, limit);
+}
+
+export function buildingsByArchitect(architect: string, limit = 12) {
+  const wanted = normalize(architect);
+  return rankByPhotoThenFame(
+    publicBuildings.filter((record) => architectsForRecord(record).some((value) => normalize(value) === wanted)),
+  ).slice(0, limit);
+}
+
+export function primaryStyleFor(record: Building) {
+  return stylesForRecord(record)[0] ?? null;
+}
+
+export function primaryArchitectFor(record: Building) {
+  return architectsForRecord(record)[0] ?? null;
+}
+
+export type CommandSearchResult = {
+  buildings: BuildingSummary[];
+  architects: { name: string; count: number }[];
 };
+
+export function commandSearch(query: string, limit = 8): CommandSearchResult {
+  const matches = searchBuildings({
+    q: query, borough: "", status: "", era: "", type: "", designation: "", style: "", photos: "", architect: "",
+  });
+  const buildings = searchResults(matches.slice(0, limit));
+  const normalized = normalize(query);
+  const architects = !normalized ? [] : popularArchitects
+    .filter((item) => normalize(item.name).includes(normalized))
+    .slice(0, 6);
+  return { buildings, architects };
+}
+
+export function photoFeaturedBuildings(limit = 12) {
+  return publicBuildings
+    .filter((record) => buildingPhotos.has(record.id))
+    .sort(compareBuildings)
+    .slice(0, limit)
+    .map((record) => ({ ...buildingSummary(record), photoPath: leadPhotoPath(record.id) }));
+}
+
+export function photoBuildingsForEra(era: string, limit = 6) {
+  return publicBuildings
+    .filter((record) => record.era === era && buildingPhotos.has(record.id))
+    .sort(compareBuildings)
+    .slice(0, limit)
+    .map((record) => ({ ...buildingSummary(record), photoPath: leadPhotoPath(record.id)! }));
+}
+
+export function photoBuildingsForStyle(style: string, limit = 6) {
+  const wanted = normalize(style);
+  return publicBuildings
+    .filter((record) =>
+      buildingPhotos.has(record.id) && stylesForRecord(record).some((value) => normalize(value) === wanted),
+    )
+    .sort(compareBuildings)
+    .slice(0, limit)
+    .map((record) => ({ ...buildingSummary(record), photoPath: leadPhotoPath(record.id)! }));
+}
+
+export function enrichSummaries(summaries: BuildingSummary[]) {
+  return summaries.map((building) => ({
+    ...building,
+    photoPath: leadPhotoPath(building.id),
+  }));
+}
 
 // Which official designations a building carries, from public-record facts (empty in local builds without them).
 function designationsFor(id: string) {
@@ -184,15 +393,8 @@ export const availableTypes = typeGroups.filter((group) => usedTypes.has(group))
 export function searchBuildings(filters: SearchFilters) {
   const query = normalize(filters.q);
   const addressQuery = normalizeAddress(filters.q);
-  const statusFilter = statusGroups[filters.status as keyof typeof statusGroups] as readonly string[] | undefined;
 
-  const filtered = searchable.filter((entry) => { const { record } = entry; return (
-    (!filters.borough || filters.borough === record.borough) &&
-    (!filters.era || filters.era === record.era) &&
-    (!filters.designation || entry.designations.has(filters.designation)) &&
-    (!filters.type || filters.type === typeGroup(record.architecture?.building_type)) &&
-    (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown"))); },
-  );
+  const filtered = searchable.filter((entry) => passesFilters(entry, filters, undefined));
   let matches = filtered.flatMap((entry) => {
     const match = score(entry, query, addressQuery);
     return match.rank ? [{ record: entry.record, ...match }] : [];
@@ -209,7 +411,7 @@ export function searchBuildings(filters: SearchFilters) {
 }
 
 export function searchResults(matches: ReturnType<typeof searchBuildings>) {
-  return matches.map(({ record, alias }) => summarize(record, alias));
+  return matches.map(({ record, alias }) => buildingSummary(record, alias));
 }
 
 function mappedRoofHeightFeet(record: Building): number {
@@ -329,7 +531,7 @@ const featuredNames = [
 
 export const featuredBuildings = featuredNames.flatMap((name) => {
   const record = publicBuildings.find((building) => building.canonical_name === name);
-  return record ? [summarize(record)] : [];
+  return record ? [buildingSummary(record)] : [];
 });
 
 export const boroughCounts = new Map(
@@ -355,7 +557,7 @@ export function getSkyline() {
       const targets = observation.targets.flatMap((target) => {
         const building = buildingsById.get(target.entity_id);
         if (!building || !target.image_box) return [];
-        return [{ ...target, image_box: target.image_box, building: summarize(building) }];
+        return [{ ...target, image_box: target.image_box, building: buildingSummary(building) }];
       });
       if (targets.length && observation.media) return { viewpoint, observation, media: observation.media, targets };
     }

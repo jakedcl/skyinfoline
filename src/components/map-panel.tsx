@@ -101,7 +101,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
 
     void import("maplibre-gl").then((maplibre) => {
       if (cancelled) return;
-      maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
+      maplibre.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
       const first = markers.features[0];
       const storageKey = back ? "skyinfoline-map:" + back : null;
       const saved = storageKey ? readCamera(storageKey) : null;
@@ -211,6 +211,7 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
       };
 
       map.on("style.load", layerReady);
+      map.on("load", layerReady);
 
       if (storageKey) {
         map.on("moveend", () => {
