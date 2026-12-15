@@ -10,7 +10,7 @@ import {
   mapHomePathForEra,
   referenceBuildingCards,
   resolveEra,
-  yearRangeLabel,
+  yearRangeForBuildingIds,
 } from "@/lib/atlas-reference";
 import { pageMetadata } from "@/lib/site-metadata";
 
@@ -37,7 +37,7 @@ export default async function EraPage({ params }: Props) {
   if (!era) notFound();
 
   const cards = referenceBuildingCards(era.buildingIds);
-  const range = yearRangeLabel(cards);
+  const range = yearRangeForBuildingIds(era.buildingIds);
   const neighbors = eraNeighbors(era.key);
   const tallest = eraTallestWithPhotos(era.buildingIds);
   const styles = eraStyleBreakdown(era.buildingIds);
@@ -58,7 +58,6 @@ export default async function EraPage({ params }: Props) {
         <Link className="text-link" href={mapHomePathForEra(era.key)}>
           Show on the 3D map
         </Link>
-        <span className="ref-note"> (map home filters arrive in Atlas Reference phase 2)</span>
       </p>
 
       <nav className="ref-related-nav" aria-label="Adjacent eras">

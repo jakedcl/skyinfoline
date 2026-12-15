@@ -9,7 +9,7 @@ import {
   referenceBuildingCards,
   resolveArchitect,
   similarNamedArchitects,
-  yearRangeLabel,
+  yearRangeForBuildingIds,
 } from "@/lib/atlas-reference";
 import { pageMetadata } from "@/lib/site-metadata";
 
@@ -36,7 +36,7 @@ export default async function ArchitectPage({ params }: Props) {
   if (!architect) notFound();
 
   const cards = referenceBuildingCards(architect.buildingIds);
-  const range = yearRangeLabel(cards);
+  const range = yearRangeForBuildingIds(architect.buildingIds);
   const spellings = architectRecordedSpellings(architect.key, architect.buildingIds);
   const similar = similarNamedArchitects(architect.name, architect.key);
   const back = architectPath(slug);
@@ -56,7 +56,6 @@ export default async function ArchitectPage({ params }: Props) {
         <Link className="text-link" href={mapHomePathForArchitect(architect.key)}>
           Show on the 3D map
         </Link>
-        <span className="ref-note"> (map home filters arrive in Atlas Reference phase 2)</span>
       </p>
 
       {spellings.length > 0 && (

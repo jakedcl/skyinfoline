@@ -10,14 +10,14 @@ import {
   styleIndex,
   stylePath,
   styleYearAxis,
-  yearRangeLabel,
+  yearRangeForBuildingIds,
 } from "@/lib/atlas-reference";
 import { pageMetadata } from "@/lib/site-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateStaticParams() {
-  return styleIndex().map((item) => ({ slug: item.slug }));
+  return styleIndex().filter((item) => item.count > 0).map((item) => ({ slug: item.slug }));
 }
 
 export async function generateMetadata({ params }: Props) {
@@ -37,7 +37,7 @@ export default async function StylePage({ params }: Props) {
   if (!style) notFound();
 
   const cards = referenceBuildingCards(style.buildingIds);
-  const range = yearRangeLabel(cards);
+  const range = yearRangeForBuildingIds(style.buildingIds);
   const axis = styleYearAxis(style.key, style.buildingIds);
   const related = relatedStyleLinks(style.key);
   const back = stylePath(slug);
@@ -57,7 +57,6 @@ export default async function StylePage({ params }: Props) {
         <Link className="text-link" href={mapHomePathForStyle(style.key)}>
           Show on the 3D map
         </Link>
-        <span className="ref-note"> (map home filters arrive in Atlas Reference phase 2)</span>
       </p>
 
       {(related.prev || related.next) && (

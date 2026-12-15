@@ -1,26 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { atlasDerived, atlasSearch, buildAtlas } from "./atlas";
 import { getBuilding, getBuildingPhotos } from "./catalog";
 import { officialFactsFor } from "./official-facts";
 import { eraNames, showDate } from "./presentation";
 import type { Building } from "./types";
-import { keyOf, parseDesigners, parseStyles } from "./vocab-normalize";
-
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-const architectAliasMap = (() => {
-  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
-  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
-  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: { alias: string; canonical: string }[] };
-  return new Map(json.entries.map((row) => [keyOf(row.alias), row.canonical]));
-})();
-
-function architectKeyForRawName(name: string) {
-  const canonical = architectAliasMap.get(keyOf(name)) ?? name;
-  return keyOf(canonical);
-}
+import { parseStyles } from "./vocab-normalize";
 
 export function atlasSlugFromKey(key: string) {
   return key.replace(/\s+/g, "-");
@@ -44,7 +27,6 @@ export function stylePath(slug: string) {
   return `/styles/${slug}`;
 }
 
-/** Map home filter query (phase 2 map will interpret these). */
 export function mapHomePath(filters: Record<string, string>) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
@@ -96,12 +78,15 @@ export function architectIndex(): ArchitectIndexEntry[] {
 }
 
 export function styleIndex(): StyleIndexEntry[] {
-  return atlasSearch().styles.map((item) => ({
-    key: item.key,
-    slug: atlasSlugFromKey(item.key),
-    name: item.name,
-    count: item.buildingIds.length,
-  }));
+  return atlasSearch().styles.map((item) => {
+    const pageIds = stylePageBuildingIds(item.name, item.buildingIds);
+    return {
+      key: item.key,
+      slug: atlasSlugFromKey(item.key),
+      name: item.name,
+      count: pageIds.length,
+    };
+  });
 }
 
 export function eraIndex(): EraIndexEntry[] {
@@ -120,7 +105,10 @@ export function resolveArchitect(slug: string) {
 
 export function resolveStyle(slug: string) {
   const key = atlasKeyFromSlug(slug);
-  return atlasSearch().styles.find((item) => item.key === key) ?? null;
+  const item = atlasSearch().styles.find((row) => row.key === key);
+  if (!item) return null;
+  const buildingIds = stylePageBuildingIds(item.name, item.buildingIds);
+  return { key: item.key, name: item.name, buildingIds };
 }
 
 export function resolveEra(slug: string) {
@@ -215,6 +203,30 @@ export function referenceBuildingCards(ids: string[]) {
   return cards;
 }
 
+function recordedYearBounds(record: Building) {
+  const years: number[] = [];
+  const date = record.dates?.completion ?? record.dates?.opening ?? record.dates?.construction ?? record.dates?.start;
+  if (!date) return years;
+  for (const part of [date.start, date.end]) {
+    if (!part) continue;
+    const year = Number.parseInt(part.slice(0, 4), 10);
+    if (Number.isFinite(year)) years.push(year);
+  }
+  return years;
+}
+
+export function yearRangeForBuildingIds(buildingIds: string[]) {
+  const years: number[] = [];
+  for (const id of buildingIds) {
+    const record = getBuilding(id);
+    if (record) years.push(...recordedYearBounds(record));
+  }
+  if (!years.length) return null;
+  const min = Math.min(...years);
+  const max = Math.max(...years);
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
 export function yearRangeLabel(cards: ReferenceBuildingCard[]) {
   const years = cards.map((c) => c.yearSort).filter((y): y is number => y != null);
   if (!years.length) return null;
@@ -223,32 +235,35 @@ export function yearRangeLabel(cards: ReferenceBuildingCard[]) {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-/** Counts of each recorded architect spelling across buildings in a group. */
-export function architectRecordedSpellings(architectKey: string, buildingIds: string[]) {
+/** Verbatim architect strings from catalog people (and LPC architect_as_recorded) on grouped buildings. */
+export function architectRecordedSpellings(_architectKey: string, buildingIds: string[]) {
   const counts = new Map<string, number>();
   for (const id of buildingIds) {
     const record = getBuilding(id);
     if (!record) continue;
     for (const person of record.people ?? []) {
-      if (!person.name?.trim()) continue;
-      for (const credit of parseDesigners(person.name)) {
-        const raw = credit.name.trim();
-        if (!raw || architectKeyForRawName(raw) !== architectKey) continue;
-        counts.set(raw, (counts.get(raw) ?? 0) + 1);
-      }
+      const raw = person.name?.trim();
+      if (!raw) continue;
+      counts.set(raw, (counts.get(raw) ?? 0) + 1);
     }
     const recorded = officialFactsFor(id).find((fact) => fact.field === "architect_as_recorded")?.value;
     if (typeof recorded === "string" && recorded.trim()) {
-      for (const credit of parseDesigners(recorded)) {
-        const raw = credit.name.trim();
-        if (!raw || architectKeyForRawName(raw) !== architectKey) continue;
-        counts.set(raw, (counts.get(raw) ?? 0) + 1);
-      }
+      const raw = recorded.trim();
+      counts.set(raw, (counts.get(raw) ?? 0) + 1);
     }
   }
   return [...counts.entries()]
     .map(([spelling, count]) => ({ spelling, count }))
-  .sort((a, b) => b.count - a.count || a.spelling.localeCompare(b.spelling, "en-US"));
+    .sort((a, b) => b.count - a.count || a.spelling.localeCompare(b.spelling, "en-US"));
+}
+
+/** Buildings whose catalog architecture.styles list includes the style name as recorded (not LPC-only or split aliases). */
+export function stylePageBuildingIds(styleName: string, atlasIds: string[]) {
+  return atlasIds.filter((id) => {
+    const record = getBuilding(id);
+    if (!record) return false;
+    return (record.architecture?.styles ?? []).includes(styleName);
+  });
 }
 
 export function similarNamedArchitects(displayName: string, architectKey: string) {

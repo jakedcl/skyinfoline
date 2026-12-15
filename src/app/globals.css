@@ -434,7 +434,7 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
   .skyline-number { width: 1.3rem; height: 1.3rem; font-size: .7rem; border-width: 1.5px; }
 }
 
-.ref-page { padding-block: clamp(1.75rem, 4vw, 3.5rem) 4rem; max-width: 78rem; }
+.ref-page { padding-block: clamp(1.75rem, 4vw, 3.5rem) 4rem; max-width: 78rem; overflow-x: clip; }
 .ref-page h1 { font-size: clamp(2.2rem, 4.5vw, 3.4rem); margin-bottom: .35rem; }
 .ref-lead { margin: 0 0 1rem; color: var(--muted); font-size: 1rem; max-width: 52rem; }
 .ref-note { color: var(--muted); font-size: .88rem; }
@@ -474,9 +474,10 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
 .ref-year-axis-dots li.is-marked .ref-year-dot { background: var(--accent-dark); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
 .ref-year-label { font-size: .72rem; color: var(--muted); max-width: 4.5rem; text-align: center; line-height: 1.2; }
 .ref-axis-caption { color: var(--muted); font-size: .86rem; }
-.ref-filter-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; align-items: end; margin: 1.2rem 0 .5rem; }
-.ref-filter-form label { display: grid; gap: .2rem; font-size: .85rem; font-weight: 650; }
-.ref-filter-form input, .ref-filter-form select { min-height: 2.5rem; border: 1px solid var(--line); border-radius: .25rem; padding: .35rem .5rem; font: inherit; background: var(--card); }
+.ref-filter-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: .6rem; align-items: end; margin: 1.2rem 0 .5rem; width: 100%; max-width: 100%; min-width: 0; }
+.ref-filter-form label { display: grid; gap: .2rem; font-size: .85rem; font-weight: 650; min-width: 0; }
+.ref-filter-form input, .ref-filter-form select { width: 100%; max-width: 100%; min-width: 0; min-height: 2.5rem; border: 1px solid var(--line); border-radius: .25rem; padding: .35rem .5rem; font: inherit; background: var(--card); box-sizing: border-box; }
+.ref-filter-form .button-accent { width: 100%; justify-content: center; box-sizing: border-box; }
 .ref-clear-filters { align-self: center; color: var(--link); font-size: .9rem; }
 .ref-filter-tokens { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 1rem; padding: 0; list-style: none; }
 .ref-filter-tokens a { display: inline-flex; align-items: center; gap: .35rem; padding: .28rem .55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--chipbg); font-size: .86rem; text-decoration: none; }
@@ -503,7 +504,7 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
   .ref-desktop-only { display: none; }
   .ref-mobile-only { display: block; }
   .ref-mobile-sort { display: flex; }
-  .ref-filter-form { grid-template-columns: 1fr 1fr; }
-  .ref-filter-form .button-accent { grid-column: 1 / -1; }
+  .ref-filter-form { grid-template-columns: 1fr; }
+  .ref-filter-form .button-accent { grid-column: auto; }
 }
 

@@ -31,7 +31,7 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
     <div className="frame ref-page">
       <h1>Buildings</h1>
       <p className="ref-lead">
-        {counts.buildings.toLocaleString("en-US")} published buildings. Sorting uses URL query parameters so it works without JavaScript.
+        {counts.buildings.toLocaleString("en-US")} published buildings.
       </p>
 
       <BuildingsIndexFiltersForm filters={filters} sort={sort} order={order} />
