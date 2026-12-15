@@ -1,0 +1,163 @@
+building_id,building_name,lp_number,lpc_name,rule_matched,drop_reason
+nyc-cf213a8c-25e4-5a52-894f-e93e5125e117,1 Wall Street Building,LP-02679,1 Wall Street Banking Room Interior,,BBL conflict; no qualifying name or same-block match
+nyc-6d2f9a8b-2413-4e95-bfd3-427c8970bb55,109 Prince Street,LP-00768,SoHo-Cast Iron Historic District,,sprawling designation; BBL conflict; no name match
+nyc-cf15e7b5-845a-5f89-b38d-eaebc489ae99,11 East 70th Street House,LP-01051,Upper East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-cf15e7b5-845a-5f89-b38d-eaebc489ae99,11 East 70th Street House,LP-01051,Upper East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-cb8a6b11-5b58-4b49-bf71-b5aeaa47e990,139 Franklin Street,LP-01713,Tribeca West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-5e104f23-dd17-4a64-82e1-807d1b3b76e0,15 East 26th Street,LP-02097,Madison Square North Historic District,,sprawling designation; BBL conflict; no name match
+nyc-358b84cc-13cf-4e87-99a0-8f4065477cfa,18 Gramercy Park,LP-00251,Gramercy Park Historic District,,sprawling designation; BBL conflict; no name match
+nyc-b8b2590b-d61e-44ae-a4ad-e77d6efee1f3,190 Riverside Drive,LP-01626,Riverside-West End Historic District,,sprawling designation; BBL conflict; no name match
+nyc-95d8bb1f-ef20-42a8-b48e-b97f7a484bce,2 Horatio Street,LP-00489,Greenwich Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-f8bf5a75-ff66-4370-b795-6d7756c010fe,22 Riverside Drive,LP-01418,West End - Collegiate Historic District,,sprawling designation; BBL conflict; no name match
+nyc-5683d3b4-cc8a-4c07-9512-83e17db17c4b,299 West 12th Street,LP-00489,Greenwich Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-2075ea37-6083-43d5-b9e3-71caedd5563a,3 East 66th Street,LP-01051,Upper East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6,30 Rockefeller Plaza,LP-01446,Rockefeller Center,,sprawling designation; BBL conflict; no name match
+nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6,30 Rockefeller Plaza,LP-01446,Rockefeller Center,,sprawling designation; BBL conflict; no name match
+nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6,30 Rockefeller Plaza,LP-01448,RCA Building (Rockefeller Center) Interior Lobby,,BBL conflict; no qualifying name or same-block match
+nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6,30 Rockefeller Plaza,LP-02505,Rainbow Room,,BBL conflict; no qualifying name or same-block match
+nyc-c7d1fb81-361d-44ba-9206-39bb27744b5c,302 West 12th Street,LP-00489,Greenwich Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-a48c0c4a-68c2-4ce5-af01-7bd2904ab9cb,353 Central Park West,LP-01647,Upper West Side/Central Park West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-89aadc7e-846e-4f52-8f8f-a0d9557ef21d,360 Central Park West,LP-01647,Upper West Side/Central Park West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-88ce8b19-37e4-5eb3-87c4-e4f86fdce8c2,395-399 Broadway,LP-01711,Tribeca East Historic District,,sprawling designation; BBL conflict; no name match
+nyc-187b1d6e-8044-4e9d-bb15-6c7ed6c83d3b,408 Greenwich Street,LP-01714,Tribeca North Historic District,,sprawling designation; BBL conflict; no name match
+nyc-fbe96445-0396-4504-b4f2-9bd26134b773,45 Christopher Street,LP-00489,Greenwich Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-19f35516-1d4b-597d-97bf-c3432807da18,45 East 66th Street Building,LP-01051,Upper East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-a4754fe4-6ff0-5974-8ec1-d46fe73552ce,46 White Street,LP-01711,Tribeca East Historic District,,sprawling designation; BBL conflict; no name match
+nyc-c7518efd-6788-4569-bcf6-3d6d31716a79,498 West End Avenue,LP-02463,Riverside-West End Historic District Extension I,,sprawling designation; BBL conflict; no name match
+nyc-d6228638-10f6-56d3-a7c7-9a8b740dd799,55 White Street,LP-01711,Tribeca East Historic District,,sprawling designation; BBL conflict; no name match
+nyc-4cbccf06-a0d3-450e-b14d-7fd46aa24a39,59 West 12th Street,LP-00489,Greenwich Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-0fd7f2b6-be39-4b85-a28b-d3f43e6e5fad,640 Broadway,LP-02039,NoHo Historic District,,sprawling designation; BBL conflict; no name match
+nyc-c813766c-f4f3-49bd-9b42-876a8723d9eb,737 Park Avenue,LP-01051,Upper East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-5412b787-62f4-5f0c-98c2-a99473dc120d,768 Fifth Avenue and 2 Central Park South,LP-02174,Plaza Hotel Interiors,,BBL conflict; no qualifying name or same-block match
+nyc-1a34975c-cd6f-4801-9589-594212b2ff80,817 West End Avenue,LP-02464,Riverside-West End Historic District Extension II,,sprawling designation; BBL conflict; no name match
+nyc-972d577f-fff9-5b3f-b852-1a8c99bfd5a2,85 Leonard Street Building,LP-01711,Tribeca East Historic District,,sprawling designation; BBL conflict; no name match
+nyc-f6a54923-2c45-4fc8-afa0-04ee1471c5b1,944 Park Avenue,LP-02547,Park Avenue Historic District,,sprawling designation; BBL conflict; no name match
+nyc-70c4de8e-345f-4ee8-ab79-f306950f5fa0,949 Park Avenue,LP-02547,Park Avenue Historic District,,sprawling designation; BBL conflict; no name match
+nyc-67d8919c-2d2d-4985-b91c-6bccb72caac1,985 Park Avenue,LP-02547,Park Avenue Historic District,,sprawling designation; BBL conflict; no name match
+nyc-d0f705ac-764e-51b5-82d2-fc22a0c8d58a,Apple Bank,LP-01890,"Dollar Savings Bank, first floor interoir",,BBL conflict; no qualifying name or same-block match
+nyc-446ec595-38d6-5082-947f-becca6e9d889,Apthorp Apartments,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-1b029b40-2bf7-5aa3-89ff-29c044510461,Astor Building,LP-00768,SoHo-Cast Iron Historic District,,sprawling designation; BBL conflict; no name match
+nyc-ac9c1ad2-8254-510a-935c-c41510b2d0f8,Bond Street Savings Bank,LP-02287,NoHo Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-6aaf00ae-c71f-5009-a9d5-63562a06afa2,Boskowitz Building,LP-02039,NoHo Historic District,,sprawling designation; BBL conflict; no name match
+nyc-eeff2c26-2332-4d7a-bf68-da98e78a728b,Brooklyn Municipal Building,LP-02449,Borough Hall Skyscraper Historic District,,sprawling designation; BBL conflict; no name match
+nyc-acbd2877-787a-53a1-8396-911a9011f390,Cary Building,LP-01712,Tribeca South Historic District,,sprawling designation; BBL conflict; no name match
+nyc-3162e933-3dbc-5dcc-b082-88974bd07943,Century Apartments,LP-01647,Upper West Side/Central Park West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-aa5526c5-2abf-58f2-8b3d-207acea20f14,Corn Exchange Building,LP-01609,Ladies' Mile Historic District,,sprawling designation; BBL conflict; no name match
+nyc-7048a145-c268-583b-8711-80b84ec2e2ad,Dime Savings Bank of Brooklyn,LP-01908,"Dime Savings Bank, first floor interior",,BBL conflict; no qualifying name or same-block match
+nyc-c2c29083-1e57-5a9b-9f64-2c4389567edf,Everard Storage Warehouse / Shephard Warehouse,LP-02184,Greenwich Village Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-37620b0e-9290-5daa-ad95-4be3d04ffe9b,Former Emigrant Industrial Savings Bank Building,LP-01901,African Burial Ground & The Commons Historic District,,sprawling designation; BBL conflict; no name match
+nyc-148ee7e7-0b99-5267-ae7b-51279b791e2f,Hickson W. Field Stores,LP-00948,South Street Seaport Historic District,,sprawling designation; BBL conflict; no name match
+nyc-b9e703ef-d5d4-4d29-9088-95bc9c084270,Hotel Paris,LP-02464,Riverside-West End Historic District Extension II,,sprawling designation; BBL conflict; no name match
+nyc-a3e89986-718d-5ef3-a5d2-e96c7d8629ff,Importers Building,LP-01711,Tribeca East Historic District,,sprawling designation; BBL conflict; no name match
+nyc-c5d635dd-f273-5bdf-8736-ad8e5da38b0e,India House (former Hanover Bank),LP-01938,Stone Street Historic District,,sprawling designation; BBL conflict; no name match
+nyc-2d15d48d-cc76-578c-a397-efb7e6ffa94c,McCready Building / Sohmer Building,LP-01609,Ladies' Mile Historic District,,sprawling designation; BBL conflict; no name match
+nyc-2c236301-52bd-4594-9baf-cdf6e618063a,Meseritz Synagogue,LP-02491,East Village/Lower East Side Historic District,,sprawling designation; BBL conflict; no name match
+nyc-514a4c23-e956-55fa-b582-ce3bf9822767,Mills House #1,LP-02546,South Village Historic District,,sprawling designation; BBL conflict; no name match
+nyc-28458ad7-b4b7-51d1-97ef-248f8b448200,Mrs. Amory S. Carhart House,LP-01834,Expanded Carnegie Hill Historic District,,sprawling designation; BBL conflict; no name match
+nyc-28458ad7-b4b7-51d1-97ef-248f8b448200,Mrs. Amory S. Carhart House,LP-01834,Expanded Carnegie Hill Historic District,,sprawling designation; BBL conflict; no name match
+nyc-c79122a6-f4ea-4996-9f97-67ab03a5c338,O'Neill Building,LP-01609,Ladies' Mile Historic District,,sprawling designation; BBL conflict; no name match
+nyc-32992634-bf6f-43fb-82bc-e7f1eb6add5f,Olcott Hotel,LP-01647,Upper West Side/Central Park West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-22baaa53-52ca-4edf-89ef-05719862deb0,One United Nations Plaza,LP-02588,"United Nations Hotel, First Floor Interiors",,BBL conflict; no qualifying name or same-block match
+nyc-2ba0caf4-d3c1-4ae6-a2ff-321ce4636374,Our Lady of Lourdes Church,LP-02044,Hamilton Heights Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-b18c7462-b31c-4f87-b992-15d3d28874c5,Pythian Temple,LP-01647,Upper West Side/Central Park West Historic District,,sprawling designation; BBL conflict; no name match
+nyc-16fdf097-17de-49ea-adcc-d79c17954041,Queen of All Saints Church,LP-00973,Fort Greene Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00109,Rockefeller Fountain,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00125E,"Bartow-Pell Mansion, Expanded Landmark Site",,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00125E,"Bartow-Pell Mansion, Expanded Landmark Site",,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00125E,"Bartow-Pell Mansion, Expanded Landmark Site",,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00451,Mott Haven Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-00624,Old West Farms Soldier Cemetery,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01075,Longwood Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01075,Longwood Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01222,Washington Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01258,Morris High School Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01283,614 Courtlandt Avenue Building,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01455,University Heights Bridge,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01629,Macomb's Dam Bridge (former Central Bridge) and 155th Street Viaduct,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01663,Riverdale Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01961,Historic Street Lampposts,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01961,Historic Street Lampposts,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01961,Historic Street Lampposts,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01961,Historic Street Lampposts,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-01961,Historic Street Lampposts,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02138,Fieldston Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02197,Orchard Beach Bathhouse and Promenade,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02197,Orchard Beach Bathhouse and Promenade,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02197,Orchard Beach Bathhouse and Promenade,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02197,Orchard Beach Bathhouse and Promenade,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02197,Orchard Beach Bathhouse and Promenade,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02232,Crotona Play Center,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02232,Crotona Play Center,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02232,Crotona Play Center,,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02311,"New York Botanical Garden Museum (now Library) Building, Fountain of Life, and Tulip Tree Allee",,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02311,"New York Botanical Garden Museum (now Library) Building, Fountain of Life, and Tulip Tree Allee",,BBL conflict; no qualifying name or same-block match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-8445b70d-0610-4cf5-9fdc-ed3ac47f2e63,Rainey Memorial Gates,LP-02403,Grand Concourse Historic District,,sprawling designation; BBL conflict; no name match
+nyc-4109731c-1b87-5f23-8774-b6b4bfefe5e7,Robbins & Appleton Building,LP-02039,NoHo Historic District,,sprawling designation; BBL conflict; no name match
+nyc-d3aa9d71-6651-4c90-ad3a-8e6afff05f74,Roebling Building,LP-01714,Tribeca North Historic District,,sprawling designation; BBL conflict; no name match
+nyc-c8fbbac5-958a-5d40-8131-6ba6ed23f509,Schermerhorn Building,LP-02039,NoHo Historic District,,sprawling designation; BBL conflict; no name match
+nyc-03cce67e-b3ac-4012-b569-1d38aa014e3d,Silk Building,LP-02039,NoHo Historic District,,sprawling designation; BBL conflict; no name match
+nyc-851e5eed-12e2-4327-aa72-53fca09b2c47,Soldiers' and Sailors' Memorial Arch,LP-00903,Prospect Park,,sprawling designation; BBL conflict; no name match
+nyc-419df234-eec8-5c85-8571-b32e7156b609,St. Paul's Methodist Episcopal Church,LP-02463,Riverside-West End Historic District Extension I,,sprawling designation; BBL conflict; no name match
+nyc-67c02cce-1ca4-50a6-9b78-304b990e4d1d,"Steinway Hall, West 57th Street",LP-02551,"Steinway & Sons Reception Room and Hallway, First Floor Interior",,BBL conflict; no qualifying name or same-block match
+nyc-837dc488-6d14-4a12-a9f0-343e61990939,TSX Broadway,LP-01367,Palace Theater,,BBL conflict; no qualifying name or same-block match
+nyc-ea6a85c6-e962-5ab0-8978-d7752dfa67a2,Temple Court Building and Annex,LP-02681,Temple Court Building (now The Beekman Hotel) Atrium,,BBL conflict; no qualifying name or same-block match
+nyc-cc26aa35-18ea-4686-86f6-051904723e25,The Astor 235 West 75th Street,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-cc26aa35-18ea-4686-86f6-051904723e25,The Astor 235 West 75th Street,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-503c1f58-057a-5bef-ad62-e05dcb9828a9,The Diller Residence,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-8d5f80d9-847a-4ab0-b6ec-9c11bd75864a,The Grand Madison,LP-02097,Madison Square North Historic District,,sprawling designation; BBL conflict; no name match
+nyc-9a9969c5-916c-4d43-897f-5e430ac87a85,The High Line Hotel,LP-00666,Chelsea Historic District,,sprawling designation; BBL conflict; no name match
+nyc-7d060274-2442-465e-9cc4-5eecfe28027b,The Level Club,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-cd916dd1-ab56-4685-a671-c1310070689f,The Netherlands,LP-02463,Riverside-West End Historic District Extension I,,sprawling designation; BBL conflict; no name match
+nyc-65d139dd-31c5-5c1d-a914-7e2e757ce4ed,The Sutphen Residence,LP-02462,West End-Collegiate Historic District Extension,,sprawling designation; BBL conflict; no name match
+nyc-016760f6-b26c-54bc-be50-6d45df9a1c50,"Williamsburgh Savings Bank Tower, Hanson Place",LP-01003,Brooklyn Academy of Music Historic District,,sprawling designation; BBL conflict; no name match

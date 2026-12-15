@@ -121,7 +121,15 @@ for (const t of ["buildings", "photos", "evidence", "sources"]) {
   const can = await one(`select has_table_privilege('catalog_agent', 'catalog.${t}', 'INSERT,UPDATE,DELETE')`);
   check(`catalog_agent cannot modify catalog.${t}`, can === false);
 }
-for (const fn of ["apply_claim(bigint,text)", "accept_candidate(bigint,text,text)", "publish_photo(bigint,text,jsonb,integer)", "rename_building(text,text,text,text,text,text)", "refresh_all()"]) {
+for (const fn of [
+    "apply_claim(bigint,text)",
+    "accept_candidate(bigint,text,text)",
+    "publish_photo(bigint,text,jsonb,integer)",
+    "rename_building(text,text,text,text,text,text)",
+    "finish_lpc_designation_followup_0020(text)",
+    "log_lpc_designation_restorations(text)",
+    "refresh_all()",
+  ]) {
   for (const role of ["catalog_agent", "catalog_ingest"]) {
     if (await one(`select exists (select 1 from pg_roles where rolname = '${role}')`)) {
       const can = await one(`select has_function_privilege('${role}', 'catalog.${fn}', 'EXECUTE')`);
