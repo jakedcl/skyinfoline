@@ -49,7 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const searchIndex = atlasSearch();
   const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
   const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
-  const { buildings, count, camera } = buildingsInAtlasViewport(atParam);
+  const { buildings, count, camera } = buildingsInAtlasViewport(atParam, undefined, initialSel);
   const backSearch = new URLSearchParams();
   backSearch.set("at", serializeAtlasCamera(camera));
   if (initialSel) backSearch.set("sel", initialSel);
@@ -73,6 +73,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
         initialSel={initialSel}
         initialTab={initialTab}
         initialFilters={initialFilters}
+        initialAtFromUrl={Boolean(atParam)}
         styleNames={styleNames}
         architectNames={architectNames}
         markers={markers}

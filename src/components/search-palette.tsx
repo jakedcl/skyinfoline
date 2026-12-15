@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import type { AtlasSearchPublicPayload } from "@/lib/atlas";
 import { atlasHomePath } from "@/lib/atlas-selection-url";
 import { searchAtlasIndex, type AtlasSearchHit } from "@/lib/atlas-search";
-import { buildingPath } from "@/lib/presentation";
+import { buildingPath, explorePath } from "@/lib/presentation";
 
 type Props = {
   open: boolean;
@@ -45,8 +45,15 @@ export function SearchPalette({ open, onClose }: Props) {
   const [highlight, setHighlight] = useState(0);
   const [narrow, setNarrow] = useState(false);
 
-  const results = index ? searchAtlasIndex(index, query) : { buildings: [], architects: [], styles: [] };
-  const flat: AtlasSearchHit[] = [...results.buildings, ...results.architects, ...results.styles];
+  const results = index
+    ? searchAtlasIndex(index, query)
+    : { buildings: { total: 0, items: [] }, architects: { total: 0, items: [] }, styles: { total: 0, items: [] } };
+  const trimmedQuery = query.trim();
+  const flat: AtlasSearchHit[] = [
+    ...results.architects.items,
+    ...results.buildings.items,
+    ...results.styles.items,
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +117,9 @@ export function SearchPalette({ open, onClose }: Props) {
   if (!open) return null;
 
   const shellClass = ["atlas-search-shell", narrow ? "is-phone" : ""].filter(Boolean).join(" ");
+  const buildingsSeeAll = trimmedQuery
+    ? explorePath({ q: trimmedQuery })
+    : "/explore";
 
   return (
     <div className={shellClass} role="presentation" onMouseDown={(event) => {
@@ -141,42 +151,18 @@ export function SearchPalette({ open, onClose }: Props) {
         </label>
 
         <div className="atlas-search-results" role="listbox" aria-label="Search results">
-          {!query.trim() && (
+          {!trimmedQuery && (
             <p className="atlas-search-hint">Type to search by word beginnings — for example, <strong>post</strong> matches Post Office and Postmodern, not Apostle.</p>
           )}
-          {query.trim() && flat.length === 0 && (
+          {trimmedQuery && flat.length === 0 && (
             <p className="atlas-search-empty" role="status">No matches.</p>
           )}
 
-          {results.buildings.length > 0 && (
-            <section aria-label="Buildings">
-              <h3>Buildings</h3>
-              <ul>
-                {results.buildings.map((hit) => {
-                  const active = flat[highlight] && hitKey(flat[highlight]) === hitKey(hit);
-                  return (
-                    <li key={hit.id}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        className={active ? "is-active" : undefined}
-                        onClick={() => navigateTo(hit)}
-                      >
-                        {hit.name}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {results.architects.length > 0 && (
+          {results.architects.total > 0 && (
             <section aria-label="Architects">
-              <h3>Architects</h3>
+              <h3>Architects · {results.architects.total}</h3>
               <ul>
-                {results.architects.map((hit) => {
+                {results.architects.items.map((hit) => {
                   const active = flat[highlight] && hitKey(flat[highlight]) === hitKey(hit);
                   return (
                     <li key={hit.key}>
@@ -197,11 +183,40 @@ export function SearchPalette({ open, onClose }: Props) {
             </section>
           )}
 
-          {results.styles.length > 0 && (
-            <section aria-label="Styles">
-              <h3>Styles</h3>
+          {results.buildings.total > 0 && (
+            <section aria-label="Buildings">
+              <h3>Buildings · {results.buildings.total}</h3>
               <ul>
-                {results.styles.map((hit) => {
+                {results.buildings.items.map((hit) => {
+                  const active = flat[highlight] && hitKey(flat[highlight]) === hitKey(hit);
+                  return (
+                    <li key={hit.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        className={active ? "is-active" : undefined}
+                        onClick={() => navigateTo(hit)}
+                      >
+                        {hit.name}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {results.buildings.total > results.buildings.items.length && (
+                <Link className="atlas-search-see-all" href={buildingsSeeAll} onClick={onClose}>
+                  See all {results.buildings.total} buildings
+                </Link>
+              )}
+            </section>
+          )}
+
+          {results.styles.total > 0 && (
+            <section aria-label="Styles">
+              <h3>Styles · {results.styles.total}</h3>
+              <ul>
+                {results.styles.items.map((hit) => {
                   const active = flat[highlight] && hitKey(flat[highlight]) === hitKey(hit);
                   return (
                     <li key={hit.key}>
