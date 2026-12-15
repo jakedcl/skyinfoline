@@ -44,7 +44,7 @@ export function gatherGlanceFields(building: Building): GlanceField[] {
 export function EntryAtAGlance({ building }: { building: Building }) {
   const fields = gatherGlanceFields(building);
   return (
-    <section className="at-a-glance" aria-labelledby="glance-title">
+    <section className="at-a-glance at-a-glance-top" aria-labelledby="glance-title">
       <h2 id="glance-title">At a glance</h2>
       <dl>
         {fields.map(({ label, value }) => (

@@ -47,7 +47,7 @@ export function BuildingPhotoGallery({ photos }: { photos: BuildingPhoto[] }) {
                 sizes="(max-width: 420px) calc(100vw - 2rem), 22vw"
                 unoptimized
               />
-              <span>{item.title}</span>
+              <span>{item.title.replace(/\.[^.]+$/, "").slice(0, 80)}</span>
             </button>
           </li>
         ))}

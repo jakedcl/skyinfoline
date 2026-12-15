@@ -1,32 +1,43 @@
 import Image from "next/image";
-import { showDate } from "@/lib/presentation";
+import { photoAttribution } from "@/lib/photo-attribution";
 import type { BuildingPhoto } from "@/lib/types";
 
-export function BuildingPhotoFigure({ photo, eager = false }: { photo: BuildingPhoto; eager?: boolean }) {
-  const date = showDate(photo.depicted_date);
-  const credit = [photo.creator, photo.credit].filter(Boolean).join(" · ");
+type Props = { photo: BuildingPhoto; eager?: boolean; variant?: "lead" | "inline" };
+
+export function BuildingPhotoFigure({ photo, eager = false, variant = "inline" }: Props) {
+  const { author, license, licenseUrl, sourceUrl, processing } = photoAttribution(photo);
 
   return (
-    <figure className="entry-photo">
+    <figure className={`entry-photo${variant === "lead" ? " entry-photo-lead" : ""}`}>
       <div className="entry-photo-frame">
         <Image
           src={photo.path}
           alt={photo.alt}
           width={photo.width}
           height={photo.height}
-          sizes={eager ? "min(100vw - 2rem, 65rem)" : "(max-width: 760px) calc(100vw - 2rem), 52vw"}
+          sizes={eager ? "min(100vw - 2rem, 52rem)" : "(max-width: 760px) calc(100vw - 2rem), 44vw"}
           loading={eager ? "eager" : "lazy"}
           unoptimized
         />
       </div>
       <figcaption>
-        <p>{photo.caption}{date && <span className="photo-date"> {date}.</span>}</p>
-        <div className="photo-credit">
-          {credit && <span>{credit}</span>}
-          <a href={photo.url} aria-label={`Image source for ${photo.title}`}>Image source</a>
-          {photo.license_url ? <a href={photo.license_url}>{photo.rights}</a> : <span>{photo.rights}</span>}
-          {photo.changes && <span>{photo.changes}</span>}
-        </div>
+        <p className="photo-credit-line">
+          <span>{author}</span>
+          {licenseUrl ? (
+            <a href={licenseUrl}>{license}</a>
+          ) : license ? (
+            <span>{license}</span>
+          ) : null}
+          {sourceUrl && (
+            <a href={sourceUrl} className="photo-source-link">Source</a>
+          )}
+        </p>
+        {processing && (
+          <details className="photo-processing">
+            <summary>Processing note</summary>
+            <p>{processing}</p>
+          </details>
+        )}
       </figcaption>
     </figure>
   );

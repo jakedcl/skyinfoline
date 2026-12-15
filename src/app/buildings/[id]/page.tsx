@@ -287,26 +287,31 @@ export default async function BuildingPage({ params }: PageProps) {
         </div>
       </header>
 
-      <div className="entry-hero">
-        {leadPhoto ? (
-          <section className="entry-photos-hero" aria-label="Photographs">
-            <BuildingPhotoFigure photo={leadPhoto} eager />
-            {galleryPhotos.length > 0 && <BuildingPhotoGallery photos={galleryPhotos} />}
-          </section>
-        ) : point ? (
-          <section className="entry-map-hero" aria-label="Location map">
-            <MapPanel detail markers={markersFor([building])} outlines={getOutlines(building.id)} />
-            <p className="map-caption">
-              {isArchived ? "Archived city footprint on a present-day basemap." :
-                historical ? "Historical site on a present-day basemap." :
-                "No photograph yet — map shows the building location."}
-            </p>
-          </section>
-        ) : null}
+      <div className={`entry-top${leadPhoto ? "" : " entry-top-map"}`}>
+        <div className="entry-top-media">
+          {leadPhoto ? (
+            <BuildingPhotoFigure photo={leadPhoto} eager variant="lead" />
+          ) : point ? (
+            <section className="entry-map-hero" aria-label="Location map">
+              <MapPanel detail markers={markersFor([building])} outlines={getOutlines(building.id)} />
+              <p className="map-caption">
+                {isArchived ? "Archived city footprint on a present-day basemap." :
+                  historical ? "Historical site on a present-day basemap." :
+                  "No photograph yet — map shows the building location."}
+              </p>
+            </section>
+          ) : null}
+        </div>
+        <EntryAtAGlance building={building} />
       </div>
 
+      {galleryPhotos.length > 0 && (
+        <div className="entry-gallery-below">
+          <BuildingPhotoGallery photos={galleryPhotos} />
+        </div>
+      )}
+
       <div className="entry-body-warm">
-        <EntryAtAGlance building={building} />
         {summary && (
           <section className="entry-section entry-deck-block">
             <h2>Why it matters</h2>

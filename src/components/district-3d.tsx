@@ -120,7 +120,7 @@ export function District3D({ buildings, shapes, boundary, initialId }: Props) {
 
     void import("maplibre-gl").then((maplibre) => {
       if (cancelled) return;
-      maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
+      maplibre.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`);
       const saved = readCamera();
       const start = buildings.find((building) => building.id === selectedRef.current);
       const camera = saved ?? (start ? { ...defaultCamera, center: start.center, zoom: 16 } : defaultCamera);
