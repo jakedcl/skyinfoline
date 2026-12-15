@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import { AtlasHoverCard } from "@/components/atlas-hover-card";
-import { FilterBar, filterChipsFromState, type FilterChip } from "@/components/filter-bar";
+import {
+  FilterBar,
+  buildingsMatchCountLabel,
+  clearAtlasFilterChip,
+  filterChipHasActiveValue,
+  filterChipsFromState,
+  type FilterChip,
+} from "@/components/filter-bar";
 import { FilterPanel } from "@/components/filter-panel";
 import { AtlasSelectionPanel } from "@/components/atlas-selection-panel";
 import type { AtlasCamera } from "@/lib/atlas-camera";
@@ -20,6 +27,11 @@ import {
 } from "@/lib/atlas-columns";
 import { ATLAS_SLOW_START_MS, webglUnavailable } from "@/lib/atlas-device";
 import type { AtlasListBuilding } from "@/lib/atlas-home-data";
+import {
+  boroughLabelGeoJsonFromPoints,
+  markersGeoJsonFromPoints,
+  summariesByIdFromPoints,
+} from "@/lib/atlas-home-map-data";
 import {
   addAtlasBoroughLabels,
   addAtlasColumnLayer,
@@ -57,7 +69,7 @@ import {
   type AtlasFilters,
 } from "@/lib/atlas-filters";
 import { boundsFromMap, pointInLngLatBounds } from "@/lib/atlas-viewport";
-import { eraNames } from "@/lib/presentation";
+import { eraNames, statusGroupNames } from "@/lib/presentation";
 import {
   addCatalogPinLayers,
   attachCatalogPinHandlers,
@@ -71,15 +83,13 @@ import {
 } from "@/lib/map-basemap-3d";
 import { baseStyle, blankStyle } from "@/lib/map-style";
 import type { CatalogMarkers } from "@/lib/types";
-import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
+import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 type SheetStop = "closed" | "peek" | "half" | "full";
 
 type Props = {
   initialCamera: AtlasCamera;
-  initialBuildings: AtlasListBuilding[];
-  initialCount: number;
   initialSel: string | null;
   initialTab: AtlasPanelTab;
   initialFilters: AtlasFilters;
@@ -87,9 +97,6 @@ type Props = {
   initialAtFromUrl: boolean;
   styleNames: Record<string, string>;
   architectNames: Record<string, string>;
-  markers: CatalogMarkers;
-  boroughLabels: FeatureCollection<Point>;
-  summariesById: Record<string, AtlasListBuilding>;
 };
 
 const FEET_TO_METERS = 0.3048;
@@ -123,22 +130,20 @@ function pointById(points: AtlasPoint[]) {
 
 export function AtlasHomeClient({
   initialCamera,
-  initialBuildings,
-  initialCount,
   initialSel,
   initialTab,
   initialFilters,
   initialAtFromUrl,
   styleNames,
   architectNames,
-  markers,
-  boroughLabels,
-  summariesById,
 }: Props) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const pointsRef = useRef<AtlasPoint[]>([]);
-  const summariesRef = useRef(summariesById);
+  const markersRef = useRef<CatalogMarkers | null>(null);
+  const boroughLabelsRef = useRef<FeatureCollection<import("geojson").Point> | null>(null);
+  const summariesRef = useRef<Record<string, AtlasListBuilding>>({});
+  const [summariesById, setSummariesById] = useState<Record<string, AtlasListBuilding>>({});
   const mode3dRef = useRef(true);
   const exaggeratedRef = useRef(3);
   const columnsRef = useRef<ReturnType<typeof atlasColumnsGeoJson> | null>(null);
@@ -164,7 +169,10 @@ export function AtlasHomeClient({
   );
   const [columnFactor, setColumnFactor] = useState(3);
   const [clientReady, setClientReady] = useState(false);
-  const [inView, setInView] = useState({ count: initialCount, buildings: initialBuildings });
+  const [inView, setInView] = useState<{ count: number; buildings: AtlasListBuilding[] }>({
+    count: 0,
+    buildings: [],
+  });
   const [sheetStop, setSheetStop] = useState<SheetStop>(initialSel ? "half" : "closed");
   const [selectedId, setSelectedId] = useState<string | null>(initialSel);
   const [panelTab, setPanelTab] = useState<AtlasPanelTab>(initialTab);
@@ -184,11 +192,25 @@ export function AtlasHomeClient({
     }),
   );
 
-  const filterLabels = useMemo(() => ({
+  const filterLabels = useMemo(() => {
+    let style: string | undefined;
+    if (filters.styleRec) style = filters.styleRec;
+    else if (filters.styleSlug) {
+      const key = filters.styleSlug.replace(/-/g, " ");
+      style = styleNames[key] ?? filters.styleSlug;
+    } else if (filters.style) style = styleNames[filters.style];
+    const designation =
+      filters.designation === "district" ? "Historic district"
+        : filters.designation === "nrhp" ? "National Register"
+          : undefined;
+  return {
     era: filters.era ? eraNames[filters.era] : undefined,
-    style: filters.style ? styleNames[filters.style] : undefined,
+    status: filters.status ? statusGroupNames[filters.status] : undefined,
+    style,
     architect: filters.arch ? architectNames[filters.arch] : undefined,
-  }), [architectNames, filters.arch, filters.era, filters.style, styleNames]);
+    designation,
+  };
+  }, [architectNames, filters.arch, filters.designation, filters.era, filters.status, filters.style, filters.styleRec, filters.styleSlug, styleNames]);
 
   const chips = useMemo(
     () => filterChipsFromState(filters, filterLabels),
@@ -536,6 +558,9 @@ export function AtlasHomeClient({
   }, [setHoverId, setHoverPointer]);
 
   const mountLayers = useCallback((map: MapLibreMap) => {
+    const markers = markersRef.current;
+    const boroughLabels = boroughLabelsRef.current;
+    if (!markers || !boroughLabels) return;
     if (columnsRef.current && !map.getSource(ATLAS_COLUMNS_SOURCE) && mode3dRef.current) {
       addAtlasColumnLayer(map, columnsRef.current, exaggeratedRef.current);
     }
@@ -600,7 +625,7 @@ export function AtlasHomeClient({
     map.resize();
     refreshList(map);
     rebuildFootprints(map);
-  }, [applySelection, boroughLabels, markers, rebuildFootprints, refreshList, setHover]);
+  }, [applySelection, rebuildFootprints, refreshList, setHover]);
 
   useEffect(() => {
     const element = mapContainer.current;
@@ -620,6 +645,11 @@ export function AtlasHomeClient({
     ]).then(([maplibre, pointsPayload, outlines]) => {
       if (cancelled) return;
       pointsRef.current = pointsPayload.points;
+      const summaries = summariesByIdFromPoints(pointsPayload.points);
+      summariesRef.current = summaries;
+      setSummariesById(summaries);
+      markersRef.current = markersGeoJsonFromPoints(pointsPayload.points);
+      boroughLabelsRef.current = boroughLabelGeoJsonFromPoints(pointsPayload.points);
       setCatalogPoints(pointsPayload.points);
       columnsRef.current = atlasColumnsGeoJson(pointsPayload.points);
       catalogGeomRef.current.clear();
@@ -638,7 +668,6 @@ export function AtlasHomeClient({
         pitch: initial3d ? initialCamera.pitch : 0,
         bearing: initial3d ? initialCamera.bearing : 0,
         maxPitch: 68,
-        cooperativeGestures: true,
         attributionControl: { compact: true },
       });
       mapRef.current = map;
@@ -758,11 +787,9 @@ export function AtlasHomeClient({
     };
   }, [
     applySlowFallbackIfNeeded,
-    boroughLabels,
     initialAtFromUrl,
     initialCamera,
     initialSel,
-    markers,
     mode3d,
     mountLayers,
     onCameraMove,
@@ -849,6 +876,11 @@ export function AtlasHomeClient({
       openFilters(sheet);
       return;
     }
+    const chip = chips.find((row) => row.id === id);
+    if (chip && filterChipHasActiveValue(chip, filters)) {
+      applyFilters(clearAtlasFilterChip(filters, id));
+      return;
+    }
     openFilters(sheet);
   };
 
@@ -864,8 +896,10 @@ export function AtlasHomeClient({
     <div className="atlas-home-shell">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {activeFilters
-          ? `${facetToggles.total.toLocaleString("en-US")} buildings match the current filters. ${inView.count.toLocaleString("en-US")} are in view.`
-          : `${inView.count.toLocaleString("en-US")} buildings in view.`}
+          ? `${buildingsMatchCountLabel(facetToggles.total)} the current filters. ${inView.count.toLocaleString("en-US")} are in view.`
+          : inView.count === 1
+            ? "1 building in view."
+            : `${inView.count.toLocaleString("en-US")} buildings in view.`}
       </div>
       <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
         <FilterPanel

@@ -3,6 +3,7 @@ import { atlasPoints } from "./atlas";
 import type { AtlasCamera } from "./atlas-camera";
 import { DEFAULT_ATLAS_CAMERA, parseAtlasCamera } from "./atlas-camera";
 import { boundsForCameraViewport, pointInLngLatBounds } from "./atlas-viewport";
+import { atlasListBuildingFromPoint } from "./atlas-home-map-data";
 import { boroughs } from "./presentation";
 import { getBuilding, getBuildingPhotos, getLocation, markersFor, publicBuildings, summarize } from "./catalog";
 import type { BuildingSummary, CatalogMarkers } from "./types";
@@ -87,6 +88,20 @@ export function allLocatedSummaries(): AtlasListBuilding[] {
     if (record) items.push(withLeadPhoto(summarize(record)));
   }
   return items;
+}
+
+export function atlasHomeStaticFallback() {
+  const { points } = atlasPointsPayload();
+  const boroughCounts = boroughs.map((name) => ({
+    name,
+    count: points.filter((point) => point.borough === name).length,
+  }));
+  const tallest = [...points]
+    .filter((point) => point.roofFt > 0)
+    .sort((a, b) => b.roofFt - a.roofFt)
+    .slice(0, 12)
+    .map((point) => atlasListBuildingFromPoint(point));
+  return { locatedCount: points.length, boroughCounts, tallest };
 }
 
 export function boroughLabelGeoJson(): FeatureCollection<Point> {
