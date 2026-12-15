@@ -103,11 +103,16 @@ export function addCatalogPinLayers(map: MapLibreMap, sourceId = "catalog") {
         [17, 1.8],
         [19, 2.5],
       ]),
-      "circle-opacity": zoomRamp([
-        [8, 0.6],
-        [12, 0.85],
-        [15, 1],
-      ]),
+      "circle-opacity": [
+        "case",
+        ["boolean", ["feature-state", "dimmed"], false],
+        0.2,
+        zoomRamp([
+          [8, 0.6],
+          [12, 0.85],
+          [15, 1],
+        ]),
+      ],
       "circle-stroke-opacity": zoomRamp([
         [9, 0],
         [12, 0.9],

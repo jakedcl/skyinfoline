@@ -29,6 +29,19 @@ export function normalizeAddress(value: string) {
   return normalize(value).split(" ").map((word) => addressWords.get(word) ?? word).join(" ");
 }
 
+export function tokenizeNormalized(value: string) {
+  return normalize(value).split(" ").filter(Boolean);
+}
+
+/** Word-start matching for the atlas palette: each query token must prefix a word token in the haystack. */
+export function wordStartMatch(query: string, haystack: string) {
+  const queryTokens = tokenizeNormalized(query);
+  if (!queryTokens.length) return true;
+  const hayTokens = tokenizeNormalized(haystack);
+  if (!hayTokens.length) return false;
+  return queryTokens.every((token) => hayTokens.some((word) => word.startsWith(token)));
+}
+
 // Edit distance counting a swap of neighboring letters as one step, stopping past the limit.
 function within(a: string, b: string, limit: number) {
   if (Math.abs(a.length - b.length) > limit) return false;

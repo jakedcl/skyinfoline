@@ -1,74 +1,107 @@
-import Image from "next/image";
 import Link from "next/link";
-import { Box, ChevronRight, Map, Search } from "lucide-react";
-import { BuildingRow } from "@/components/building-row";
-import { boroughCounts, featuredBuildings } from "@/lib/catalog";
-import { boroughs, explorePath } from "@/lib/presentation";
+import { AtlasHomeClient } from "@/components/atlas-home-client";
+import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
+import {
+  atlasHomeStaticFallback,
+  atlasPointsPayload,
+  buildingsInAtlasViewport,
+} from "@/lib/atlas-home-data";
+import { serializeAtlasCamera } from "@/lib/atlas-camera";
+import { parseAtlasFilters, writeAtlasFilters } from "@/lib/atlas-filters";
+import { atlasSearch } from "@/lib/atlas";
+import { parseAtlasPanelTab } from "@/lib/atlas-selection-url";
 import { homeDescription, homeTitle, pageMetadata } from "@/lib/site-metadata";
 
-export const metadata = pageMetadata("/", homeTitle, homeDescription);
+export const metadata = pageMetadata(
+  "/",
+  homeTitle,
+  "Explore New York City buildings on a citywide 3D map. Browse catalog entries in view and open building pages for architecture, history, and sources.",
+);
 
-const examples = ["Jenga Building", "Original Penn Station", "30 Rock"];
+type Params = Record<string, string | string[] | undefined>;
 
-export default function Home() {
+function readAt(params: Params) {
+  const value = params.at;
+  return typeof value === "string" ? value : undefined;
+}
+
+function readSel(params: Params) {
+  const value = params.sel;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function readTab(params: Params) {
+  const value = params.tab;
+  return parseAtlasPanelTab(typeof value === "string" ? value : undefined);
+}
+
+export default async function Home({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+  const atParam = readAt(params);
+  const initialSel = readSel(params);
+  const initialTab = readTab(params);
+  const filterParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") filterParams.set(key, value);
+  }
+  const initialFilters = parseAtlasFilters(filterParams);
+  const searchIndex = atlasSearch();
+  const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
+  const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
+  const { camera } = buildingsInAtlasViewport(atParam, undefined, initialSel);
+  const backSearch = new URLSearchParams();
+  backSearch.set("at", serializeAtlasCamera(camera));
+  if (initialSel) backSearch.set("sel", initialSel);
+  if (initialSel && initialTab !== "nearby") backSearch.set("tab", initialTab);
+  writeAtlasFilters(backSearch, initialFilters);
+  const backAt = `/?${backSearch.toString()}`;
+  const fallback = atlasHomeStaticFallback();
+  const locatedCount = atlasPointsPayload().points.length;
+
   return (
-    <div className="frame home">
-      <section className="hero" aria-labelledby="home-title">
-        <div className="hero-copy">
-          <p className="eyebrow">The New York City building catalog</p>
-          <h1 id="home-title">New York,<br /><em>building by building.</em></h1>
-          <p className="hero-intro">
-            Find the buildings you know and the ones you’ve always wondered about. Explore their architecture, history, and place in the city.
+    <div className="atlas-home">
+      <script
+        dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }}
+      />
+      <AtlasHomeClient
+        initialCamera={camera}
+        initialSel={initialSel}
+        initialTab={initialTab}
+        initialFilters={initialFilters}
+        initialAtFromUrl={Boolean(atParam)}
+        styleNames={styleNames}
+        architectNames={architectNames}
+      />
+
+      <section className="atlas-home-fallback" aria-label="Map home without JavaScript">
+        <div className="atlas-home-fallback-inner">
+          <h1 className="atlas-home-fallback-title">{homeDescription}</h1>
+          <p>
+            <strong>{locatedCount.toLocaleString("en-US")}</strong>
+            {locatedCount === 1 ? " building" : " buildings"} on the catalog map.
           </p>
-          <form action="/explore" className="hero-search" role="search" aria-label="Search buildings">
-            <label className="sr-only" htmlFor="home-query">Building name, alias, or address</label>
-            <Search className="search-icon" size={20} aria-hidden="true" />
-            <input id="home-query" name="q" type="search" placeholder="Building name, alias, or address" autoComplete="off" required />
-            <button className="button-accent" type="submit">Search</button>
-          </form>
-          <div className="quick-search" aria-label="Example searches">
-            {examples.map((name) => <Link key={name} href={explorePath({ q: name })}>{name}</Link>)}
+          <p>
+            The interactive 3D map needs JavaScript.{" "}
+            <Link href="/explore">Search the catalog</Link>
+            {" or "}
+            <Link href="/buildings">open the buildings index</Link>.
+          </p>
+          <h2 className="atlas-home-fallback-subtitle">Buildings by borough</h2>
+          <ul className="atlas-home-fallback-boroughs">
+            {fallback.boroughCounts.map((row) => (
+              <li key={row.name}>
+                <Link href={`/buildings?borough=${encodeURIComponent(row.name)}`}>
+                  {row.name} ({row.count.toLocaleString("en-US")})
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <h2 className="atlas-home-fallback-subtitle">Tallest on the map</h2>
+          <div className="atlas-home-list atlas-home-fallback-list">
+            {fallback.tallest.map((building) => (
+              <AtlasHomeListRow key={building.id} building={building} back={backAt} />
+            ))}
           </div>
-        </div>
-        <figure className="hero-photo">
-          <div className="hero-photo-window">
-            <Image src="/nyc-skyline-from-brooklyn.jpg" alt="Early twentieth-century Lower Manhattan skyline seen across the East River from the Brooklyn waterfront" fill preload sizes="(max-width: 760px) 90vw, 46vw" />
-          </div>
-          <figcaption>
-            <span>New York skyline from Brooklyn, 1900–1920 · <a href="https://www.loc.gov/item/2016796126/">Library of Congress</a></span>
-            <Link href="/skyline">Identify the buildings</Link>
-          </figcaption>
-        </figure>
-      </section>
-
-      <section className="borough-section" aria-labelledby="borough-title">
-        <div className="section-head">
-          <h2 id="borough-title">Explore by borough</h2>
-          <span className="section-links">
-            <Link className="text-link" href="/lower-manhattan-3d"><Box size={17} aria-hidden="true" /> Lower Manhattan in 3D</Link>
-            <Link className="text-link" href="/explore?view=map"><Map size={17} aria-hidden="true" /> Open the map</Link>
-          </span>
-        </div>
-        <ul className="borough-list">
-          {boroughs.map((borough) => (
-            <li key={borough}>
-              <Link href={explorePath({ borough })}>
-                <span className="borough-name">{borough}</span>
-                <span className="borough-count">{boroughCounts.get(borough)?.toLocaleString("en-US") ?? "0"} entries</span>
-                <ChevronRight size={17} aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="featured-section" aria-labelledby="featured-title">
-        <div className="section-head">
-          <h2 id="featured-title">From the catalog</h2>
-          <Link className="text-link" href="/explore">Browse all buildings</Link>
-        </div>
-        <div className="building-list">
-          {featuredBuildings.map((building) => <BuildingRow key={building.id} building={building} />)}
         </div>
       </section>
     </div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { List, Map, Search } from "lucide-react";
 import { BuildingRow } from "@/components/building-row";
 import { MapPanel } from "@/components/map-panel";
@@ -31,8 +32,17 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
     era: Object.hasOwn(eraNames, era) ? era : "",
     type: availableTypes.includes(type) ? type : "",
     designation: Object.hasOwn(designationNames, designation) ? designation : "",
+    match: read(params, "match") === "words" ? "words" : "",
   };
   const view = read(params, "view") === "map" ? "map" : "";
+  if (view) {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) next.set(key, value);
+    }
+    const query = next.toString();
+    redirect("/" + (query ? `?${query}` : ""));
+  }
   const matches = searchBuildings(filters);
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const requestedPage = Number(read(params, "page"));
@@ -47,6 +57,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
       <h1>Explore the catalog</h1>
       <form className="filter-form" action="/explore" aria-label="Search and filter buildings">
         {view && <input type="hidden" name="view" value={view} />}
+        {filters.match === "words" && <input type="hidden" name="match" value="words" />}
         <div className="explore-search">
           <label className="sr-only" htmlFor="explore-query">Building name, alias, or address</label>
           <Search className="search-icon" size={19} aria-hidden="true" />

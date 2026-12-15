@@ -3,7 +3,7 @@ import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
-import { fuzzyMatch, normalize, normalizeAddress } from "./search-text";
+import { fuzzyMatch, normalize, normalizeAddress, wordStartMatch } from "./search-text";
 import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
@@ -59,7 +59,6 @@ export const hiddenRepeats = new Set(listedBuildings.filter((record) =>
 export const publicBuildings = listedBuildings.filter((record) => !hiddenRepeats.has(record.id));
 
 const buildingsById = new Map(publicBuildings.map((record) => [record.id, record]));
-const linkTargets = new Map([...context, ...publicBuildings].map((record) => [record.id, record]));
 
 if (new Set([...catalog, ...context].map((record) => record.id)).size !== catalog.length + context.length) {
   throw new Error("The catalog contains a duplicate canonical ID.");
@@ -84,7 +83,7 @@ function relatedAddress(building: Building) {
   )?.text ?? null;
 }
 
-function summarize(building: Building, matchedAlias?: string): BuildingSummary {
+export function summarize(building: Building, matchedAlias?: string): BuildingSummary {
   const address = building.addresses?.[0]?.text ?? relatedAddress(building);
   const date = building.dates?.opening ?? building.dates?.completion ?? building.dates?.construction;
   return {
@@ -158,7 +157,16 @@ function compareBuildings(a: Building, b: Building) {
 }
 
 
-export type SearchFilters = { q: string; borough: string; status: string; era: string; type: string; designation: string };
+export type SearchFilters = {
+  q: string;
+  borough: string;
+  status: string;
+  era: string;
+  type: string;
+  designation: string;
+  /** When "words", require word-start matches (atlas palette parity). */
+  match?: string;
+};
 
 export const designationNames: Record<string, string> = {
   landmark: "Individual or interior landmark",
@@ -193,6 +201,18 @@ export function searchBuildings(filters: SearchFilters) {
     (!filters.type || filters.type === typeGroup(record.architecture?.building_type)) &&
     (!statusFilter || statusFilter.includes(record.status?.value ?? "unknown"))); },
   );
+  if (filters.match === "words" && filters.q.trim()) {
+    const matches = filtered
+      .filter((entry) => {
+        const nameParts = [
+          entry.record.canonical_name,
+          ...(entry.record.aliases ?? []).map((alias) => alias.name),
+        ];
+        return wordStartMatch(filters.q, nameParts.join(" "));
+      })
+      .map((entry) => ({ record: entry.record, rank: 4 as const, alias: undefined as string | undefined }));
+    return matches.sort((a, b) => compareBuildings(a.record, b.record));
+  }
   let matches = filtered.flatMap((entry) => {
     const match = score(entry, query, addressQuery);
     return match.rank ? [{ record: entry.record, ...match }] : [];
@@ -280,14 +300,6 @@ export function getOutlines(id: string): CatalogOutlines | undefined {
   };
 }
 
-export function relatedBuildings(record: Building) {
-  return (record.relationships ?? []).flatMap((relation, index) => {
-    const target = linkTargets.get(relation.target_id);
-    if (!target) return [];
-    return [{ relation, target, index, link: buildingsById.has(target.id) }];
-  });
-}
-
 export function getStatusEvents(id: string) {
   return (statusHistory.get(id) ?? []).filter((event) => !event.is_catalog_summary);
 }
@@ -320,21 +332,6 @@ export function uniqueReferences(evidence: Evidence[]) {
 
   return [...links.values()];
 }
-
-const featuredNames = [
-  "56 Leonard Street", "Pennsylvania Station, original headhouse",
-  "120th Police Precinct Station House", "Pieter Claesen Wyckoff House",
-  "TWA Flight Center headhouse", "Yankee Stadium, original",
-];
-
-export const featuredBuildings = featuredNames.flatMap((name) => {
-  const record = publicBuildings.find((building) => building.canonical_name === name);
-  return record ? [summarize(record)] : [];
-});
-
-export const boroughCounts = new Map(
-  [...indexBy(publicBuildings, (record) => record.borough)].map(([borough, records]) => [borough, records.length]),
-);
 
 const viewpoints = readRows<Viewpoint>("viewpoints.jsonl");
 
