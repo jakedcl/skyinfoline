@@ -65,6 +65,8 @@ type Props = {
   initialCount: number;
   initialSel: string | null;
   initialTab: AtlasPanelTab;
+  /** True when the document URL included `at=` (do not override camera for `sel` alone). */
+  initialAtFromUrl: boolean;
   markers: CatalogMarkers;
   boroughLabels: FeatureCollection<Point>;
   summariesById: Record<string, AtlasListBuilding>;
@@ -102,6 +104,7 @@ export function AtlasHomeClient({
   initialCount,
   initialSel,
   initialTab,
+  initialAtFromUrl,
   markers,
   boroughLabels,
   summariesById,
@@ -180,8 +183,15 @@ export function AtlasHomeClient({
     setBackAt(path);
     const current = window.location.pathname + window.location.search;
     if (current === path) return;
-    if (push) window.history.pushState({ atlasSelection: true }, "", path);
-    else window.history.replaceState(window.history.state, "", path);
+    if (push) {
+      window.history.pushState({ atlasSelection: true }, "", path);
+      return;
+    }
+    const replaceState =
+      selectedIdRef.current && window.history.state?.atlasSelection === true
+        ? { atlasSelection: true as const }
+        : null;
+    window.history.replaceState(replaceState, "", path);
   }, []);
 
   const rebuildFootprints = useCallback((map: MapLibreMap) => {
@@ -315,6 +325,14 @@ export function AtlasHomeClient({
     }
   }, [loadSelectionDetail, rebuildFootprints, setPanelTab, setSelectedId, setSheetStop, syncHistoryUrl]);
 
+  const closeSelection = useCallback(() => {
+    if (window.history.state?.atlasSelection === true) {
+      window.history.back();
+      return;
+    }
+    applySelection(null, "nearby", { push: false });
+  }, [applySelection]);
+
   useEffect(() => {
     selectedIdRef.current = selectedId;
     tabRef.current = panelTab;
@@ -347,12 +365,11 @@ export function AtlasHomeClient({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !selectedIdRef.current) return;
       event.preventDefault();
-      if (window.history.length > 1) window.history.back();
-      else applySelection(null, "nearby", { push: false });
+      closeSelection();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applySelection]);
+  }, [closeSelection]);
 
   const applySlowFallbackIfNeeded = useCallback((elapsedMs: number) => {
     if (slowFallbackAppliedRef.current || elapsedMs <= ATLAS_SLOW_START_MS || !mode3dRef.current) return;
@@ -530,6 +547,17 @@ export function AtlasHomeClient({
         map.once("idle", () => {
           markReady();
           runOsmFootprintMatch(map);
+          if (initialSel && !initialAtFromUrl) {
+            const point = pointsRef.current.find((item) => item.id === initialSel);
+            if (point) {
+              map.flyTo({
+                center: [point.lng, point.lat],
+                zoom: Math.max(map.getZoom(), 16),
+                duration: 900,
+                essential: true,
+              });
+            }
+          }
         });
       });
 
@@ -614,7 +642,9 @@ export function AtlasHomeClient({
   }, [
     applySlowFallbackIfNeeded,
     boroughLabels,
+    initialAtFromUrl,
     initialCamera,
+    initialSel,
     markers,
     mode3d,
     mountLayers,
@@ -671,8 +701,7 @@ export function AtlasHomeClient({
   };
 
   const closePanel = () => {
-    if (window.history.length > 1 && selectedId) window.history.back();
-    else applySelection(null, "nearby", { push: false });
+    closeSelection();
   };
 
   const pickBuilding = (id: string) => applySelection(id, tabRef.current, { push: true, fly: true });

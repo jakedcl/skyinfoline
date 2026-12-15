@@ -1,5 +1,6 @@
 import type { FeatureCollection, Point } from "geojson";
 import { atlasPoints } from "./atlas";
+import type { AtlasCamera } from "./atlas-camera";
 import { DEFAULT_ATLAS_CAMERA, parseAtlasCamera } from "./atlas-camera";
 import { boundsForCameraViewport, pointInLngLatBounds } from "./atlas-viewport";
 import { boroughs } from "./presentation";
@@ -24,8 +25,24 @@ const DESKTOP_MAP_VIEWPORT: AtlasHomeViewport = { mapWidthPx: 1088, mapHeightPx:
 
 export type AtlasListBuilding = BuildingSummary & { photoUrl: string | null };
 
-export function resolveAtlasHomeCamera(atParam: string | undefined) {
-  return parseAtlasCamera(atParam) ?? DEFAULT_ATLAS_CAMERA;
+/** Street-level camera for a selected building (matches in-app list / pin fly). */
+export function atlasStreetCameraForBuilding(id: string): AtlasCamera | null {
+  const point = atlasPointsPayload().points.find((item) => item.id === id);
+  if (!point) return null;
+  return {
+    lng: point.lng,
+    lat: point.lat,
+    zoom: 16,
+    pitch: DEFAULT_ATLAS_CAMERA.pitch,
+    bearing: DEFAULT_ATLAS_CAMERA.bearing,
+  };
+}
+
+export function resolveAtlasHomeCamera(atParam: string | undefined, selId?: string | null) {
+  const parsed = parseAtlasCamera(atParam);
+  if (parsed) return parsed;
+  if (selId) return atlasStreetCameraForBuilding(selId) ?? DEFAULT_ATLAS_CAMERA;
+  return DEFAULT_ATLAS_CAMERA;
 }
 
 export function atlasPointsPayload() {
@@ -40,8 +57,9 @@ function withLeadPhoto(summary: BuildingSummary): AtlasListBuilding {
 export function buildingsInAtlasViewport(
   atParam: string | undefined,
   viewport: AtlasHomeViewport = DESKTOP_MAP_VIEWPORT,
+  selId?: string | null,
 ) {
-  const camera = resolveAtlasHomeCamera(atParam);
+  const camera = resolveAtlasHomeCamera(atParam, selId);
   const bounds = boundsForCameraViewport(camera, viewport.mapWidthPx, viewport.mapHeightPx);
   const { points } = atlasPointsPayload();
   const buildings: AtlasListBuilding[] = [];
