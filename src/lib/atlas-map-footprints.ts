@@ -195,7 +195,9 @@ export function matchOsmFootprintAt(
     if (!geometry) continue;
     const part = polygonPartContainingPoint(geometry, lngLat);
     if (!part) continue;
-    const height = Number(feature.properties?.render_height ?? 9999);
+    const height = Number(
+      feature.properties?.h ?? feature.properties?.render_height ?? 9999,
+    );
     if (height < bestHeight) {
       bestHeight = height;
       best = part;

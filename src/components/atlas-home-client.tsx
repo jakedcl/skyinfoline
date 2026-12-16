@@ -29,14 +29,22 @@ import {
 } from "@/lib/atlas-home-map-data";
 import { addAtlasBoroughLabels } from "@/lib/atlas-map-layers";
 import {
+  applyBuildingHighlightState,
   attachContextBuildingMapHandlers,
-  clearBasemapBuildingState,
+  clearBuildingHighlightState,
   planBasemapSelection,
+  resolveCatalogBuildingBid,
+  runWhenBuildingTilesReady,
   sharedBasemapFootprint,
-  runWhenOpenMapTilesReady,
-  setBasemapBuildingState,
+  usesNycBuildingExtrusions,
+  type BuildingBid,
   type TileFeatureId,
 } from "@/lib/atlas-basemap-selection";
+import {
+  ensurePmtilesProtocol,
+  NYC_BUILDINGS_SOURCE,
+  probeNycBuildingsPmtilesAvailable,
+} from "@/lib/nyc-buildings-tiles";
 import {
   addAtlasFootprintLayers,
   ATLAS_FOOTPRINT_MIN_ZOOM,
@@ -81,6 +89,7 @@ import {
 } from "@/lib/map-pins";
 import {
   applyExplore3dCamera,
+  replaceContextBuildingsWithOpenFreeMap,
   syncExplore3dLayers,
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
@@ -145,8 +154,10 @@ export function AtlasHomeClient({
   const loadStartedRef = useRef(0);
   const slowFallbackAppliedRef = useRef(false);
   const highlightGenerationRef = useRef(0);
-  const selectedTileIdsRef = useRef<TileFeatureId[]>([]);
-  const hoveredTileIdsRef = useRef<TileFeatureId[]>([]);
+  const selectedHighlightIdsRef = useRef<(TileFeatureId | BuildingBid)[]>([]);
+  const hoveredHighlightIdsRef = useRef<(TileFeatureId | BuildingBid)[]>([]);
+  const nycBuildingsEnabledRef = useRef(false);
+  const selectedBidOnlyRef = useRef<BuildingBid | null>(null);
   const disposeTilesReadyRef = useRef<(() => void) | null>(null);
   const detachContextHandlersRef = useRef<(() => void) | null>(null);
   const selectedIdRef = useRef<string | null>(initialSel);
@@ -296,10 +307,13 @@ export function AtlasHomeClient({
     disposeTilesReadyRef.current?.();
     disposeTilesReadyRef.current = null;
 
-    clearBasemapBuildingState(map, selectedTileIdsRef.current, "selected");
-    clearBasemapBuildingState(map, hoveredTileIdsRef.current, "hovered");
-    selectedTileIdsRef.current = [];
-    hoveredTileIdsRef.current = [];
+    clearBuildingHighlightState(
+      map,
+      selectedHighlightIdsRef.current,
+      hoveredHighlightIdsRef.current,
+    );
+    selectedHighlightIdsRef.current = [];
+    hoveredHighlightIdsRef.current = [];
 
     const selected = selectedIdRef.current;
     const hover = hoverIdRef.current;
@@ -314,6 +328,18 @@ export function AtlasHomeClient({
       if (!point || !zoomOk) return;
       const lngLat: [number, number] = [point.lng, point.lat];
       const outline = catalogId === selected && detail?.id === catalogId ? detail.outline : null;
+
+      if (mode3d && usesNycBuildingExtrusions(map)) {
+        const bid = resolveCatalogBuildingBid(map, catalogId, lngLat);
+        if (bid) {
+          const key = role === "selected" ? "selected" : "hovered";
+          applyBuildingHighlightState(map, [bid], key, true);
+          if (role === "selected") selectedHighlightIdsRef.current = [bid];
+          else hoveredHighlightIdsRef.current = [bid];
+        }
+        return;
+      }
+
       const plan = planBasemapSelection(map, lngLat, outline);
       const sharedFootprint = mode3d && sharedBasemapFootprint(map, lngLat, pointsRef.current);
       const usesBasemapTiles =
@@ -330,9 +356,9 @@ export function AtlasHomeClient({
 
       if (usesBasemapTiles) {
         const key = role === "selected" ? "selected" : "hovered";
-        setBasemapBuildingState(map, plan.tileIds, key, true);
-        if (role === "selected") selectedTileIdsRef.current = plan.tileIds;
-        else hoveredTileIdsRef.current = plan.tileIds;
+        applyBuildingHighlightState(map, plan.tileIds, key, true);
+        if (role === "selected") selectedHighlightIdsRef.current = plan.tileIds;
+        else hoveredHighlightIdsRef.current = plan.tileIds;
       }
 
       const needsGeoJson =
@@ -370,14 +396,23 @@ export function AtlasHomeClient({
     };
 
     let pendingBasemapTiles = false;
+  if (mode3d && zoomOk && usesNycBuildingExtrusions(map) && selectedBidOnlyRef.current && !selected) {
+      const bid = selectedBidOnlyRef.current;
+      applyBuildingHighlightState(map, [bid], "selected", true);
+      selectedHighlightIdsRef.current = [bid];
+    }
     if (selected) {
       applyRole(selected, "selected");
-      if (mode3d && zoomOk && selectedTileIdsRef.current.length === 0) {
+      if (mode3d && zoomOk && selectedHighlightIdsRef.current.length === 0) {
         const point = byId.get(selected);
         if (point) {
-          const outline = detail?.id === selected ? detail.outline : null;
-          const plan = planBasemapSelection(map, [point.lng, point.lat], outline);
-          pendingBasemapTiles = !plan.geoJsonPolygon && plan.tileIds.length === 0;
+          if (usesNycBuildingExtrusions(map)) {
+            pendingBasemapTiles = true;
+          } else {
+            const outline = detail?.id === selected ? detail.outline : null;
+            const plan = planBasemapSelection(map, [point.lng, point.lat], outline);
+            pendingBasemapTiles = !plan.geoJsonPolygon && plan.tileIds.length === 0;
+          }
         }
       }
     }
@@ -411,7 +446,7 @@ export function AtlasHomeClient({
 
     if (pendingBasemapTiles) {
       const generation = highlightGenerationRef.current;
-      disposeTilesReadyRef.current = runWhenOpenMapTilesReady(
+      disposeTilesReadyRef.current = runWhenBuildingTilesReady(
         map,
         generation,
         () => highlightGenerationRef.current,
@@ -421,11 +456,16 @@ export function AtlasHomeClient({
 
     if (typeof window !== "undefined") {
       const win = window as typeof window & {
-        __atlasMapSelection?: { selectedTileIds: TileFeatureId[]; highlightFeatures: number };
+        __atlasMapSelection?: {
+          selectedBuildingIds: (TileFeatureId | BuildingBid)[];
+          highlightFeatures: number;
+          nycBuildings: boolean;
+        };
       };
       win.__atlasMapSelection = {
-        selectedTileIds: [...selectedTileIdsRef.current],
+        selectedBuildingIds: [...selectedHighlightIdsRef.current],
         highlightFeatures: features.length,
+        nycBuildings: usesNycBuildingExtrusions(map),
       };
     }
   }, [roofMetersForPoint]);
@@ -479,6 +519,7 @@ export function AtlasHomeClient({
     options?: { push?: boolean; fly?: boolean },
   ) => {
     const previous = selectedIdRef.current;
+    selectedBidOnlyRef.current = null;
     selectedIdRef.current = id;
     tabRef.current = tab;
     setSelectedId(id);
@@ -646,7 +687,17 @@ export function AtlasHomeClient({
     detachContextHandlersRef.current = attachContextBuildingMapHandlers(map, {
       getPoints: () => pointsRef.current,
       onSelectCatalog: (catalogId) => {
+        selectedBidOnlyRef.current = null;
         applySelection(catalogId, tabRef.current, { push: true, fly: false });
+      },
+      onHighlightBidOnly: (bid) => {
+        selectedBidOnlyRef.current = bid;
+        selectedIdRef.current = null;
+        setSelectedId(null);
+        setSelectionDetail(null);
+        setSheetStop("closed");
+        highlightGenerationRef.current += 1;
+        syncMapSelectionGraphics(map);
       },
       onHoverCatalog: (catalogId) => {
         if (catalogId) setHover(catalogId);
@@ -691,7 +742,8 @@ export function AtlasHomeClient({
     void Promise.all([
       import("maplibre-gl"),
       loadAtlasPointsPayload(),
-    ]).then(([maplibre, pointsPayload]) => {
+      probeNycBuildingsPmtilesAvailable(),
+    ]).then(([maplibre, pointsPayload, nycBuildingsAvailable]) => {
       if (cancelled) return;
       pointsRef.current = pointsPayload.points;
       const summaries = summariesByIdFromPoints(pointsPayload.points);
@@ -702,6 +754,8 @@ export function AtlasHomeClient({
       setCatalogPoints(pointsPayload.points);
 
       maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
+      ensurePmtilesProtocol(maplibre);
+      nycBuildingsEnabledRef.current = nycBuildingsAvailable;
 
       const map = new maplibre.Map({
         container: element,
@@ -805,7 +859,10 @@ export function AtlasHomeClient({
         })
         .then((style) => {
           if (cancelled) return;
-          map.setStyle(withExploreBasemapBuildings(style), { diff: false });
+          map.setStyle(
+            withExploreBasemapBuildings(style, { nycBuildings: nycBuildingsEnabledRef.current }),
+            { diff: false },
+          );
         })
         .catch(() => {
           if (cancelled) return;
@@ -814,11 +871,21 @@ export function AtlasHomeClient({
         })
         .finally(() => window.clearTimeout(basemapTimeout));
 
-      map.on("error", ({ error }) => {
+      map.on("error", (event) => {
+        const message = event.error?.message ?? "map error";
+        const sourceId = "sourceId" in event ? String(event.sourceId ?? "") : "";
         if (process.env.NODE_ENV !== "production") {
-          console.warn("[atlas-map]", error.message);
+          console.warn("[atlas-map]", message);
         }
-        if (/webgl/i.test(error.message)) {
+        if (
+          nycBuildingsEnabledRef.current &&
+          (sourceId === NYC_BUILDINGS_SOURCE || /pmtiles|nyc-buildings/i.test(message))
+        ) {
+          nycBuildingsEnabledRef.current = false;
+          replaceContextBuildingsWithOpenFreeMap(map);
+          syncMapSelectionGraphics(map);
+        }
+        if (/webgl/i.test(message)) {
           setLoadState("error");
           setMode3d(false);
           setForced2dReason("WebGL error");

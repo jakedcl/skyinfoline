@@ -1,20 +1,31 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildAtlas, distanceMeters } from "./atlas";
+import { polygonPartContainingPoint } from "./atlas-map-footprints";
+import { pointInPolygon } from "./geo";
+import type { MultiPolygon, Polygon } from "geojson";
 import {
-  OPENMAPTILES_SOURCE,
-  BUILDING_SOURCE_LAYER,
   collectVisiblePartIdsInsideOutline,
   geometryFullyInsideOutline,
   isTileIdUnsafeToColorByState,
   planBasemapSelection,
-  pinMatchesOutlineGeometry,
-} from "./atlas-basemap-selection";
+} from "./legacy-openmaptiles-basemap-selection";
+import {
+  bidFromBuildingFeature,
+  catalogIdFromBuildingProperties,
+  findBidForCatalogId,
+} from "./nyc-buildings-selection";
+import { NYC_BUILDINGS_SOURCE_LAYER } from "./nyc-buildings-tiles";
 import { CONTEXT_BUILDINGS_LAYER_ID } from "./map-basemap-3d";
-import { polygonPartContainingPoint } from "./atlas-map-footprints";
-import { pointInPolygon } from "./geo";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import type { MultiPolygon, Polygon } from "geojson";
+import {
+  BUILDING_SOURCE_LAYER,
+  OPENMAPTILES_SOURCE,
+} from "./legacy-openmaptiles-basemap-selection";
+
+const WOOLWORTH = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
+const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
+const OWTC = "nyc-7a657ee7-eb30-551d-9783-3aebc3714b27";
 
 function squarePolygon(lng: number, lat: number, halfDeg: number): Polygon {
   return {
@@ -31,7 +42,13 @@ function squarePolygon(lng: number, lat: number, halfDeg: number): Polygon {
   };
 }
 
-function mockBasemapMap(sourceFeatures: { id?: number; geometry?: Polygon | MultiPolygon; properties?: Record<string, unknown> }[]): MapLibreMap {
+function mockOpenmapTilesMap(
+  sourceFeatures: {
+    id?: number | string;
+    geometry?: Polygon | MultiPolygon;
+    properties?: Record<string, unknown>;
+  }[],
+) {
   const rendered: typeof sourceFeatures = [];
   return {
     getSource: (id: string) => (id === OPENMAPTILES_SOURCE ? {} : null),
@@ -49,8 +66,32 @@ function mockBasemapMap(sourceFeatures: { id?: number; geometry?: Polygon | Mult
   } as unknown as MapLibreMap & { __setRendered: (f: typeof sourceFeatures) => void };
 }
 
-const WOOLWORTH = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
-const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
+function mockNycBuildingsMap(
+  sourceFeatures: {
+    id?: string;
+    geometry?: Polygon;
+    properties?: Record<string, unknown>;
+  }[],
+) {
+  const rendered: typeof sourceFeatures = [];
+  return {
+    getSource: (id: string) => (id === "nyc-buildings" ? {} : null),
+    getLayer: (id: string) =>
+      id === CONTEXT_BUILDINGS_LAYER_ID
+        ? { source: "nyc-buildings" }
+        : null,
+    querySourceFeatures: (_sourceId: string, opts?: { sourceLayer?: string; filter?: unknown }) => {
+      if (opts?.sourceLayer !== NYC_BUILDINGS_SOURCE_LAYER) return [];
+      return sourceFeatures;
+    },
+    project: () => ({ x: 500, y: 500 }),
+    queryRenderedFeatures: () => rendered,
+    __setRendered(features: typeof sourceFeatures) {
+      rendered.length = 0;
+      rendered.push(...features);
+    },
+  } as unknown as MapLibreMap & { __setRendered: (f: typeof sourceFeatures) => void };
+}
 
 describe("atlas data layer", () => {
   it("nearest neighbors omit self and Woolworth–Transportation is about 67 m", () => {
@@ -117,31 +158,9 @@ describe("atlas map footprints", () => {
     assert.ok(pointInPolygon([lng, lat], picked));
     assert.equal(picked.coordinates[0][0][0], near.coordinates[0][0][0]);
   });
-
-  it("One WTC catalog pin matches mapped outline (strict or near envelope)", () => {
-    const owtcOutline: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [
-        [
-          [
-            [-74.0130301554, 40.712627417796],
-            [-74.012676098965, 40.713116748056],
-            [-74.013311382243, 40.713390681937],
-            [-74.013674674942, 40.7129028597],
-            [-74.0130301554, 40.712627417796],
-          ],
-        ],
-      ],
-    };
-    const pin: [number, number] = [-74.01317425, 40.7130098];
-    assert.ok(
-      pinMatchesOutlineGeometry(pin, owtcOutline),
-      "OWTC pin should fall inside or within the hide_3d/catalog near buffer",
-    );
-  });
 });
 
-describe("atlas basemap selection", () => {
+describe("legacy OpenFreeMap basemap selection", () => {
   it("merged MultiPolygon with one catalog building uses GeoJSON part, not shared tile id", () => {
     const lng = -73.991;
     const lat = 40.738;
@@ -149,7 +168,7 @@ describe("atlas basemap selection", () => {
       squarePolygon(lng + index * 0.0015, lat, 0.00004).coordinates,
     );
     const merged: MultiPolygon = { type: "MultiPolygon", coordinates: parts };
-    const map = mockBasemapMap([{ id: 424242, geometry: merged }]);
+    const map = mockOpenmapTilesMap([{ id: 424242, geometry: merged }]);
     (map as MapLibreMap & { __setRendered: (f: unknown[]) => void }).__setRendered([
       { id: 424242, geometry: merged },
     ]);
@@ -170,64 +189,10 @@ describe("atlas basemap selection", () => {
       coordinates: [near.coordinates, far.coordinates],
     };
     const outline = squarePolygon(lng, lat, 0.0002);
-    assert.ok(
-      !geometryFullyInsideOutline(multi, outline),
-      "multi-part tile feature with a distant sub-polygon must not count as inside",
-    );
-    const map = mockBasemapMap([{ id: 99, geometry: multi }]);
+    assert.ok(!geometryFullyInsideOutline(multi, outline));
+    const map = mockOpenmapTilesMap([{ id: 99, geometry: multi }]);
     const ids = collectVisiblePartIdsInsideOutline(map, outline, lng, lat);
     assert.deepEqual(ids, []);
-  });
-
-  it("One WTC hide_3d outline collects distinct in-envelope part tile ids", () => {
-    const pinLng = -74.01317425;
-    const pinLat = 40.7130098;
-    const hideOutline = {
-      type: "MultiPolygon" as const,
-      coordinates: [
-        [
-          [
-            [-74.0130301554, 40.712627417796],
-            [-74.012676098965, 40.713116748056],
-            [-74.013311382243, 40.713390681937],
-            [-74.013674674942, 40.7129028597],
-            [-74.0130301554, 40.712627417796],
-          ],
-        ],
-      ],
-    };
-    const OWTC_SHAFT_ID = 2410292530;
-    const singles: [number, number, number][] = [
-      [-0.00015, -0.00005, 7135657800],
-      [-0.00008, 0.00012, 7135657802],
-      [0.00006, 0.0001, 7135657803],
-      [-0.0001, 0.00008, 7135657804],
-      [0.0001, -0.00004, 7135657805],
-      [-0.00004, -0.0001, 7135657806],
-      [0.00012, 0.00004, 7135657807],
-    ];
-    const parts: { id: number; geometry: Polygon | MultiPolygon }[] = singles.map(([dLng, dLat, id]) => ({
-      id,
-      geometry: squarePolygon(pinLng + dLng, pinLat + dLat, 0.000025),
-    }));
-    const shaftMulti: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [
-        squarePolygon(pinLng, pinLat + 0.00003, 0.00002).coordinates,
-        squarePolygon(pinLng - 0.00003, pinLat - 0.00002, 0.00002).coordinates,
-      ],
-    };
-    parts.splice(1, 0, { id: OWTC_SHAFT_ID, geometry: shaftMulti });
-    const sourceFeatures = [
-      { id: 7135657762, geometry: hideOutline, properties: { hide_3d: true } },
-      ...parts,
-    ];
-    const map = mockBasemapMap(sourceFeatures);
-    const plan = planBasemapSelection(map, [pinLng, pinLat], hideOutline);
-    assert.equal(plan.geoJsonPolygon, null);
-    assert.equal(plan.tileIds.length, 8);
-    assert.ok(plan.tileIds.includes(OWTC_SHAFT_ID), "OWTC main shaft multi-part id must highlight");
-    assert.ok(plan.tileIds.every((id) => typeof id === "number"));
   });
 
   it("isTileIdUnsafeToColorByState allows in-outline multi-part clips, rejects spill", () => {
@@ -248,9 +213,46 @@ describe("atlas basemap selection", () => {
         squarePolygon(lng + 0.0025, lat, 0.00004).coordinates,
       ],
     };
-    const mapInside = mockBasemapMap([{ id: 2410292530, geometry: insideMulti }]);
-    const mapSpill = mockBasemapMap([{ id: 999, geometry: spillMulti }]);
+    const mapInside = mockOpenmapTilesMap([{ id: 2410292530, geometry: insideMulti }]);
+    const mapSpill = mockOpenmapTilesMap([{ id: 999, geometry: spillMulti }]);
     assert.equal(isTileIdUnsafeToColorByState(mapInside, 2410292530, lng, lat, outline), false);
     assert.equal(isTileIdUnsafeToColorByState(mapSpill, 999, lng, lat, outline), true);
+  });
+});
+
+describe("NYC buildings PMTiles selection", () => {
+  it("findBidForCatalogId resolves one bid across multiple parts with the same cid", () => {
+    const lng = -74.01317425;
+    const lat = 40.7130098;
+    const bid = "bin:1088469";
+    const partA = squarePolygon(lng, lat, 0.00002);
+    const partB = squarePolygon(lng + 0.00004, lat + 0.00003, 0.00002);
+    const features = [
+      {
+        id: bid,
+        geometry: partA,
+        properties: { bid, cid: OWTC, h: 400, mh: 33 },
+      },
+      {
+        id: bid,
+        geometry: partB,
+        properties: { bid, cid: OWTC, h: 120, mh: 0 },
+      },
+    ];
+    const map = mockNycBuildingsMap(features);
+    (map as MapLibreMap & { __setRendered: (f: unknown[]) => void }).__setRendered(features);
+    const resolved = findBidForCatalogId(map, OWTC, [lng, lat]);
+    assert.equal(resolved, bid);
+  });
+
+  it("bid and cid helpers read NYC building properties", () => {
+    assert.equal(
+      catalogIdFromBuildingProperties({ cid: OWTC, bid: "bin:1" }),
+      OWTC,
+    );
+    assert.equal(
+      bidFromBuildingFeature({ id: "bin:1000059", properties: { bid: "bin:1000059" } }),
+      "bin:1000059",
+    );
   });
 });

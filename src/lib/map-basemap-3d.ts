@@ -1,5 +1,10 @@
 import type { ExpressionSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import { PIN_SELECTED_COLOR } from "@/lib/map-pins";
+import {
+  NYC_BUILDINGS_SOURCE,
+  NYC_BUILDINGS_SOURCE_LAYER,
+  nycBuildingsVectorSourceSpec,
+} from "@/lib/nyc-buildings-tiles";
 
 export const BASEMAP_BUILDING_LAYER_ID = "building";
 export const CONTEXT_BUILDINGS_LAYER_ID = "context-buildings";
@@ -63,40 +68,87 @@ export function extrusionColorExpression(highlightOsmId: number | string | null)
   ];
 }
 
-/** Positron building footprints → soft neutral fill-extrusion (OpenMapTiles schema). */
-export function withExploreBasemapBuildings(style: StyleSpecification): StyleSpecification {
-  if (style.layers.some((layer) => layer.id === CONTEXT_BUILDINGS_LAYER_ID)) {
-    return { ...style, light: style.light ?? exploreMapLight };
-  }
-
-  const layers = [...style.layers];
-  const firstLabel = layers.findIndex((layer) => layer.type === "symbol");
-  const insertAt = firstLabel < 0 ? layers.length : firstLabel;
-
-  const contextLayer = {
+function contextBuildingLayerSpec(
+  source: "openmaptiles" | typeof NYC_BUILDINGS_SOURCE,
+): {
+  id: string;
+  type: "fill-extrusion";
+  source: string;
+  "source-layer": string;
+  minzoom: number;
+  maxzoom: number;
+  filter?: ExpressionSpecification;
+  paint: Record<string, unknown>;
+} {
+  const nyc = source === NYC_BUILDINGS_SOURCE;
+  return {
     id: CONTEXT_BUILDINGS_LAYER_ID,
-    type: "fill-extrusion" as const,
-    source: "openmaptiles",
-    "source-layer": "building",
+    type: "fill-extrusion",
+    source,
+    "source-layer": nyc ? NYC_BUILDINGS_SOURCE_LAYER : "building",
     minzoom: 13,
-    filter: hide3dFilter,
+    maxzoom: 15,
+    ...(nyc ? {} : { filter: hide3dFilter }),
     paint: {
       "fill-extrusion-color": contextBuildingsColorExpression(),
-      "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8] as ExpressionSpecification,
-      "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as ExpressionSpecification,
+      "fill-extrusion-height": nyc
+        ? (["coalesce", ["get", "h"], 8] as ExpressionSpecification)
+        : (["coalesce", ["get", "render_height"], 8] as ExpressionSpecification),
+      "fill-extrusion-base": nyc
+        ? (["coalesce", ["get", "mh"], 0] as ExpressionSpecification)
+        : (["coalesce", ["get", "render_min_height"], 0] as ExpressionSpecification),
       "fill-extrusion-opacity": 0,
       "fill-extrusion-vertical-gradient": true,
     },
   };
+}
+
+/** Positron basemap + SkyInfoLine NYC 3D buildings (or OpenFreeMap fallback). */
+export function withExploreBasemapBuildings(
+  style: StyleSpecification,
+  options?: { nycBuildings?: boolean },
+): StyleSpecification {
+  if (style.layers.some((layer) => layer.id === CONTEXT_BUILDINGS_LAYER_ID)) {
+    return { ...style, light: style.light ?? exploreMapLight };
+  }
+
+  const useNyc = options?.nycBuildings === true;
+  const layers = [...style.layers];
+  const firstLabel = layers.findIndex((layer) => layer.type === "symbol");
+  const insertAt = firstLabel < 0 ? layers.length : firstLabel;
+
+  const contextLayer = contextBuildingLayerSpec(
+    useNyc ? NYC_BUILDINGS_SOURCE : "openmaptiles",
+  );
 
   const next = [...layers];
   next.splice(insertAt, 0, contextLayer);
 
+  const sources = { ...style.sources };
+  if (useNyc) {
+    sources[NYC_BUILDINGS_SOURCE] = nycBuildingsVectorSourceSpec();
+  }
+
   return {
     ...style,
     light: style.light ?? exploreMapLight,
+    sources,
     layers: next,
   };
+}
+
+/** Swap 3D extrusions back to OpenFreeMap after NYC PMTiles fails at runtime. */
+export function replaceContextBuildingsWithOpenFreeMap(map: MapLibreMap) {
+  if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return;
+  const layers = map.getStyle().layers ?? [];
+  const index = layers.findIndex((layer) => layer.id === CONTEXT_BUILDINGS_LAYER_ID);
+  if (index < 0) return;
+  const beforeId = layers[index + 1]?.id;
+  map.removeLayer(CONTEXT_BUILDINGS_LAYER_ID);
+  if (map.getSource(NYC_BUILDINGS_SOURCE)) {
+    map.removeSource(NYC_BUILDINGS_SOURCE);
+  }
+  map.addLayer(contextBuildingLayerSpec("openmaptiles") as import("maplibre-gl").LayerSpecification, beforeId);
 }
 
 const exploreMapLight: NonNullable<StyleSpecification["light"]> = {
