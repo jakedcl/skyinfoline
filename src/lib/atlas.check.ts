@@ -6,6 +6,7 @@ import {
   BUILDING_SOURCE_LAYER,
   collectVisiblePartIdsInsideOutline,
   geometryFullyInsideOutline,
+  isTileIdUnsafeToColorByState,
   planBasemapSelection,
   pinMatchesOutlineGeometry,
 } from "./atlas-basemap-selection";
@@ -195,20 +196,28 @@ describe("atlas basemap selection", () => {
         ],
       ],
     };
-    const offsets = [
-      [-0.00015, -0.00005],
-      [-0.00008, 0.00002],
-      [0, 0.00008],
-      [0.00006, 0.00012],
-      [-0.0001, 0.0001],
-      [0.0001, -0.00004],
-      [-0.00004, -0.0001],
-      [0.00012, 0.00004],
+    const OWTC_SHAFT_ID = 2410292530;
+    const singles: [number, number, number][] = [
+      [-0.00015, -0.00005, 7135657800],
+      [-0.00008, 0.00012, 7135657802],
+      [0.00006, 0.0001, 7135657803],
+      [-0.0001, 0.00008, 7135657804],
+      [0.0001, -0.00004, 7135657805],
+      [-0.00004, -0.0001, 7135657806],
+      [0.00012, 0.00004, 7135657807],
     ];
-    const parts = offsets.map(([dLng, dLat], index) => ({
-      id: 7135657800 + index,
+    const parts: { id: number; geometry: Polygon | MultiPolygon }[] = singles.map(([dLng, dLat, id]) => ({
+      id,
       geometry: squarePolygon(pinLng + dLng, pinLat + dLat, 0.000025),
     }));
+    const shaftMulti: MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [
+        squarePolygon(pinLng, pinLat + 0.00003, 0.00002).coordinates,
+        squarePolygon(pinLng - 0.00003, pinLat - 0.00002, 0.00002).coordinates,
+      ],
+    };
+    parts.splice(1, 0, { id: OWTC_SHAFT_ID, geometry: shaftMulti });
     const sourceFeatures = [
       { id: 7135657762, geometry: hideOutline, properties: { hide_3d: true } },
       ...parts,
@@ -217,6 +226,31 @@ describe("atlas basemap selection", () => {
     const plan = planBasemapSelection(map, [pinLng, pinLat], hideOutline);
     assert.equal(plan.geoJsonPolygon, null);
     assert.equal(plan.tileIds.length, 8);
+    assert.ok(plan.tileIds.includes(OWTC_SHAFT_ID), "OWTC main shaft multi-part id must highlight");
     assert.ok(plan.tileIds.every((id) => typeof id === "number"));
+  });
+
+  it("isTileIdUnsafeToColorByState allows in-outline multi-part clips, rejects spill", () => {
+    const lng = -74.01;
+    const lat = 40.71;
+    const outline = squarePolygon(lng, lat, 0.0002);
+    const insideMulti: MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [
+        squarePolygon(lng, lat, 0.00004).coordinates,
+        squarePolygon(lng + 0.00005, lat + 0.00004, 0.00003).coordinates,
+      ],
+    };
+    const spillMulti: MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [
+        squarePolygon(lng, lat, 0.00004).coordinates,
+        squarePolygon(lng + 0.0025, lat, 0.00004).coordinates,
+      ],
+    };
+    const mapInside = mockBasemapMap([{ id: 2410292530, geometry: insideMulti }]);
+    const mapSpill = mockBasemapMap([{ id: 999, geometry: spillMulti }]);
+    assert.equal(isTileIdUnsafeToColorByState(mapInside, 2410292530, lng, lat, outline), false);
+    assert.equal(isTileIdUnsafeToColorByState(mapSpill, 999, lng, lat, outline), true);
   });
 });

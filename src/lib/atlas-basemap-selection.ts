@@ -147,8 +147,9 @@ export function isTileIdUnsafeToColorByState(
     matched = true;
     const geometry = geometryFromFeature(feature);
     if (!geometry) continue;
-    if (geometry.type === "MultiPolygon" && geometry.coordinates.length > 1) return true;
-    if (outline && !geometryFullyInsideOutline(geometry, outline, 0)) return true;
+    if (!outline) {
+      if (geometry.type === "MultiPolygon" && geometry.coordinates.length > 1) return true;
+    } else if (!geometryFullyInsideOutline(geometry, outline)) return true;
     for (const poly of polygonParts(geometry)) {
       const [lng, lat] = ringCentroid(poly.coordinates[0]);
       const meters = distanceMeters(anchor, { lat, lon: lng });
@@ -327,7 +328,11 @@ export function planBasemapSelection(
     lat,
     catalogOutline,
   );
-  if (unsafeId || (geometry.type === "MultiPolygon" && geometry.coordinates.length > 1)) {
+  const mergedWithoutOutline =
+    !catalogOutline &&
+    geometry.type === "MultiPolygon" &&
+    geometry.coordinates.length > 1;
+  if (unsafeId || mergedWithoutOutline) {
     return { tileIds: [], geoJsonPolygon: polygonPartContainingPoint(geometry, lngLat) };
   }
 
