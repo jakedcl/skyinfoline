@@ -44,26 +44,15 @@ const footprintColor: ExpressionSpecification = [
   ATLAS_FOOTPRINT_DEFAULT,
 ];
 
-/** Stable fingerprint for a geometry so we can skip redundant setData. */
-export function footprintGeometryVersion(geometry: Polygon | MultiPolygon): string {
-  const parts: string[] = [geometry.type];
-  if (geometry.type === "Polygon") {
-    parts.push(String(geometry.coordinates[0]?.length ?? 0));
-    const c = geometry.coordinates[0]?.[0];
-    if (c) parts.push(`${c[0].toFixed(5)},${c[1].toFixed(5)}`);
-  } else {
-    parts.push(String(geometry.coordinates.length));
-    const first = geometry.coordinates[0]?.[0]?.[0];
-    if (first) parts.push(`${first[0].toFixed(5)},${first[1].toFixed(5)}`);
-  }
-  return parts.join(":");
-}
-
 export function footprintCollectionKey(
   features: Feature<Polygon | MultiPolygon, FootprintProps>[],
+  geometryRevision: (id: string, fromCatalog: boolean) => number,
 ): string {
   const rows = features
-    .map((f) => `${String(f.id)}:${f.properties.roofM}:${f.properties.fromCatalog}:${footprintGeometryVersion(f.geometry)}`)
+    .map(
+      (f) =>
+        `${String(f.id)}:${f.properties.roofM}:${f.properties.fromCatalog}:${geometryRevision(String(f.id), f.properties.fromCatalog)}`,
+    )
     .sort();
   return rows.join("\0");
 }
@@ -221,10 +210,6 @@ export function setFootprintCollection(
 ) {
   const source = map.getSource(ATLAS_FOOTPRINT_SOURCE) as GeoJSONSource | undefined;
   source?.setData(collection);
-  if (typeof window !== "undefined" && process.env.NODE_ENV === "development") {
-    const w = window as Window & { __atlasFootprintSetData?: number };
-    w.__atlasFootprintSetData = (w.__atlasFootprintSetData ?? 0) + 1;
-  }
 }
 
 export function setNeighborPins(

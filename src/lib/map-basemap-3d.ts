@@ -3,6 +3,16 @@ import { PIN_SELECTED_COLOR } from "@/lib/map-pins";
 
 export const BASEMAP_BUILDING_LAYER_ID = "building";
 export const CONTEXT_BUILDINGS_LAYER_ID = "context-buildings";
+export const BASEMAP_VECTOR_SOURCE = "openmaptiles";
+
+/** True when OSM building polygons can be queried for footprint matching. */
+export function osmFootprintContextReady(map: MapLibreMap): boolean {
+  if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return false;
+  if (!map.getSource(BASEMAP_VECTOR_SOURCE)) return false;
+  if (!map.isSourceLoaded(BASEMAP_VECTOR_SOURCE)) return false;
+  if (!map.areTilesLoaded()) return false;
+  return true;
+}
 
 export const EXPLORE_3D_PITCH = 55;
 export const EXPLORE_3D_STORAGE_KEY = "skyinfoline-explore-map-3d";
