@@ -41,10 +41,12 @@ import {
   addAtlasFootprintLayers,
   ATLAS_FOOTPRINT_LAYER,
   ATLAS_FOOTPRINT_MIN_ZOOM,
+  footprintCollectionKey,
   footprintFeature,
   matchOsmFootprintAt,
   setFootprintCollection,
   setNeighborPins,
+  setSelectionFootprintLabel,
   syncFootprintFeatureState,
 } from "@/lib/atlas-map-footprints";
 import type { AtlasSelectionDetail } from "@/lib/atlas-selection-detail";
@@ -63,7 +65,10 @@ import {
   styleFacetOptions,
   toggleFacetOptions,
 } from "@/lib/atlas-filter-facets";
-import { syncAtlasFilterDimming } from "@/lib/atlas-filter-map";
+import {
+  syncAtlasFilterDimming,
+  syncAtlasFilterDimmingForIds,
+} from "@/lib/atlas-filter-map";
 import {
   EMPTY_ATLAS_FILTERS,
   filtersActive,
@@ -80,6 +85,8 @@ import {
 } from "@/lib/map-pins";
 import {
   applyExplore3dCamera,
+  CONTEXT_BUILDINGS_LAYER_ID,
+  osmFootprintContextReady,
   syncExplore3dLayers,
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
@@ -147,7 +154,15 @@ export function AtlasHomeClient({
   const slowFallbackAppliedRef = useRef(false);
   const catalogGeomRef = useRef(new Map<string, Polygon | MultiPolygon>());
   const osmGeomRef = useRef(new Map<string, Polygon | MultiPolygon>());
+  const osmGeomRevisionRef = useRef(new Map<string, number>());
+  const osmMatchMissRef = useRef(new Set<string>());
   const footprintMatchInFlightRef = useRef(false);
+  const osmMatchArmedRef = useRef(false);
+  const runOsmFootprintMatchRef = useRef<(map: MapLibreMap) => void>(() => undefined);
+  const scheduleOsmFootprintMatchRef = useRef<(map: MapLibreMap) => void>(() => undefined);
+  const footprintCollectionKeyRef = useRef("");
+  const visibleFootprintIdsRef = useRef<Set<string>>(new Set());
+  const lastFiltersActiveRef = useRef(filtersActive(initialFilters));
   const selectedIdRef = useRef<string | null>(initialSel);
   /** Last footprint/pin selection rendered on the map (for clearing feature-state on close). */
   const lastMapSelectionRef = useRef<string | null>(initialSel);
@@ -266,19 +281,87 @@ export function AtlasHomeClient({
     filtersRef.current = filters;
   }, [filters]);
 
-  const syncFilterMapState = useCallback((map: MapLibreMap, activeFilters: AtlasFilters) => {
-    const active = filtersActive(activeFilters);
-    const matching = new Set(
+  const matchingIdsForFilters = useCallback((activeFilters: AtlasFilters) => {
+    return new Set(
       pointsRef.current
         .filter((point) => pointMatchesFilters(point, activeFilters))
         .map((point) => point.id),
     );
+  }, []);
+
+  const syncFilterMapState = useCallback((map: MapLibreMap, activeFilters: AtlasFilters) => {
+    const active = filtersActive(activeFilters);
+    const wasActive = lastFiltersActiveRef.current;
+    if (!active) {
+      if (wasActive) {
+        syncAtlasFilterDimming(
+          map,
+          pointsRef.current.map((point) => point.id),
+          new Set(),
+          false,
+        );
+      }
+      lastFiltersActiveRef.current = false;
+      return;
+    }
+    lastFiltersActiveRef.current = true;
     syncAtlasFilterDimming(
       map,
       pointsRef.current.map((point) => point.id),
-      matching,
-      active,
+      matchingIdsForFilters(activeFilters),
+      true,
     );
+  }, [matchingIdsForFilters]);
+
+  const reapplyFootprintFeatureStates = useCallback((map: MapLibreMap, featureIds: string[]) => {
+    if (filtersActive(filtersRef.current)) {
+      syncAtlasFilterDimmingForIds(
+        map,
+        featureIds,
+        matchingIdsForFilters(filtersRef.current),
+      );
+    }
+    for (const id of featureIds) {
+      if (id === hoverIdRef.current) {
+        map.setFeatureState({ source: "atlas-footprints", id }, { hover: true });
+      }
+      if (id === selectedIdRef.current) {
+        map.setFeatureState({ source: "atlas-footprints", id }, { selected: true });
+      }
+    }
+  }, [matchingIdsForFilters]);
+
+  const syncSelectionLabel = useCallback((map: MapLibreMap) => {
+    const id = selectedIdRef.current;
+    if (!id) {
+      setSelectionFootprintLabel(map, null, null);
+      return;
+    }
+    const point = pointsRef.current.find((item) => item.id === id);
+    if (!point) {
+      setSelectionFootprintLabel(map, null, null);
+      return;
+    }
+    const label = summariesRef.current[id]?.name ?? id;
+    setSelectionFootprintLabel(map, [point.lng, point.lat], label);
+  }, []);
+
+  const syncNeighborPinsFromDetail = useCallback((map: MapLibreMap) => {
+    if (!selectedIdRef.current || !selectionDetailRef.current) {
+      setNeighborPins(map, []);
+      return;
+    }
+    const byId = pointById(pointsRef.current);
+    const neighbors = selectionDetailRef.current.nearby.map((row, index) => {
+      const point = byId.get(row.id);
+      if (!point) return null;
+      return {
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [point.lng, point.lat] as [number, number] },
+        properties: { n: index + 1, id: row.id },
+      };
+    }).filter((feature): feature is NonNullable<typeof feature> => Boolean(feature));
+    setNeighborPins(map, neighbors);
   }, []);
 
   const syncHistoryUrl = useCallback((push: boolean) => {
@@ -310,22 +393,28 @@ export function AtlasHomeClient({
       inViewSnapshotRef.current = snapshot;
       setInView(next);
     }
-    syncFilterMapState(map, filtersRef.current);
-  }, [syncFilterMapState]);
+  }, []);
 
   const applyFilters = useCallback((next: AtlasFilters) => {
     filtersRef.current = next;
     setFilters(next);
     syncHistoryUrl(false);
     const map = mapRef.current;
-    if (map) refreshList(map);
-  }, [refreshList, syncHistoryUrl]);
+    if (map) {
+      refreshList(map);
+      syncFilterMapState(map, next);
+    }
+  }, [refreshList, syncFilterMapState, syncHistoryUrl]);
 
-  const rebuildFootprints = useCallback((map: MapLibreMap) => {
+  /** Push viewport footprints to the map; returns ids newly present after setData (empty if unchanged). */
+  const syncFootprintsForViewport = useCallback((map: MapLibreMap): string[] => {
     if (map.getZoom() < ATLAS_FOOTPRINT_MIN_ZOOM) {
-      setFootprintCollection(map, { type: "FeatureCollection", features: [] });
-      setNeighborPins(map, []);
-      return;
+      if (footprintCollectionKeyRef.current !== "") {
+        footprintCollectionKeyRef.current = "";
+        visibleFootprintIdsRef.current = new Set();
+        setFootprintCollection(map, { type: "FeatureCollection", features: [] });
+      }
+      return [];
     }
     const bounds = boundsFromMap(map);
     const features = [];
@@ -334,74 +423,88 @@ export function AtlasHomeClient({
       const geometry = catalogGeomRef.current.get(point.id) ?? osmGeomRef.current.get(point.id);
       if (!geometry) continue;
       const roofM = Math.max(Math.round(Math.max(point.roofFt, 12) * FEET_TO_METERS * 10) / 10, 3);
-      const label =
-        selectedIdRef.current === point.id
-          ? summariesRef.current[point.id]?.name ?? point.id
-          : undefined;
       features.push(
         footprintFeature(
           point.id,
           geometry,
           roofM,
           catalogGeomRef.current.has(point.id),
-          label,
         ),
       );
     }
+    const key = footprintCollectionKey(features, (id, fromCatalog) => {
+      if (fromCatalog) return 0;
+      return osmGeomRevisionRef.current.get(id) ?? 0;
+    });
+    if (key === footprintCollectionKeyRef.current) return [];
+
+    const previousVisible = visibleFootprintIdsRef.current;
+    const nextIds = features.map((feature) => String(feature.id));
+    const addedIds = nextIds.filter((id) => !previousVisible.has(id));
+
+    footprintCollectionKeyRef.current = key;
+    visibleFootprintIdsRef.current = new Set(nextIds);
     setFootprintCollection(map, { type: "FeatureCollection", features });
-    const previousSelected = lastMapSelectionRef.current;
-    const nextSelected = selectedIdRef.current;
-    syncFootprintFeatureState(
-      map,
-      null,
-      hoverIdRef.current,
-      previousSelected,
-      nextSelected,
-    );
-    lastMapSelectionRef.current = nextSelected;
-    for (const id of features.map((feature) => String(feature.id))) {
-      if (id === hoverIdRef.current) {
-        map.setFeatureState({ source: "atlas-footprints", id }, { hover: true });
-      }
-      if (id === selectedIdRef.current) {
-        map.setFeatureState({ source: "atlas-footprints", id }, { selected: true });
-      }
-    }
-    if (selectedIdRef.current && selectionDetailRef.current) {
-      const byId = pointById(pointsRef.current);
-      const neighbors = selectionDetailRef.current.nearby.map((row, index) => {
-        const point = byId.get(row.id);
-        if (!point) return null;
-        return {
-          type: "Feature" as const,
-          geometry: { type: "Point" as const, coordinates: [point.lng, point.lat] as [number, number] },
-          properties: { n: index + 1, id: row.id },
-        };
-      }).filter((feature): feature is NonNullable<typeof feature> => Boolean(feature));
-      setNeighborPins(map, neighbors);
-    } else {
-      setNeighborPins(map, []);
-    }
-  }, []);
+    reapplyFootprintFeatureStates(map, nextIds);
+    return addedIds;
+  }, [reapplyFootprintFeatureStates]);
 
   const runOsmFootprintMatch = useCallback((map: MapLibreMap) => {
     if (map.getZoom() < ATLAS_FOOTPRINT_MIN_ZOOM || footprintMatchInFlightRef.current) return;
+    if (!osmFootprintContextReady(map)) return;
     footprintMatchInFlightRef.current = true;
-    window.requestAnimationFrame(() => {
-      try {
-        const bounds = boundsFromMap(map);
-        for (const point of pointsRef.current) {
-          if (!pointInLngLatBounds(point.lng, point.lat, bounds)) continue;
-          if (catalogGeomRef.current.has(point.id) || osmGeomRef.current.has(point.id)) continue;
-          const geometry = matchOsmFootprintAt(map, [point.lng, point.lat]);
-          if (geometry) osmGeomRef.current.set(point.id, geometry);
+    try {
+      let changed = false;
+      const bounds = boundsFromMap(map);
+      for (const point of pointsRef.current) {
+        if (!pointInLngLatBounds(point.lng, point.lat, bounds)) continue;
+        if (catalogGeomRef.current.has(point.id)) continue;
+        if (osmGeomRef.current.has(point.id)) continue;
+        if (osmMatchMissRef.current.has(point.id)) continue;
+        const geometry = matchOsmFootprintAt(map, [point.lng, point.lat]);
+        if (geometry) {
+          osmGeomRef.current.set(point.id, geometry);
+          osmGeomRevisionRef.current.set(
+            point.id,
+            (osmGeomRevisionRef.current.get(point.id) ?? 0) + 1,
+          );
+          changed = true;
+        } else {
+          osmMatchMissRef.current.add(point.id);
         }
-        rebuildFootprints(map);
-      } finally {
-        footprintMatchInFlightRef.current = false;
       }
+      if (!changed) return;
+      const added = syncFootprintsForViewport(map);
+      if (added.length > 0 && filtersActive(filtersRef.current)) {
+        syncAtlasFilterDimmingForIds(
+          map,
+          added,
+          matchingIdsForFilters(filtersRef.current),
+        );
+      }
+    } finally {
+      footprintMatchInFlightRef.current = false;
+    }
+  }, [matchingIdsForFilters, syncFootprintsForViewport]);
+
+  const scheduleOsmFootprintMatch = useCallback((map: MapLibreMap) => {
+    if (osmMatchArmedRef.current) return;
+    osmMatchArmedRef.current = true;
+    map.once("idle", () => {
+      osmMatchArmedRef.current = false;
+      if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return;
+      if (!osmFootprintContextReady(map)) {
+        if (map.getSource("openmaptiles")) scheduleOsmFootprintMatchRef.current(map);
+        return;
+      }
+      runOsmFootprintMatchRef.current(map);
     });
-  }, [rebuildFootprints]);
+  }, []);
+
+  useEffect(() => {
+    runOsmFootprintMatchRef.current = runOsmFootprintMatch;
+    scheduleOsmFootprintMatchRef.current = scheduleOsmFootprintMatch;
+  }, [runOsmFootprintMatch, scheduleOsmFootprintMatch]);
 
   const loadSelectionDetail = useCallback(async (id: string | null) => {
     if (!id) {
@@ -439,8 +542,23 @@ export function AtlasHomeClient({
     }
     const map = mapRef.current;
     if (map) {
+      const previousMapSel = lastMapSelectionRef.current;
       syncCatalogPinSelection(map, "catalog", previous, id);
-      rebuildFootprints(map);
+      syncFootprintFeatureState(
+        map,
+        hoverIdRef.current,
+        hoverIdRef.current,
+        previousMapSel,
+        id,
+      );
+      lastMapSelectionRef.current = id;
+      if (id) {
+        syncSelectionLabel(map);
+        syncNeighborPinsFromDetail(map);
+      } else {
+        setSelectionFootprintLabel(map, null, null);
+        setNeighborPins(map, []);
+      }
     }
     void loadSelectionDetail(id);
     syncHistoryUrl(options?.push ?? false);
@@ -455,7 +573,15 @@ export function AtlasHomeClient({
         });
       }
     }
-  }, [loadSelectionDetail, rebuildFootprints, setPanelTab, setSelectedId, setSheetStop, syncHistoryUrl]);
+  }, [
+    loadSelectionDetail,
+    syncNeighborPinsFromDetail,
+    syncSelectionLabel,
+    setPanelTab,
+    setSelectedId,
+    setSheetStop,
+    syncHistoryUrl,
+  ]);
 
   const closeSelection = useCallback(() => {
     applySelection(null, "nearby", { push: false });
@@ -468,10 +594,9 @@ export function AtlasHomeClient({
 
   useEffect(() => {
     selectionDetailRef.current = selectionDetail;
-    if (!selectionDetail) return;
     const map = mapRef.current;
-    if (map) rebuildFootprints(map);
-  }, [selectionDetail, rebuildFootprints]);
+    if (map && selectionDetail) syncNeighborPinsFromDetail(map);
+  }, [selectionDetail, syncNeighborPinsFromDetail]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate panel for ?sel= on first paint
@@ -497,13 +622,36 @@ export function AtlasHomeClient({
       const map = mapRef.current;
       if (map) {
         refreshList(map);
+        syncFilterMapState(map, params.filters);
         syncCatalogPinSelection(map, "catalog", previousSel, params.sel);
-        rebuildFootprints(map);
+        syncFootprintFeatureState(
+          map,
+          hoverIdRef.current,
+          hoverIdRef.current,
+          lastMapSelectionRef.current,
+          params.sel,
+        );
+        lastMapSelectionRef.current = params.sel;
+        if (params.sel) {
+          syncSelectionLabel(map);
+          syncNeighborPinsFromDetail(map);
+        } else {
+          setSelectionFootprintLabel(map, null, null);
+          setNeighborPins(map, []);
+        }
+        syncFootprintsForViewport(map);
       }
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [loadSelectionDetail, rebuildFootprints, refreshList]);
+  }, [
+    loadSelectionDetail,
+    refreshList,
+    syncFilterMapState,
+    syncFootprintsForViewport,
+    syncNeighborPinsFromDetail,
+    syncSelectionLabel,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -550,8 +698,16 @@ export function AtlasHomeClient({
     });
     syncHistoryUrl(false);
     refreshList(map);
-    rebuildFootprints(map);
-  }, [rebuildFootprints, refreshList, syncHistoryUrl]);
+    const added = syncFootprintsForViewport(map);
+    if (added.length > 0 && filtersActive(filtersRef.current)) {
+      syncAtlasFilterDimmingForIds(
+        map,
+        added,
+        matchingIdsForFilters(filtersRef.current),
+      );
+    }
+    scheduleOsmFootprintMatch(map);
+  }, [matchingIdsForFilters, refreshList, scheduleOsmFootprintMatch, syncFootprintsForViewport, syncHistoryUrl]);
 
   const setHover = useCallback((id: string | null, pointer?: { x: number; y: number }) => {
     const map = mapRef.current;
@@ -562,10 +718,46 @@ export function AtlasHomeClient({
     if (map) syncFootprintFeatureState(map, previous, id, null, selectedIdRef.current);
   }, [setHoverId, setHoverPointer]);
 
+  const syncMapLayersAfterStyleLoad = useCallback((map: MapLibreMap) => {
+    refreshList(map);
+    syncFilterMapState(map, filtersRef.current);
+    const added = syncFootprintsForViewport(map);
+    if (added.length > 0 && filtersActive(filtersRef.current)) {
+      syncAtlasFilterDimmingForIds(
+        map,
+        added,
+        matchingIdsForFilters(filtersRef.current),
+      );
+    }
+    if (selectedIdRef.current) {
+      syncFootprintFeatureState(
+        map,
+        hoverIdRef.current,
+        hoverIdRef.current,
+        null,
+        selectedIdRef.current,
+      );
+      lastMapSelectionRef.current = selectedIdRef.current;
+      syncSelectionLabel(map);
+    }
+    syncNeighborPinsFromDetail(map);
+  }, [
+    matchingIdsForFilters,
+    refreshList,
+    syncFilterMapState,
+    syncFootprintsForViewport,
+    syncNeighborPinsFromDetail,
+    syncSelectionLabel,
+  ]);
+
   const mountLayers = useCallback((map: MapLibreMap) => {
     const markers = markersRef.current;
     const boroughLabels = boroughLabelsRef.current;
     if (!markers || !boroughLabels) return;
+
+    footprintCollectionKeyRef.current = "";
+    visibleFootprintIdsRef.current = new Set();
+    osmMatchMissRef.current.clear();
     if (columnsRef.current && !map.getSource(ATLAS_COLUMNS_SOURCE) && mode3dRef.current) {
       addAtlasColumnLayer(map, columnsRef.current, exaggeratedRef.current);
     }
@@ -628,9 +820,12 @@ export function AtlasHomeClient({
     syncCatalogPinPitchAlignment(map, enabled);
     applyExplore3dCamera(map, enabled, false);
     map.resize();
-    refreshList(map);
-    rebuildFootprints(map);
-  }, [applySelection, rebuildFootprints, refreshList, setHover]);
+    syncMapLayersAfterStyleLoad(map);
+  }, [
+    applySelection,
+    setHover,
+    syncMapLayersAfterStyleLoad,
+  ]);
 
   useEffect(() => {
     const element = mapContainer.current;
@@ -696,7 +891,7 @@ export function AtlasHomeClient({
         mountLayers(map);
         map.once("idle", () => {
           markReady();
-          runOsmFootprintMatch(map);
+          scheduleOsmFootprintMatch(map);
           if (initialSel && !initialAtFromUrl) {
             const point = pointsRef.current.find((item) => item.id === initialSel);
             if (point) {
@@ -712,7 +907,6 @@ export function AtlasHomeClient({
       });
 
       map.on("moveend", () => onCameraMove(map));
-      map.on("idle", () => runOsmFootprintMatch(map));
 
       map.on("click", ATLAS_BOROUGH_LAYER, (event) => {
         const name = event.features?.[0]?.properties?.name;
@@ -797,7 +991,7 @@ export function AtlasHomeClient({
     mountLayers,
     onCameraMove,
     refreshList,
-    runOsmFootprintMatch,
+    scheduleOsmFootprintMatch,
   ]);
 
   useEffect(() => {

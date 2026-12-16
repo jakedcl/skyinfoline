@@ -4,13 +4,14 @@ import type {
   Map as MapLibreMap,
   MapGeoJSONFeature,
 } from "maplibre-gl";
-import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
+import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import { CONTEXT_BUILDINGS_LAYER_ID } from "./map-basemap-3d";
 import { inflatePolygon, pointInPolygon } from "./geo";
 
 export const ATLAS_FOOTPRINT_SOURCE = "atlas-footprints";
 export const ATLAS_FOOTPRINT_LAYER = "atlas-footprint-extrusion";
 export const ATLAS_FOOTPRINT_LABEL_LAYER = "atlas-footprint-label";
+export const ATLAS_SELECTION_LABEL_SOURCE = "atlas-selection-label";
 export const ATLAS_NEIGHBOR_SOURCE = "atlas-neighbor-pins";
 export const ATLAS_NEIGHBOR_LAYER = "atlas-neighbor-pins-layer";
 
@@ -42,6 +43,34 @@ const footprintColor: ExpressionSpecification = [
   "#b8bcc4",
   ATLAS_FOOTPRINT_DEFAULT,
 ];
+
+export function footprintCollectionKey(
+  features: Feature<Polygon | MultiPolygon, FootprintProps>[],
+  geometryRevision: (id: string, fromCatalog: boolean) => number,
+): string {
+  const rows = features
+    .map(
+      (f) =>
+        `${String(f.id)}:${f.properties.roofM}:${f.properties.fromCatalog}:${geometryRevision(String(f.id), f.properties.fromCatalog)}`,
+    )
+    .sort();
+  return rows.join("\0");
+}
+
+/** When OSM returns a compound MultiPolygon, keep only the part under the catalog point. */
+export function collapseFootprintToPoint(
+  lngLat: [number, number],
+  geometry: Polygon | MultiPolygon,
+): Polygon | null {
+  if (geometry.type === "Polygon") {
+    return pointInPolygon(lngLat, geometry) ? geometry : null;
+  }
+  for (const poly of geometry.coordinates) {
+    const part: Polygon = { type: "Polygon", coordinates: poly };
+    if (pointInPolygon(lngLat, part)) return part;
+  }
+  return null;
+}
 
 export function addAtlasFootprintLayers(map: MapLibreMap) {
   if (!map.getSource(ATLAS_FOOTPRINT_SOURCE)) {
@@ -90,13 +119,18 @@ export function addAtlasFootprintLayers(map: MapLibreMap) {
       },
     });
   }
+  if (!map.getSource(ATLAS_SELECTION_LABEL_SOURCE)) {
+    map.addSource(ATLAS_SELECTION_LABEL_SOURCE, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
   if (!map.getLayer(ATLAS_FOOTPRINT_LABEL_LAYER)) {
     map.addLayer({
       id: ATLAS_FOOTPRINT_LABEL_LAYER,
-      source: ATLAS_FOOTPRINT_SOURCE,
+      source: ATLAS_SELECTION_LABEL_SOURCE,
       type: "symbol",
       minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
-      filter: ["boolean", ["feature-state", "selected"], false],
       layout: {
         "text-field": ["get", "label"],
         "text-font": ["Noto Sans Bold"],
@@ -125,7 +159,7 @@ function geometryFromFeature(feature: MapGeoJSONFeature): Polygon | MultiPolygon
 export function matchOsmFootprintAt(
   map: MapLibreMap,
   lngLat: [number, number],
-): Polygon | MultiPolygon | null {
+): Polygon | null {
   if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return null;
   const point = map.project(lngLat);
   const radius = 14;
@@ -148,7 +182,8 @@ export function matchOsmFootprintAt(
       best = geometry;
     }
   }
-  return best;
+  if (!best) return null;
+  return collapseFootprintToPoint(lngLat, best);
 }
 
 export function footprintFeature(
@@ -156,8 +191,7 @@ export function footprintFeature(
   geometry: Polygon | MultiPolygon,
   roofM: number,
   fromCatalog: boolean,
-  label?: string,
-): Feature<Polygon | MultiPolygon, FootprintProps & { label?: string }> {
+): Feature<Polygon | MultiPolygon, FootprintProps> {
   return {
     type: "Feature",
     id,
@@ -166,14 +200,13 @@ export function footprintFeature(
       id,
       roofM,
       fromCatalog,
-      ...(label ? { label } : {}),
     },
   };
 }
 
 export function setFootprintCollection(
   map: MapLibreMap,
-  collection: FeatureCollection<Polygon | MultiPolygon, FootprintProps & { label?: string }>,
+  collection: FeatureCollection<Polygon | MultiPolygon, FootprintProps>,
 ) {
   const source = map.getSource(ATLAS_FOOTPRINT_SOURCE) as GeoJSONSource | undefined;
   source?.setData(collection);
@@ -185,6 +218,25 @@ export function setNeighborPins(
 ) {
   const source = map.getSource(ATLAS_NEIGHBOR_SOURCE) as GeoJSONSource | undefined;
   source?.setData({ type: "FeatureCollection", features });
+}
+
+export function setSelectionFootprintLabel(
+  map: MapLibreMap,
+  lngLat: [number, number] | null,
+  label: string | null,
+) {
+  const source = map.getSource(ATLAS_SELECTION_LABEL_SOURCE) as GeoJSONSource | undefined;
+  if (!source) return;
+  if (!lngLat || !label) {
+    source.setData({ type: "FeatureCollection", features: [] });
+    return;
+  }
+  const feature: Feature<Point, { label: string }> = {
+    type: "Feature",
+    geometry: { type: "Point", coordinates: lngLat },
+    properties: { label },
+  };
+  source.setData({ type: "FeatureCollection", features: [feature] });
 }
 
 export function syncFootprintFeatureState(
