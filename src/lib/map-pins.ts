@@ -57,6 +57,23 @@ function zoomRamp(pairs: [number, number][]): ExpressionSpecification {
   return ["interpolate", ["linear"], ["zoom"], ...pairs.flat()];
 }
 
+/** MapLibre requires zoom interpolation at the top level — dimming lives inside each stop. */
+function dimmableZoomOpacity(stops: [number, number][]): ExpressionSpecification {
+  const pairs: (number | ExpressionSpecification)[] = [];
+  for (const [zoom, opacity] of stops) {
+    pairs.push(
+      zoom,
+      [
+        "case",
+        ["boolean", ["feature-state", "dimmed"], false],
+        0.2,
+        opacity,
+      ],
+    );
+  }
+  return ["interpolate", ["linear"], ["zoom"], ...pairs];
+}
+
 export const CATALOG_PIN_LAYER_IDS = [
   "pin-halo",
   "pin-dot",
@@ -103,16 +120,11 @@ export function addCatalogPinLayers(map: MapLibreMap, sourceId = "catalog") {
         [17, 1.8],
         [19, 2.5],
       ]),
-      "circle-opacity": [
-        "case",
-        ["boolean", ["feature-state", "dimmed"], false],
-        0.2,
-        zoomRamp([
-          [8, 0.6],
-          [12, 0.85],
-          [15, 1],
-        ]),
-      ],
+      "circle-opacity": dimmableZoomOpacity([
+        [8, 0.6],
+        [12, 0.85],
+        [15, 1],
+      ]),
       "circle-stroke-opacity": zoomRamp([
         [9, 0],
         [12, 0.9],

@@ -10,6 +10,8 @@ import { inflatePolygon, pointInPolygon } from "./geo";
 
 export const ATLAS_HIGHLIGHT_SOURCE = "atlas-highlight";
 export const ATLAS_HIGHLIGHT_LAYER = "atlas-highlight-extrusion";
+export const ATLAS_HIGHLIGHT_FILL_LAYER = "atlas-highlight-fill";
+export const ATLAS_ROWHOUSE_BUMP_M = 0.5;
 export const ATLAS_SELECTION_LABEL_SOURCE = "atlas-selection-label";
 export const ATLAS_SELECTION_LABEL_LAYER = "atlas-selection-label";
 export const ATLAS_NEIGHBOR_SOURCE = "atlas-neighbor-pins";
@@ -30,6 +32,8 @@ export type FootprintProps = {
   id: string;
   roofM: number;
   role: "selected" | "hover";
+  /** Extra extrusion base for rowhouse fallback (avoids z-fighting). */
+  baseBumpM?: number;
 };
 
 export function emptyHighlightCollection(): FeatureCollection<Polygon | MultiPolygon, FootprintProps> {
@@ -54,6 +58,19 @@ export function addAtlasFootprintLayers(map: MapLibreMap) {
       promoteId: "id",
     });
   }
+  if (!map.getLayer(ATLAS_HIGHLIGHT_FILL_LAYER)) {
+    map.addLayer({
+      id: ATLAS_HIGHLIGHT_FILL_LAYER,
+      source: ATLAS_HIGHLIGHT_SOURCE,
+      type: "fill",
+      minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
+      paint: {
+        "fill-color": highlightColor,
+        "fill-opacity": 0.5,
+        "fill-outline-color": ATLAS_FOOTPRINT_SELECTED,
+      },
+    });
+  }
   if (!map.getLayer(ATLAS_HIGHLIGHT_LAYER)) {
     map.addLayer({
       id: ATLAS_HIGHLIGHT_LAYER,
@@ -62,9 +79,17 @@ export function addAtlasFootprintLayers(map: MapLibreMap) {
       minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
       paint: {
         "fill-extrusion-color": highlightColor,
-        "fill-extrusion-height": ["+", ATLAS_FOOTPRINT_BASE_M, ["get", "roofM"]],
-        "fill-extrusion-base": ATLAS_FOOTPRINT_BASE_M,
-        "fill-extrusion-opacity": 0.88,
+        "fill-extrusion-height": [
+          "+",
+          ["+", ATLAS_FOOTPRINT_BASE_M, ["coalesce", ["get", "baseBumpM"], 0]],
+          ["get", "roofM"],
+        ],
+        "fill-extrusion-base": [
+          "+",
+          ATLAS_FOOTPRINT_BASE_M,
+          ["coalesce", ["get", "baseBumpM"], 0],
+        ],
+        "fill-extrusion-opacity": 0.92,
         "fill-extrusion-vertical-gradient": true,
       },
     });
@@ -181,17 +206,33 @@ export function footprintFeature(
   geometry: Polygon | MultiPolygon,
   roofM: number,
   role: "selected" | "hover",
+  options?: { baseBumpM?: number; inflateM?: number },
 ): Feature<Polygon | MultiPolygon, FootprintProps> {
   return {
     type: "Feature",
     id: `${id}:${role}`,
-    geometry: inflatePolygon(geometry, ATLAS_FOOTPRINT_INFLATE_M),
+    geometry: inflatePolygon(geometry, options?.inflateM ?? ATLAS_FOOTPRINT_INFLATE_M),
     properties: {
       id,
       roofM,
       role,
+      ...(options?.baseBumpM ? { baseBumpM: options.baseBumpM } : {}),
     },
   };
+}
+
+export function setHighlightLayerVisibility(
+  map: MapLibreMap,
+  options: { flat2d: boolean; extrusionFallback: boolean },
+) {
+  const fillVis = options.flat2d ? "visible" : "none";
+  const extrusionVis = options.extrusionFallback ? "visible" : "none";
+  if (map.getLayer(ATLAS_HIGHLIGHT_FILL_LAYER)) {
+    map.setLayoutProperty(ATLAS_HIGHLIGHT_FILL_LAYER, "visibility", fillVis);
+  }
+  if (map.getLayer(ATLAS_HIGHLIGHT_LAYER)) {
+    map.setLayoutProperty(ATLAS_HIGHLIGHT_LAYER, "visibility", extrusionVis);
+  }
 }
 
 export function setHighlightCollection(

@@ -7,6 +7,9 @@ export const CONTEXT_BUILDINGS_LAYER_ID = "context-buildings";
 export const EXPLORE_3D_PITCH = 55;
 export const EXPLORE_3D_STORAGE_KEY = "skyinfoline-explore-map-3d";
 
+export const CONTEXT_BUILDING_SELECTED_COLOR = "#f59e0b";
+export const CONTEXT_BUILDING_HOVERED_COLOR = "#94a3b8";
+
 const baseExtrusionColor: ExpressionSpecification = [
   "interpolate",
   ["linear"],
@@ -34,6 +37,17 @@ const extrusionOpacityRamp: ExpressionSpecification = [
 ];
 
 const hide3dFilter: ExpressionSpecification = ["!=", ["get", "hide_3d"], true];
+
+export function contextBuildingsColorExpression(): ExpressionSpecification {
+  return [
+    "case",
+    ["boolean", ["feature-state", "selected"], false],
+    CONTEXT_BUILDING_SELECTED_COLOR,
+    ["boolean", ["feature-state", "hovered"], false],
+    CONTEXT_BUILDING_HOVERED_COLOR,
+    baseExtrusionColor,
+  ];
+}
 
 export function extrusionColorExpression(highlightOsmId: number | string | null): ExpressionSpecification {
   if (highlightOsmId === null) return baseExtrusionColor;
@@ -67,7 +81,7 @@ export function withExploreBasemapBuildings(style: StyleSpecification): StyleSpe
     minzoom: 13,
     filter: hide3dFilter,
     paint: {
-      "fill-extrusion-color": baseExtrusionColor,
+      "fill-extrusion-color": contextBuildingsColorExpression(),
       "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8] as ExpressionSpecification,
       "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as ExpressionSpecification,
       "fill-extrusion-opacity": 0,
@@ -119,7 +133,7 @@ export function syncExplore3dLayers(map: MapLibreMap, enabled: boolean, highligh
   map.setPaintProperty(
     CONTEXT_BUILDINGS_LAYER_ID,
     "fill-extrusion-color",
-    extrusionColorExpression(highlightOsmId),
+    highlightOsmId !== null ? extrusionColorExpression(highlightOsmId) : contextBuildingsColorExpression(),
   );
 
   if (map.getLayer(BASEMAP_BUILDING_LAYER_ID)) {
@@ -136,7 +150,7 @@ export function setExplore3dHighlight(map: MapLibreMap, highlightOsmId: number |
   map.setPaintProperty(
     CONTEXT_BUILDINGS_LAYER_ID,
     "fill-extrusion-color",
-    extrusionColorExpression(highlightOsmId),
+    highlightOsmId !== null ? extrusionColorExpression(highlightOsmId) : contextBuildingsColorExpression(),
   );
 }
 
