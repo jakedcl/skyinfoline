@@ -116,6 +116,10 @@ function architectKeyForName(name: string) {
   return key || null;
 }
 
+function roundCoord(value: number) {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
 function roofHeightFeet(record: Building): number {
   const roof = record.measurements?.heights?.find((height) =>
     height.type === "roof" && height.unit === "ft" && height.condition === "observed" &&
@@ -448,8 +452,8 @@ export function buildAtlas() {
     const photos = getBuildingPhotos(record.id);
     return {
       id: record.id,
-      lng,
-      lat,
+      lng: roundCoord(lng),
+      lat: roundCoord(lat),
       roofFt: roofHeightFeet(record),
       hasPhoto: photos.length > 0,
       borough: record.borough,

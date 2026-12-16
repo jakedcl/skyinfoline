@@ -4,7 +4,9 @@ import {
 import { atlasDerived, atlasSearch, distanceMeters } from "./atlas";
 import { officialFactsFor } from "./official-facts";
 import { displayAddress, eraNames, humanize, showDate } from "./presentation";
+import { catalogOutlineGeometryFor } from "./atlas-outlines";
 import type { Building } from "./types";
+import type { MultiPolygon, Polygon } from "geojson";
 import { keyOf, parseDesigners, parseStyles } from "./vocab-normalize";
 import type { AtlasPanelTab } from "./atlas-selection-url";
 
@@ -38,6 +40,7 @@ export type AtlasSelectionDetail = {
   eraLabel: string | null;
   lng: number;
   lat: number;
+  outline: Polygon | MultiPolygon | null;
   nearby: SelectionListRow[];
   architect: SelectionListRow[];
   style: SelectionListRow[];
@@ -223,6 +226,7 @@ export function buildAtlasSelectionDetail(id: string): AtlasSelectionDetail | nu
     eraLabel,
     lng: point.lon,
     lat: point.lat,
+    outline: catalogOutlineGeometryFor(id),
     nearby,
     architect,
     style,

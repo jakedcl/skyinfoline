@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildAtlas, distanceMeters } from "./atlas";
+import { polygonPartContainingPoint } from "./atlas-map-footprints";
+import { pointInPolygon } from "./geo";
+import type { MultiPolygon, Polygon } from "geojson";
 
 const WOOLWORTH = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
 const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
@@ -29,5 +32,45 @@ describe("atlas data layer", () => {
       meters > 50 && meters < 90,
       `expected Woolworth–Transportation distance ~67 m, got ${meters.toFixed(1)} m between ${WOOLWORTH} and ${TRANSPORTATION}`,
     );
+  });
+});
+
+describe("atlas map footprints", () => {
+  it("MultiPolygon OSM match keeps only the polygon part under the catalog point", () => {
+    const lng = -73.9909477;
+    const lat = 40.7375922;
+    const near: Polygon = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [lng - 0.00005, lat - 0.00005],
+          [lng + 0.00005, lat - 0.00005],
+          [lng + 0.00005, lat + 0.00005],
+          [lng - 0.00005, lat + 0.00005],
+          [lng - 0.00005, lat - 0.00005],
+        ],
+      ],
+    };
+    const far: Polygon = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [lng + 0.001, lat + 0.001],
+          [lng + 0.002, lat + 0.001],
+          [lng + 0.002, lat + 0.002],
+          [lng + 0.001, lat + 0.002],
+          [lng + 0.001, lat + 0.001],
+        ],
+      ],
+    };
+    const multi: MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [near.coordinates, far.coordinates],
+    };
+    const picked = polygonPartContainingPoint(multi, [lng, lat]);
+    assert.ok(picked);
+    assert.equal(picked.type, "Polygon");
+    assert.ok(pointInPolygon([lng, lat], picked));
+    assert.equal(picked.coordinates[0][0][0], near.coordinates[0][0][0]);
   });
 });

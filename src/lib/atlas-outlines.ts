@@ -26,6 +26,25 @@ function roofMeters(id: string, fallbackFt: number) {
   return Math.max(Math.round(feet * FEET_TO_METERS * 10) / 10, 3);
 }
 
+/** Single footprint geometry for map selection (first outline, or MultiPolygon when several parts). */
+export function catalogOutlineGeometryFor(id: string): Polygon | MultiPolygon | null {
+  const outlines = getOutlines(id);
+  if (!outlines?.features.length) return null;
+  const parts: Polygon[] = [];
+  for (const feature of outlines.features) {
+    const geometry = feature.geometry;
+    if (geometry.type === "Polygon") parts.push(geometry);
+    else if (geometry.type === "MultiPolygon") {
+      for (const rings of geometry.coordinates) {
+        parts.push({ type: "Polygon", coordinates: rings });
+      }
+    }
+  }
+  if (!parts.length) return null;
+  if (parts.length === 1) return parts[0];
+  return { type: "MultiPolygon", coordinates: parts.map((poly) => poly.coordinates) };
+}
+
 export function atlasCatalogOutlines(): FeatureCollection<Polygon | MultiPolygon, AtlasOutlineFeatureProps> {
   const pointRoof = new Map(atlasPoints().points.map((point) => [point.id, point.roofFt]));
   const features: Feature<Polygon | MultiPolygon, AtlasOutlineFeatureProps>[] = [];

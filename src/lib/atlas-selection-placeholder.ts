@@ -21,6 +21,7 @@ export function atlasSelectionPlaceholder(
     eraLabel: null,
     lng: point?.lng ?? 0,
     lat: point?.lat ?? 0,
+    outline: null,
     nearby: [],
     architect: [],
     style: [],

@@ -317,6 +317,9 @@ html:not(.js) .atlas-home-shell { display: none; }
 .atlas-swatch { width: .75rem; height: .75rem; border-radius: .1rem; border: 1px solid rgba(17, 24, 39, .15); flex-shrink: 0; }
 .atlas-swatch-photo { background: #1d4ed8; }
 .atlas-swatch-nophoto { background: #6b7280; }
+.atlas-swatch-standing { background: #b94b2e; }
+.atlas-swatch-lost { background: #8b622f; }
+.atlas-swatch-project { background: #3a6184; }
 .atlas-home-map-tools {
   position: absolute;
   right: .55rem;
