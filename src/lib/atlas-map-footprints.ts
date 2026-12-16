@@ -11,7 +11,7 @@ import { inflatePolygon, pointInPolygon } from "./geo";
 export const ATLAS_HIGHLIGHT_SOURCE = "atlas-highlight";
 export const ATLAS_HIGHLIGHT_LAYER = "atlas-highlight-extrusion";
 export const ATLAS_HIGHLIGHT_FILL_LAYER = "atlas-highlight-fill";
-export const ATLAS_ROWHOUSE_BUMP_M = 0.5;
+export const ATLAS_ROWHOUSE_BUMP_M = 1.5;
 export const ATLAS_SELECTION_LABEL_SOURCE = "atlas-selection-label";
 export const ATLAS_SELECTION_LABEL_LAYER = "atlas-selection-label";
 export const ATLAS_NEIGHBOR_SOURCE = "atlas-neighbor-pins";
@@ -34,6 +34,8 @@ export type FootprintProps = {
   role: "selected" | "hover";
   /** Extra extrusion base for rowhouse fallback (avoids z-fighting). */
   baseBumpM?: number;
+  /** Extra height above catalog roof for rowhouse fallback visibility. */
+  roofExtraM?: number;
 };
 
 export function emptyHighlightCollection(): FeatureCollection<Polygon | MultiPolygon, FootprintProps> {
@@ -83,6 +85,7 @@ export function addAtlasFootprintLayers(map: MapLibreMap) {
           "+",
           ["+", ATLAS_FOOTPRINT_BASE_M, ["coalesce", ["get", "baseBumpM"], 0]],
           ["get", "roofM"],
+          ["coalesce", ["get", "roofExtraM"], 0],
         ],
         "fill-extrusion-base": [
           "+",
@@ -206,7 +209,7 @@ export function footprintFeature(
   geometry: Polygon | MultiPolygon,
   roofM: number,
   role: "selected" | "hover",
-  options?: { baseBumpM?: number; inflateM?: number },
+  options?: { baseBumpM?: number; inflateM?: number; roofExtraM?: number },
 ): Feature<Polygon | MultiPolygon, FootprintProps> {
   return {
     type: "Feature",
@@ -217,6 +220,7 @@ export function footprintFeature(
       roofM,
       role,
       ...(options?.baseBumpM ? { baseBumpM: options.baseBumpM } : {}),
+      ...(options?.roofExtraM ? { roofExtraM: options.roofExtraM } : {}),
     },
   };
 }

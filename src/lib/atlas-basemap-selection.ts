@@ -8,7 +8,10 @@ import type { Geometry, MultiPolygon, Polygon, Position } from "geojson";
 import type { AtlasPoint } from "./atlas";
 import { polygonPartContainingPoint } from "./atlas-map-footprints";
 import { CONTEXT_BUILDINGS_LAYER_ID } from "./map-basemap-3d";
-import { pointInPolygon } from "./geo";
+import { inflatePolygon, pointInPolygon } from "./geo";
+
+/** Catalog pins can sit on the edge of landmark hide_3d envelopes (e.g. One WTC). */
+export const HIDE_3D_OUTLINE_NEAR_M = 18;
 
 export const OPENMAPTILES_SOURCE = "openmaptiles";
 export const BUILDING_SOURCE_LAYER = "building";
@@ -106,16 +109,44 @@ function geometryInsideOutline(
   return pointInPolygon([lng, lat], outline);
 }
 
-function findHide3dOutlineContaining(
+export function pinMatchesOutlineGeometry(
+  lngLat: Position,
+  geometry: Polygon | MultiPolygon,
+  nearM = HIDE_3D_OUTLINE_NEAR_M,
+): boolean {
+  if (pointInPolygon(lngLat, geometry)) return true;
+  if (nearM <= 0) return false;
+  return pointInPolygon(lngLat, inflatePolygon(geometry, nearM));
+}
+
+function findHide3dOutlineForPoint(
   map: MapLibreMap,
   lngLat: Position,
 ): BuildingTileFeature | null {
-  for (const feature of queryBuildingFeatures(map, lngLat[0], lngLat[1])) {
+  const features = queryBuildingFeatures(map, lngLat[0], lngLat[1]);
+  for (const feature of features) {
     if (!isHide3dOutline(feature)) continue;
     const geometry = geometryFromFeature(feature);
-    if (geometry && pointInPolygon(lngLat, geometry)) return feature;
+    if (geometry && pinMatchesOutlineGeometry(lngLat, geometry)) return feature;
   }
-  return null;
+
+  let nearest: BuildingTileFeature | null = null;
+  let nearestM = HIDE_3D_OUTLINE_NEAR_M;
+  for (const feature of features) {
+    if (!isHide3dOutline(feature)) continue;
+    const geometry = geometryFromFeature(feature);
+    if (!geometry) continue;
+    const [cLng, cLat] = centroidOf(geometry);
+    const meters = distanceMeters(
+      { lat: lngLat[1], lon: lngLat[0] },
+      { lat: cLat, lon: cLng },
+    );
+    if (meters < nearestM) {
+      nearestM = meters;
+      nearest = feature;
+    }
+  }
+  return nearest;
 }
 
 export function collectVisiblePartIdsInsideOutline(
@@ -154,13 +185,30 @@ function findRenderedFeatureAt(
 }
 
 /** OSM merged rowhouses share one tile feature id across many lots — use GeoJSON fallback. */
-export function isMergedRowhouseFootprint(feature: BuildingTileFeature, lngLat: Position): boolean {
+export function isMergedRowhouseFootprint(
+  map: MapLibreMap,
+  feature: BuildingTileFeature,
+  lngLat: Position,
+  points: AtlasPoint[],
+): boolean {
+  if (findHide3dOutlineForPoint(map, lngLat)) return false;
   const geometry = geometryFromFeature(feature);
   if (!geometry || geometry.type !== "MultiPolygon") return false;
   if (geometry.coordinates.length <= 1) return false;
-  const part = polygonPartContainingPoint(geometry, lngLat);
-  if (!part) return true;
-  return geometry.coordinates.length > 1;
+
+  const catalogInside = points.filter((point) =>
+    pointInPolygon([point.lng, point.lat], geometry),
+  );
+  if (catalogInside.length <= 1) return false;
+
+  let partsWithCatalog = 0;
+  for (const rings of geometry.coordinates) {
+    const part: Polygon = { type: "Polygon", coordinates: rings };
+    if (catalogInside.some((point) => pointInPolygon([point.lng, point.lat], part))) {
+      partsWithCatalog++;
+    }
+  }
+  return partsWithCatalog > 1;
 }
 
 export type BasemapSelectionPlan = {
@@ -175,9 +223,10 @@ export function sharedBasemapFootprint(
   lngLat: Position,
   points: AtlasPoint[],
 ): boolean {
+  if (findHide3dOutlineForPoint(map, lngLat)) return false;
   const rendered = findRenderedFeatureAt(map, lngLat);
   if (!rendered) return false;
-  if (isMergedRowhouseFootprint(rendered, lngLat)) return true;
+  if (isMergedRowhouseFootprint(map, rendered, lngLat, points)) return true;
   const geometry = geometryFromFeature(rendered);
   if (!geometry) return false;
   return catalogPointsInsideGeometry(geometry, points, 100, lngLat).length > 1;
@@ -187,9 +236,10 @@ export function planBasemapSelection(
   map: MapLibreMap,
   lngLat: Position,
   catalogOutline: Polygon | MultiPolygon | null,
+  points: AtlasPoint[] = [],
 ): BasemapSelectionPlan {
   const [lng, lat] = lngLat;
-  const outlineFromTiles = findHide3dOutlineContaining(map, lngLat);
+  const outlineFromTiles = findHide3dOutlineForPoint(map, lngLat);
   if (outlineFromTiles) {
     const outlineGeom = geometryFromFeature(outlineFromTiles);
     if (outlineGeom) {
@@ -200,7 +250,7 @@ export function planBasemapSelection(
     }
   }
 
-  if (catalogOutline && pointInPolygon(lngLat, catalogOutline)) {
+  if (catalogOutline && pinMatchesOutlineGeometry(lngLat, catalogOutline)) {
     return {
       tileIds: collectVisiblePartIdsInsideOutline(map, catalogOutline, lng, lat),
       geoJsonPolygon: null,
@@ -209,19 +259,14 @@ export function planBasemapSelection(
 
   const rendered = findRenderedFeatureAt(map, lngLat);
   if (!rendered) {
-    const fallback = catalogOutline && pointInPolygon(lngLat, catalogOutline)
-      ? polygonPartContainingPoint(catalogOutline, lngLat)
-      : null;
+    const fallback =
+      catalogOutline && pinMatchesOutlineGeometry(lngLat, catalogOutline, 0)
+        ? polygonPartContainingPoint(catalogOutline, lngLat)
+        : null;
     return { tileIds: [], geoJsonPolygon: fallback };
   }
 
-  if (isMergedRowhouseFootprint(rendered, lngLat)) {
-    const geometry = geometryFromFeature(rendered);
-    const part = geometry ? polygonPartContainingPoint(geometry, lngLat) : null;
-    return { tileIds: [], geoJsonPolygon: part };
-  }
-
-  if (isMergedRowhouseFootprint(rendered, lngLat)) {
+  if (isMergedRowhouseFootprint(map, rendered, lngLat, points)) {
     const geometry = geometryFromFeature(rendered);
     const part = geometry ? polygonPartContainingPoint(geometry, lngLat) : null;
     return { tileIds: [], geoJsonPolygon: part };
@@ -320,7 +365,7 @@ export function resolveCatalogIdFromBuildingClick(
     return best.id;
   }
 
-  const outline = findHide3dOutlineContaining(map, clickLngLat);
+  const outline = findHide3dOutlineForPoint(map, clickLngLat);
   const outlineGeom = outline ? geometryFromFeature(outline) : null;
   if (outlineGeom) {
     const fromOutline = catalogPointsInsideGeometry(outlineGeom, points, 60, clickLngLat);

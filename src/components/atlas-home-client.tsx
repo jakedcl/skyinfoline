@@ -314,7 +314,7 @@ export function AtlasHomeClient({
       if (!point || !zoomOk) return;
       const lngLat: [number, number] = [point.lng, point.lat];
       const outline = catalogId === selected && detail?.id === catalogId ? detail.outline : null;
-      const plan = planBasemapSelection(map, lngLat, outline);
+      const plan = planBasemapSelection(map, lngLat, outline, pointsRef.current);
       const sharedFootprint = mode3d && sharedBasemapFootprint(map, lngLat, pointsRef.current);
       const usesBasemapTiles =
         mode3d &&
@@ -359,7 +359,11 @@ export function AtlasHomeClient({
           roofMetersForPoint(point),
           role === "selected" ? "selected" : "hover",
           rowhouseFallback
-            ? { baseBumpM: ATLAS_ROWHOUSE_BUMP_M, inflateM: 0.15 }
+            ? {
+                baseBumpM: ATLAS_ROWHOUSE_BUMP_M,
+                inflateM: 0.3,
+                roofExtraM: ATLAS_ROWHOUSE_BUMP_M,
+              }
             : undefined,
         ),
       );
@@ -372,7 +376,7 @@ export function AtlasHomeClient({
         const point = byId.get(selected);
         if (point) {
           const outline = detail?.id === selected ? detail.outline : null;
-          const plan = planBasemapSelection(map, [point.lng, point.lat], outline);
+          const plan = planBasemapSelection(map, [point.lng, point.lat], outline, pointsRef.current);
           pendingBasemapTiles = !plan.geoJsonPolygon && plan.tileIds.length === 0;
         }
       }

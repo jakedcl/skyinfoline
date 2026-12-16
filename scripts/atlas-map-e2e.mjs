@@ -26,10 +26,12 @@ async function mapDiag(page) {
     if (highlightSource && "_data" in highlightSource && highlightSource._data) {
       highlightFeatures = highlightSource._data.features?.length ?? 0;
     }
+    const selection = window.__atlasMapSelection ?? {};
     return {
       hasPinDot: style.layers.some((layer) => layer.id === "pin-dot"),
       styleErrors: window.__atlasStyleErrors ?? [],
       highlightFeatures,
+      selectedTileIds: selection.selectedTileIds?.length ?? 0,
       zoom: map.getZoom(),
       pitch: map.getPitch(),
     };
@@ -42,6 +44,7 @@ const views = [
     url: "/?sel=nyc-7a657ee7-eb30-551d-9783-3aebc3714b27&at=40.7126,-74.0132,16.2,55,0",
     shot: "owtc-3d-highlight.png",
     expectHighlightFeatures: 0,
+    minSelectedTileIds: 1,
   },
   {
     id: "empire",
@@ -93,6 +96,11 @@ for (const view of views) {
   ) {
     failures.push(
       `${view.id}: expected ${view.expectHighlightFeatures} atlas-highlight features, got ${diag.highlightFeatures}`,
+    );
+  }
+  if (view.minSelectedTileIds != null && diag.selectedTileIds < view.minSelectedTileIds) {
+    failures.push(
+      `${view.id}: expected at least ${view.minSelectedTileIds} context-buildings tile ids, got ${diag.selectedTileIds}`,
     );
   }
   if (view.expectTitle) {

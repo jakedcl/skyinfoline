@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildAtlas, distanceMeters } from "./atlas";
+import { pinMatchesOutlineGeometry } from "./atlas-basemap-selection";
 import { polygonPartContainingPoint } from "./atlas-map-footprints";
 import { pointInPolygon } from "./geo";
 import type { MultiPolygon, Polygon } from "geojson";
@@ -72,5 +73,27 @@ describe("atlas map footprints", () => {
     assert.equal(picked.type, "Polygon");
     assert.ok(pointInPolygon([lng, lat], picked));
     assert.equal(picked.coordinates[0][0][0], near.coordinates[0][0][0]);
+  });
+
+  it("One WTC catalog pin matches mapped outline (strict or near envelope)", () => {
+    const owtcOutline: MultiPolygon = {
+      type: "MultiPolygon",
+      coordinates: [
+        [
+          [
+            [-74.0130301554, 40.712627417796],
+            [-74.012676098965, 40.713116748056],
+            [-74.013311382243, 40.713390681937],
+            [-74.013674674942, 40.7129028597],
+            [-74.0130301554, 40.712627417796],
+          ],
+        ],
+      ],
+    };
+    const pin: [number, number] = [-74.01317425, 40.7130098];
+    assert.ok(
+      pinMatchesOutlineGeometry(pin, owtcOutline),
+      "OWTC pin should fall inside or within the hide_3d/catalog near buffer",
+    );
   });
 });
