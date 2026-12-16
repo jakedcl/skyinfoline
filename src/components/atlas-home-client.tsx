@@ -48,6 +48,7 @@ import {
   syncFootprintFeatureState,
 } from "@/lib/atlas-map-footprints";
 import type { AtlasSelectionDetail } from "@/lib/atlas-selection-detail";
+import { atlasSelectionPlaceholder } from "@/lib/atlas-selection-placeholder";
 import {
   atlasHomePath,
   readAtlasHomeParams,
@@ -156,6 +157,7 @@ export function AtlasHomeClient({
   const cameraAtRef = useRef(serializeAtlasCamera(initialCamera));
   const detachPinHandlersRef = useRef<(() => void) | null>(null);
   const selectionDetailRef = useRef<AtlasSelectionDetail | null>(null);
+  const inViewSnapshotRef = useRef("");
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
   const [mode3d, setMode3d] = useState(() => !webglUnavailable());
@@ -302,7 +304,12 @@ export function AtlasHomeClient({
   }, []);
 
   const refreshList = useCallback((map: MapLibreMap) => {
-    setInView(buildingsInMapBounds(pointsRef.current, map, summariesRef.current, filtersRef.current));
+    const next = buildingsInMapBounds(pointsRef.current, map, summariesRef.current, filtersRef.current);
+    const snapshot = `${next.count}\0${next.ids.length}\0${next.ids[0] ?? ""}\0${next.ids[next.ids.length - 1] ?? ""}`;
+    if (snapshot !== inViewSnapshotRef.current) {
+      inViewSnapshotRef.current = snapshot;
+      setInView(next);
+    }
     syncFilterMapState(map, filtersRef.current);
   }, [syncFilterMapState]);
 
@@ -457,9 +464,14 @@ export function AtlasHomeClient({
   useEffect(() => {
     selectedIdRef.current = selectedId;
     tabRef.current = panelTab;
+  }, [selectedId, panelTab]);
+
+  useEffect(() => {
+    selectionDetailRef.current = selectionDetail;
+    if (!selectionDetail) return;
     const map = mapRef.current;
     if (map) rebuildFootprints(map);
-  }, [selectedId, panelTab, selectionDetail, rebuildFootprints]);
+  }, [selectionDetail, rebuildFootprints]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate panel for ?sel= on first paint
@@ -526,10 +538,6 @@ export function AtlasHomeClient({
       }
     }
   }, [setForced2dReason, setMode3d]);
-
-  useEffect(() => {
-    selectionDetailRef.current = selectionDetail;
-  }, [selectionDetail]);
 
   const onCameraMove = useCallback((map: MapLibreMap) => {
     const center = map.getCenter();
@@ -843,14 +851,29 @@ export function AtlasHomeClient({
     closeSelection();
   };
 
-  const pickBuilding = (id: string) => applySelection(id, tabRef.current, { push: true, fly: true });
+  const easeMapToBuilding = useCallback((id: string) => {
+    const map = mapRef.current;
+    const point = pointsRef.current.find((item) => item.id === id);
+    if (!map || !point) return;
+    map.easeTo({
+      center: [point.lng, point.lat],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 450,
+      essential: true,
+    });
+  }, []);
+
+  const pickBuilding = useCallback((id: string) => {
+    applySelection(id, tabRef.current, { push: true, fly: false });
+    window.requestAnimationFrame(() => easeMapToBuilding(id));
+  }, [applySelection, easeMapToBuilding]);
 
   const showBasemapNotice = loadState === "fallback";
   const hoverBuilding = hoverId ? summariesById[hoverId] : null;
 
   const listHeading = selectedId ? "Building" : "In view";
   const listIntro = selectedId
-    ? selectionDetail?.name ?? "Selected building"
+    ? summariesById[selectedId]?.name ?? "Selected building"
   : activeFilters
     ? `${inView.count.toLocaleString("en-US")} matching in view · ${facetToggles.total.toLocaleString("en-US")} citywide`
     : `${inView.count.toLocaleString("en-US")} ${inView.count === 1 ? "building" : "buildings"}`;
@@ -887,7 +910,16 @@ export function AtlasHomeClient({
     sheetStop !== "closed" ? `is-${sheetStop}` : "",
   ].filter(Boolean).join(" ");
 
-  const showSelectionPanel = Boolean(selectedId && selectionDetail);
+  const panelDetail = useMemo((): AtlasSelectionDetail | null => {
+    if (!selectedId) return null;
+    if (selectionDetail?.id === selectedId) return selectionDetail;
+    const summary = summariesById[selectedId];
+    if (!summary) return null;
+    const point = catalogPoints.find((item) => item.id === selectedId);
+    return atlasSelectionPlaceholder(summary, point);
+  }, [catalogPoints, selectedId, selectionDetail, summariesById]);
+
+  const showSelectionPanel = Boolean(selectedId && panelDetail);
   const desktopListLive = !narrowLayout && !showSelectionPanel;
   const sheetListLive = narrowLayout && sheetStop !== "closed" && !showSelectionPanel;
 
@@ -921,9 +953,9 @@ export function AtlasHomeClient({
             onChange={applyFilters}
             onClose={() => setFilterPanelOpen(false)}
           />
-          {showSelectionPanel && selectionDetail ? (
+          {showSelectionPanel && panelDetail ? (
             <AtlasSelectionPanel
-              detail={selectionDetail}
+              detail={panelDetail}
               tab={panelTab}
               back={backAt}
               onTab={(tab) => {
@@ -949,6 +981,7 @@ export function AtlasHomeClient({
               back={backAt}
               selectedId={selectedId}
               onSelect={pickBuilding}
+              measureHeights={desktopListLive}
             />
           </div>
         </aside>
@@ -1018,7 +1051,7 @@ export function AtlasHomeClient({
           aria-expanded={sheetStop !== "closed"}
           onClick={() => setSheetStop((stop) => (stop === "closed" ? "peek" : "closed"))}
         >
-          <span>{selectedId ? selectionDetail?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
+          <span>{selectedId ? summariesById[selectedId]?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
         </button>
       )}
 
@@ -1040,9 +1073,9 @@ export function AtlasHomeClient({
               ×
             </button>
           </div>
-          {showSelectionPanel && selectionDetail ? (
+          {showSelectionPanel && panelDetail ? (
             <AtlasSelectionPanel
-              detail={selectionDetail}
+              detail={panelDetail}
               tab={panelTab}
               back={backAt}
               onTab={(tab) => {
@@ -1072,6 +1105,7 @@ export function AtlasHomeClient({
                 back={backAt}
                 selectedId={selectedId}
                 onSelect={pickFromSheet}
+                measureHeights={sheetListLive}
               />
             )}
           </div>

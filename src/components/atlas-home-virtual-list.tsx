@@ -2,9 +2,7 @@
 
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -24,16 +22,9 @@ type Props = {
   onSelect: (id: string) => void;
   className?: string;
   scrollSelectedIntoView?: boolean;
+  /** When false, skip ResizeObserver work (list hidden). */
+  measureHeights?: boolean;
 };
-
-function buildOffsets(ids: string[], heightForId: (id: string) => number) {
-  const offsets = new Array<number>(ids.length + 1);
-  offsets[0] = 0;
-  for (let i = 0; i < ids.length; i++) {
-    offsets[i + 1] = offsets[i] + heightForId(ids[i]);
-  }
-  return offsets;
-}
 
 function indexAtScrollTop(offsets: number[], count: number, scrollTop: number) {
   if (count === 0) return 0;
@@ -48,31 +39,43 @@ function indexAtScrollTop(offsets: number[], count: number, scrollTop: number) {
   return lo;
 }
 
+function rebuildOffsets(ids: string[], heights: Map<string, number>) {
+  const offsets = new Array<number>(ids.length + 1);
+  offsets[0] = 0;
+  for (let i = 0; i < ids.length; i++) {
+    offsets[i + 1] = offsets[i] + (heights.get(ids[i]) ?? ESTIMATED_ROW_HEIGHT_PX);
+  }
+  return offsets;
+}
+
 function VirtualListRow({
   id,
   top,
+  measure,
   onHeight,
   children,
 }: {
   id: string;
   top: number;
+  measure: boolean;
   onHeight: (id: string, height: number) => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    if (!measure) return;
     const el = ref.current;
     if (!el) return;
-    const measure = () => {
+    const report = () => {
       const height = el.getBoundingClientRect().height;
       if (height > 0) onHeight(id, height);
     };
-    measure();
-    const ro = new ResizeObserver(measure);
+    report();
+    const ro = new ResizeObserver(report);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [id, onHeight]);
+  }, [id, measure, onHeight]);
 
   return (
     <div
@@ -98,23 +101,38 @@ export function AtlasHomeVirtualList({
   onSelect,
   className,
   scrollSelectedIntoView = true,
+  measureHeights = true,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [heightsById, setHeightsById] = useState<Record<string, number>>({});
+  const heightsRef = useRef(new Map<string, number>());
+  const [offsets, setOffsets] = useState<number[]>([0]);
   const [viewportHeight, setViewportHeight] = useState(480);
   const [scrollTop, setScrollTop] = useState(0);
 
+  useLayoutEffect(() => {
+    setOffsets(rebuildOffsets(buildingIds, heightsRef.current));
+  }, [buildingIds]);
+
   const reportHeight = useCallback((id: string, height: number) => {
     const rounded = Math.ceil(height);
-    setHeightsById((prev) => {
-      if (prev[id] === rounded) return prev;
-      return { ...prev, [id]: rounded };
+    const prev = heightsRef.current.get(id);
+    if (prev === rounded) return;
+    const index = buildingIds.indexOf(id);
+    if (index < 0) return;
+    const prevHeight = prev ?? ESTIMATED_ROW_HEIGHT_PX;
+    heightsRef.current.set(id, rounded);
+    const delta = rounded - prevHeight;
+    setOffsets((current) => {
+      if (current.length !== buildingIds.length + 1) {
+        return rebuildOffsets(buildingIds, heightsRef.current);
+      }
+      const next = current.slice();
+      for (let i = index + 1; i < next.length; i++) {
+        next[i] += delta;
+      }
+      return next;
     });
-  }, []);
-
-  const offsets = useMemo(() => {
-    return buildOffsets(buildingIds, (id) => heightsById[id] ?? ESTIMATED_ROW_HEIGHT_PX);
-  }, [buildingIds, heightsById]);
+  }, [buildingIds]);
 
   const totalHeight = offsets[buildingIds.length] ?? 0;
 
@@ -125,7 +143,7 @@ export function AtlasHomeVirtualList({
     setViewportHeight(el.clientHeight || 480);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
     updateRange();
@@ -145,14 +163,14 @@ export function AtlasHomeVirtualList({
     const el = rootRef.current;
     if (!el) return;
     const rowTop = offsets[index] ?? 0;
-    const rowBottom = offsets[index + 1] ?? rowTop + (heightsById[selectedId] ?? ESTIMATED_ROW_HEIGHT_PX);
+    const rowBottom = offsets[index + 1] ?? rowTop + ESTIMATED_ROW_HEIGHT_PX;
     if (rowTop < el.scrollTop) {
       el.scrollTop = rowTop;
     } else if (rowBottom > el.scrollTop + el.clientHeight) {
       el.scrollTop = rowBottom - el.clientHeight;
     }
     updateRange();
-  }, [buildingIds, heightsById, offsets, scrollSelectedIntoView, selectedId, updateRange]);
+  }, [buildingIds, offsets, scrollSelectedIntoView, selectedId, updateRange]);
 
   const overscanTop = Math.max(0, scrollTop - OVERSCAN_PX);
   const overscanBottom = scrollTop + viewportHeight + OVERSCAN_PX;
@@ -179,7 +197,13 @@ export function AtlasHomeVirtualList({
           const index = startIndex + offset;
           const top = offsets[index] ?? 0;
           return (
-            <VirtualListRow key={id} id={id} top={top} onHeight={reportHeight}>
+            <VirtualListRow
+              key={id}
+              id={id}
+              top={top}
+              measure={measureHeights}
+              onHeight={reportHeight}
+            >
               <AtlasHomeListRow
                 building={building}
                 back={back}
