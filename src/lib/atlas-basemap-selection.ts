@@ -12,6 +12,10 @@ import { inflatePolygon, pointInPolygon } from "./geo";
 
 /** Catalog pins can sit on the edge of landmark hide_3d envelopes (e.g. One WTC). */
 export const HIDE_3D_OUTLINE_NEAR_M = 18;
+/** All sub-parts of a tile feature must fall inside an outline (small buffer). */
+export const OUTLINE_CONTAINMENT_NEAR_M = 5;
+/** Same tile feature id must not color footprints farther than this from the catalog pin. */
+export const SHARED_TILE_ID_MAX_SPREAD_M = 120;
 
 export const OPENMAPTILES_SOURCE = "openmaptiles";
 export const BUILDING_SOURCE_LAYER = "building";
@@ -101,12 +105,57 @@ function isHide3dOutline(feature: BuildingTileFeature) {
   return feature.properties?.hide_3d === true;
 }
 
-function geometryInsideOutline(
+function polygonParts(geometry: Polygon | MultiPolygon): Polygon[] {
+  if (geometry.type === "Polygon") return [geometry];
+  return geometry.coordinates.map((rings) => ({ type: "Polygon", coordinates: rings }));
+}
+
+export function geometryFullyInsideOutline(
   part: Polygon | MultiPolygon,
   outline: Polygon | MultiPolygon,
+  nearM = OUTLINE_CONTAINMENT_NEAR_M,
 ): boolean {
-  const [lng, lat] = centroidOf(part);
-  return pointInPolygon([lng, lat], outline);
+  const outlineForTest = nearM > 0 ? inflatePolygon(outline, nearM) : outline;
+  return polygonParts(part).every((poly) => {
+    const [lng, lat] = ringCentroid(poly.coordinates[0]);
+    return pointInPolygon([lng, lat], outlineForTest);
+  });
+}
+
+function queryAllBuildingFeatures(map: MapLibreMap): BuildingTileFeature[] {
+  if (!map.getSource(OPENMAPTILES_SOURCE)) return [];
+  try {
+    return map.querySourceFeatures(OPENMAPTILES_SOURCE, {
+      sourceLayer: BUILDING_SOURCE_LAYER,
+    }) as BuildingTileFeature[];
+  } catch {
+    return [];
+  }
+}
+
+export function isTileIdUnsafeToColorByState(
+  map: MapLibreMap,
+  id: TileFeatureId,
+  anchorLng: number,
+  anchorLat: number,
+  outline: Polygon | MultiPolygon | null,
+): boolean {
+  const anchor = { lat: anchorLat, lon: anchorLng };
+  let matched = false;
+  for (const feature of queryAllBuildingFeatures(map)) {
+    if (tileFeatureId(feature) !== id) continue;
+    matched = true;
+    const geometry = geometryFromFeature(feature);
+    if (!geometry) continue;
+    if (geometry.type === "MultiPolygon" && geometry.coordinates.length > 1) return true;
+    if (outline && !geometryFullyInsideOutline(geometry, outline, 0)) return true;
+    for (const poly of polygonParts(geometry)) {
+      const [lng, lat] = ringCentroid(poly.coordinates[0]);
+      const meters = distanceMeters(anchor, { lat, lon: lng });
+      if (meters > SHARED_TILE_ID_MAX_SPREAD_M) return true;
+    }
+  }
+  return !matched;
 }
 
 export function pinMatchesOutlineGeometry(
@@ -161,7 +210,9 @@ export function collectVisiblePartIdsInsideOutline(
     const geometry = geometryFromFeature(feature);
     const id = tileFeatureId(feature);
     if (!geometry || id === null) continue;
-    if (geometryInsideOutline(geometry, outline)) ids.add(id);
+    if (!geometryFullyInsideOutline(geometry, outline)) continue;
+    if (isTileIdUnsafeToColorByState(map, id, lng, lat, outline)) continue;
+    ids.add(id);
   }
   return [...ids];
 }
@@ -184,31 +235,19 @@ function findRenderedFeatureAt(
   return (features[0] as BuildingTileFeature | undefined) ?? null;
 }
 
-/** OSM merged rowhouses share one tile feature id across many lots — use GeoJSON fallback. */
+/**
+ * OpenMapTiles often merges unrelated buildings that share render_height into one
+ * MultiPolygon with one feature id — never color that id in place unless hide_3d.
+ */
 export function isMergedRowhouseFootprint(
   map: MapLibreMap,
   feature: BuildingTileFeature,
   lngLat: Position,
-  points: AtlasPoint[],
 ): boolean {
   if (findHide3dOutlineForPoint(map, lngLat)) return false;
   const geometry = geometryFromFeature(feature);
   if (!geometry || geometry.type !== "MultiPolygon") return false;
-  if (geometry.coordinates.length <= 1) return false;
-
-  const catalogInside = points.filter((point) =>
-    pointInPolygon([point.lng, point.lat], geometry),
-  );
-  if (catalogInside.length <= 1) return false;
-
-  let partsWithCatalog = 0;
-  for (const rings of geometry.coordinates) {
-    const part: Polygon = { type: "Polygon", coordinates: rings };
-    if (catalogInside.some((point) => pointInPolygon([point.lng, point.lat], part))) {
-      partsWithCatalog++;
-    }
-  }
-  return partsWithCatalog > 1;
+  return geometry.coordinates.length > 1;
 }
 
 export type BasemapSelectionPlan = {
@@ -226,7 +265,7 @@ export function sharedBasemapFootprint(
   if (findHide3dOutlineForPoint(map, lngLat)) return false;
   const rendered = findRenderedFeatureAt(map, lngLat);
   if (!rendered) return false;
-  if (isMergedRowhouseFootprint(map, rendered, lngLat, points)) return true;
+  if (isMergedRowhouseFootprint(map, rendered, lngLat)) return true;
   const geometry = geometryFromFeature(rendered);
   if (!geometry) return false;
   return catalogPointsInsideGeometry(geometry, points, 100, lngLat).length > 1;
@@ -236,7 +275,6 @@ export function planBasemapSelection(
   map: MapLibreMap,
   lngLat: Position,
   catalogOutline: Polygon | MultiPolygon | null,
-  points: AtlasPoint[] = [],
 ): BasemapSelectionPlan {
   const [lng, lat] = lngLat;
   const outlineFromTiles = findHide3dOutlineForPoint(map, lngLat);
@@ -251,9 +289,13 @@ export function planBasemapSelection(
   }
 
   if (catalogOutline && pinMatchesOutlineGeometry(lngLat, catalogOutline)) {
+    const tileIds = collectVisiblePartIdsInsideOutline(map, catalogOutline, lng, lat);
+    if (tileIds.length > 0) {
+      return { tileIds, geoJsonPolygon: null };
+    }
     return {
-      tileIds: collectVisiblePartIdsInsideOutline(map, catalogOutline, lng, lat),
-      geoJsonPolygon: null,
+      tileIds: [],
+      geoJsonPolygon: polygonPartContainingPoint(catalogOutline, lngLat),
     };
   }
 
@@ -266,17 +308,30 @@ export function planBasemapSelection(
     return { tileIds: [], geoJsonPolygon: fallback };
   }
 
-  if (isMergedRowhouseFootprint(map, rendered, lngLat, points)) {
+  if (isMergedRowhouseFootprint(map, rendered, lngLat)) {
     const geometry = geometryFromFeature(rendered);
     const part = geometry ? polygonPartContainingPoint(geometry, lngLat) : null;
     return { tileIds: [], geoJsonPolygon: part };
   }
 
+  const geometry = geometryFromFeature(rendered);
   const id = tileFeatureId(rendered);
-  return {
-    tileIds: id === null ? [] : [id],
-    geoJsonPolygon: null,
-  };
+  if (id === null || !geometry) {
+    return { tileIds: [], geoJsonPolygon: null };
+  }
+
+  const unsafeId = isTileIdUnsafeToColorByState(
+    map,
+    id,
+    lng,
+    lat,
+    catalogOutline,
+  );
+  if (unsafeId || (geometry.type === "MultiPolygon" && geometry.coordinates.length > 1)) {
+    return { tileIds: [], geoJsonPolygon: polygonPartContainingPoint(geometry, lngLat) };
+  }
+
+  return { tileIds: [id], geoJsonPolygon: null };
 }
 
 export function setBasemapBuildingState(
