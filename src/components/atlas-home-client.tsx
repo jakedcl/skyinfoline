@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
+import { AtlasHomeVirtualList } from "@/components/atlas-home-virtual-list";
 import { AtlasHoverCard } from "@/components/atlas-hover-card";
 import {
   FilterBar,
@@ -48,12 +48,14 @@ import {
   syncFootprintFeatureState,
 } from "@/lib/atlas-map-footprints";
 import type { AtlasSelectionDetail } from "@/lib/atlas-selection-detail";
+import { atlasSelectionPlaceholder } from "@/lib/atlas-selection-placeholder";
 import {
   atlasHomePath,
   readAtlasHomeParams,
   type AtlasPanelTab,
 } from "@/lib/atlas-selection-url";
-import type { AtlasPoint, AtlasPointsPayload } from "@/lib/atlas";
+import { loadAtlasOutlines, loadAtlasPointsPayload } from "@/lib/atlas-client-data";
+import type { AtlasPoint } from "@/lib/atlas";
 import {
   architectFacetOptions,
   boroughFacetOptions,
@@ -115,13 +117,7 @@ function buildingsInMapBounds(
     ids.push(point.id);
   }
   ids.sort((a, b) => (summaries[a]?.name ?? a).localeCompare(summaries[b]?.name ?? "", "en-US"));
-  return {
-    count: ids.length,
-    buildings: ids.flatMap((id) => {
-      const row = summaries[id];
-      return row ? [row] : [];
-    }),
-  };
+  return { count: ids.length, ids };
 }
 
 function pointById(points: AtlasPoint[]) {
@@ -161,6 +157,7 @@ export function AtlasHomeClient({
   const cameraAtRef = useRef(serializeAtlasCamera(initialCamera));
   const detachPinHandlersRef = useRef<(() => void) | null>(null);
   const selectionDetailRef = useRef<AtlasSelectionDetail | null>(null);
+  const inViewSnapshotRef = useRef("");
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
   const [mode3d, setMode3d] = useState(() => !webglUnavailable());
@@ -169,10 +166,11 @@ export function AtlasHomeClient({
   );
   const [columnFactor, setColumnFactor] = useState(3);
   const [clientReady, setClientReady] = useState(false);
-  const [inView, setInView] = useState<{ count: number; buildings: AtlasListBuilding[] }>({
+  const [inView, setInView] = useState<{ count: number; ids: string[] }>({
     count: 0,
-    buildings: [],
+    ids: [],
   });
+  const [narrowLayout, setNarrowLayout] = useState(false);
   const [sheetStop, setSheetStop] = useState<SheetStop>(initialSel ? "half" : "closed");
   const [selectedId, setSelectedId] = useState<string | null>(initialSel);
   const [panelTab, setPanelTab] = useState<AtlasPanelTab>(initialTab);
@@ -243,6 +241,11 @@ export function AtlasHomeClient({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount device factor; SSR legend stays 3×
     setColumnFactor(factor);
     setClientReady(true);
+    setNarrowLayout(narrow);
+    const mq = window.matchMedia("(max-width: 48rem)");
+    const onMq = () => setNarrowLayout(mq.matches);
+    mq.addEventListener("change", onMq);
+    return () => mq.removeEventListener("change", onMq);
   }, []);
 
   useEffect(() => {
@@ -301,7 +304,12 @@ export function AtlasHomeClient({
   }, []);
 
   const refreshList = useCallback((map: MapLibreMap) => {
-    setInView(buildingsInMapBounds(pointsRef.current, map, summariesRef.current, filtersRef.current));
+    const next = buildingsInMapBounds(pointsRef.current, map, summariesRef.current, filtersRef.current);
+    const snapshot = `${next.count}\0${next.ids.length}\0${next.ids[0] ?? ""}\0${next.ids[next.ids.length - 1] ?? ""}`;
+    if (snapshot !== inViewSnapshotRef.current) {
+      inViewSnapshotRef.current = snapshot;
+      setInView(next);
+    }
     syncFilterMapState(map, filtersRef.current);
   }, [syncFilterMapState]);
 
@@ -450,19 +458,20 @@ export function AtlasHomeClient({
   }, [loadSelectionDetail, rebuildFootprints, setPanelTab, setSelectedId, setSheetStop, syncHistoryUrl]);
 
   const closeSelection = useCallback(() => {
-    if (window.history.state?.atlasSelection === true) {
-      window.history.back();
-      return;
-    }
     applySelection(null, "nearby", { push: false });
   }, [applySelection]);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
     tabRef.current = panelTab;
+  }, [selectedId, panelTab]);
+
+  useEffect(() => {
+    selectionDetailRef.current = selectionDetail;
+    if (!selectionDetail) return;
     const map = mapRef.current;
     if (map) rebuildFootprints(map);
-  }, [selectedId, panelTab, selectionDetail, rebuildFootprints]);
+  }, [selectionDetail, rebuildFootprints]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate panel for ?sel= on first paint
@@ -529,10 +538,6 @@ export function AtlasHomeClient({
       }
     }
   }, [setForced2dReason, setMode3d]);
-
-  useEffect(() => {
-    selectionDetailRef.current = selectionDetail;
-  }, [selectionDetail]);
 
   const onCameraMove = useCallback((map: MapLibreMap) => {
     const center = map.getCenter();
@@ -634,14 +639,13 @@ export function AtlasHomeClient({
     let cancelled = false;
     let dispose: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
-    mode3dRef.current = mode3d;
-    const initial3d = mode3d;
     loadStartedRef.current = performance.now();
 
+    const map3dInitial = mode3dRef.current;
     void Promise.all([
       import("maplibre-gl"),
-      fetch("/data/points.json").then((response) => response.json() as Promise<AtlasPointsPayload>),
-      fetch("/data/outlines.json").then((response) => response.json() as Promise<FeatureCollection<Polygon | MultiPolygon>>),
+      loadAtlasPointsPayload(),
+      loadAtlasOutlines(),
     ]).then(([maplibre, pointsPayload, outlines]) => {
       if (cancelled) return;
       pointsRef.current = pointsPayload.points;
@@ -665,14 +669,14 @@ export function AtlasHomeClient({
         style: blankStyle,
         center: [initialCamera.lng, initialCamera.lat],
         zoom: initialCamera.zoom,
-        pitch: initial3d ? initialCamera.pitch : 0,
-        bearing: initial3d ? initialCamera.bearing : 0,
+        pitch: map3dInitial ? initialCamera.pitch : 0,
+        bearing: map3dInitial ? initialCamera.bearing : 0,
         maxPitch: 68,
         attributionControl: { compact: true },
       });
       mapRef.current = map;
 
-      if (initial3d) {
+      if (map3dInitial) {
         map.dragRotate.enable();
         map.touchZoomRotate.enableRotation();
         map.touchPitch.enable();
@@ -790,7 +794,6 @@ export function AtlasHomeClient({
     initialAtFromUrl,
     initialCamera,
     initialSel,
-    mode3d,
     mountLayers,
     onCameraMove,
     refreshList,
@@ -848,14 +851,29 @@ export function AtlasHomeClient({
     closeSelection();
   };
 
-  const pickBuilding = (id: string) => applySelection(id, tabRef.current, { push: true, fly: true });
+  const easeMapToBuilding = useCallback((id: string) => {
+    const map = mapRef.current;
+    const point = pointsRef.current.find((item) => item.id === id);
+    if (!map || !point) return;
+    map.easeTo({
+      center: [point.lng, point.lat],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 450,
+      essential: true,
+    });
+  }, []);
+
+  const pickBuilding = useCallback((id: string) => {
+    applySelection(id, tabRef.current, { push: true, fly: false });
+    window.requestAnimationFrame(() => easeMapToBuilding(id));
+  }, [applySelection, easeMapToBuilding]);
 
   const showBasemapNotice = loadState === "fallback";
   const hoverBuilding = hoverId ? summariesById[hoverId] : null;
 
   const listHeading = selectedId ? "Building" : "In view";
   const listIntro = selectedId
-    ? selectionDetail?.name ?? "Selected building"
+    ? summariesById[selectedId]?.name ?? "Selected building"
   : activeFilters
     ? `${inView.count.toLocaleString("en-US")} matching in view · ${facetToggles.total.toLocaleString("en-US")} citywide`
     : `${inView.count.toLocaleString("en-US")} ${inView.count === 1 ? "building" : "buildings"}`;
@@ -892,6 +910,24 @@ export function AtlasHomeClient({
     sheetStop !== "closed" ? `is-${sheetStop}` : "",
   ].filter(Boolean).join(" ");
 
+  const panelDetail = useMemo((): AtlasSelectionDetail | null => {
+    if (!selectedId) return null;
+    if (selectionDetail?.id === selectedId) return selectionDetail;
+    const summary = summariesById[selectedId];
+    if (!summary) return null;
+    const point = catalogPoints.find((item) => item.id === selectedId);
+    return atlasSelectionPlaceholder(summary, point);
+  }, [catalogPoints, selectedId, selectionDetail, summariesById]);
+
+  const showSelectionPanel = Boolean(selectedId && panelDetail);
+  const desktopListLive = !narrowLayout && !showSelectionPanel;
+  const sheetListLive = narrowLayout && sheetStop !== "closed" && !showSelectionPanel;
+
+  const pickFromSheet = (id: string) => {
+    pickBuilding(id);
+    setSheetStop("half");
+  };
+
   return (
     <div className="atlas-home-shell">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -901,55 +937,55 @@ export function AtlasHomeClient({
             ? "1 building in view."
             : `${inView.count.toLocaleString("en-US")} buildings in view.`}
       </div>
-      <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
-        <FilterPanel
-          open={filterPanelOpen}
-          variant="desktop"
-          filters={filters}
-          totalCount={facetToggles.total}
-          boroughs={facetOptions.boroughs}
-          eras={facetOptions.eras}
-          styles={facetOptions.styles}
-          architects={facetOptions.architects}
-          landmarkCount={facetToggles.landmark}
-          photoCount={facetToggles.photo}
-          onChange={applyFilters}
-          onClose={() => setFilterPanelOpen(false)}
-        />
-        {selectedId && selectionDetail ? (
-          <AtlasSelectionPanel
-            detail={selectionDetail}
-            tab={panelTab}
-            back={backAt}
-            onTab={(tab) => {
-              tabRef.current = tab;
-              setPanelTab(tab);
-              syncHistoryUrl(false);
-            }}
-            onClose={closePanel}
-            onShare={() => void shareSelection()}
-            onPickBuilding={pickBuilding}
+      {!narrowLayout && (
+        <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
+          <FilterPanel
+            open={filterPanelOpen}
+            variant="desktop"
+            filters={filters}
+            totalCount={facetToggles.total}
+            boroughs={facetOptions.boroughs}
+            eras={facetOptions.eras}
+            styles={facetOptions.styles}
+            architects={facetOptions.architects}
+            landmarkCount={facetToggles.landmark}
+            photoCount={facetToggles.photo}
+            onChange={applyFilters}
+            onClose={() => setFilterPanelOpen(false)}
           />
-        ) : (
-          <>
-            <header className="atlas-home-sidebar-head">
-              <h2>{listHeading}</h2>
-              <p>{listIntro}</p>
-            </header>
-            <div className="atlas-home-list">
-              {inView.buildings.map((building) => (
-                <AtlasHomeListRow
-                  key={building.id}
-                  building={building}
-                  back={backAt}
-                  selected={building.id === selectedId}
-                  onSelect={pickBuilding}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </aside>
+          {showSelectionPanel && panelDetail ? (
+            <AtlasSelectionPanel
+              detail={panelDetail}
+              tab={panelTab}
+              back={backAt}
+              onTab={(tab) => {
+                tabRef.current = tab;
+                setPanelTab(tab);
+                syncHistoryUrl(false);
+              }}
+              onClose={closePanel}
+              onShare={() => void shareSelection()}
+              onPickBuilding={pickBuilding}
+            />
+          ) : null}
+          <div className="atlas-home-sidebar-stack" hidden={!desktopListLive}>
+            {desktopListLive && (
+              <header className="atlas-home-sidebar-head">
+                <h2>{listHeading}</h2>
+                <p>{listIntro}</p>
+              </header>
+            )}
+            <AtlasHomeVirtualList
+              buildingIds={inView.ids}
+              summariesById={summariesById}
+              back={backAt}
+              selectedId={selectedId}
+              onSelect={pickBuilding}
+              measureHeights={desktopListLive}
+            />
+          </div>
+        </aside>
+      )}
 
       <div className={mapPanelClass}>
         <FilterBar
@@ -1008,75 +1044,73 @@ export function AtlasHomeClient({
         )}
       </div>
 
-      <button
-        type="button"
-        className="atlas-home-sheet-trigger"
-        aria-expanded={sheetStop !== "closed"}
-        onClick={() => setSheetStop((stop) => (stop === "closed" ? "peek" : "closed"))}
-      >
-        <span>{selectedId ? selectionDetail?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
-      </button>
+      {narrowLayout && (
+        <button
+          type="button"
+          className="atlas-home-sheet-trigger"
+          aria-expanded={sheetStop !== "closed"}
+          onClick={() => setSheetStop((stop) => (stop === "closed" ? "peek" : "closed"))}
+        >
+          <span>{selectedId ? summariesById[selectedId]?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
+        </button>
+      )}
 
-      <div className={sheetClass} aria-hidden={sheetStop === "closed"}>
-        <div className="atlas-sheet-grab" aria-hidden="true" />
-        <div className="atlas-home-sheet-stops" role="group" aria-label="Sheet height">
-          {(["peek", "half", "full"] as const).map((stop) => (
-            <button
-              key={stop}
-              type="button"
-              className={sheetStop === stop ? "is-active" : undefined}
-              onClick={() => setSheetStop(stop)}
-            >
-              {stop === "peek" ? "Peek" : stop === "half" ? "Half" : "Full"}
+      {narrowLayout && (
+        <div className={sheetClass} aria-hidden={sheetStop === "closed"}>
+          <div className="atlas-sheet-grab" aria-hidden="true" />
+          <div className="atlas-home-sheet-stops" role="group" aria-label="Sheet height">
+            {(["peek", "half", "full"] as const).map((stop) => (
+              <button
+                key={stop}
+                type="button"
+                className={sheetStop === stop ? "is-active" : undefined}
+                onClick={() => setSheetStop(stop)}
+              >
+                {stop === "peek" ? "Peek" : stop === "half" ? "Half" : "Full"}
+              </button>
+            ))}
+            <button type="button" className="atlas-sheet-close" onClick={() => setSheetStop("closed")} aria-label="Close sheet">
+              ×
             </button>
-          ))}
-          <button type="button" className="atlas-sheet-close" onClick={() => setSheetStop("closed")} aria-label="Close sheet">
-            ×
-          </button>
+          </div>
+          {showSelectionPanel && panelDetail ? (
+            <AtlasSelectionPanel
+              detail={panelDetail}
+              tab={panelTab}
+              back={backAt}
+              onTab={(tab) => {
+                tabRef.current = tab;
+                setPanelTab(tab);
+                syncHistoryUrl(false);
+              }}
+              onClose={() => {
+                closePanel();
+                setSheetStop("closed");
+              }}
+              onShare={() => void shareSelection()}
+              onPickBuilding={pickFromSheet}
+            />
+          ) : null}
+          <div className="atlas-home-sidebar-stack" hidden={!sheetListLive}>
+            {sheetListLive && (
+              <div className="atlas-home-sheet-head">
+                <h2>In view</h2>
+                <p role="status">{inView.count.toLocaleString("en-US")} buildings</p>
+              </div>
+            )}
+            {sheetListLive && (
+              <AtlasHomeVirtualList
+                buildingIds={inView.ids}
+                summariesById={summariesById}
+                back={backAt}
+                selectedId={selectedId}
+                onSelect={pickFromSheet}
+                measureHeights={sheetListLive}
+              />
+            )}
+          </div>
         </div>
-        {selectedId && selectionDetail ? (
-          <AtlasSelectionPanel
-            detail={selectionDetail}
-            tab={panelTab}
-            back={backAt}
-            onTab={(tab) => {
-              tabRef.current = tab;
-              setPanelTab(tab);
-              syncHistoryUrl(false);
-            }}
-            onClose={() => {
-              closePanel();
-              setSheetStop("closed");
-            }}
-            onShare={() => void shareSelection()}
-            onPickBuilding={(id) => {
-              pickBuilding(id);
-              setSheetStop("half");
-            }}
-          />
-        ) : (
-          <>
-            <div className="atlas-home-sheet-head">
-              <h2>In view</h2>
-              <p role="status">{inView.count.toLocaleString("en-US")} buildings</p>
-            </div>
-            <div className="atlas-home-list">
-              {inView.buildings.map((building) => (
-                <AtlasHomeListRow
-                  key={building.id}
-                  building={building}
-                  back={backAt}
-                  selected={building.id === selectedId}
-                  onSelect={(id) => {
-                    pickBuilding(id);
-                    setSheetStop("half");
-                  }}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      )}
     </div>
   );
 }
