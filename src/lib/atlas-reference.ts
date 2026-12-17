@@ -86,7 +86,7 @@ export function styleIndex(): StyleIndexEntry[] {
       name: item.name,
       count: pageIds.length,
     };
-  });
+  }).filter(item => item.count > 0);
 }
 
 export function eraIndex(): EraIndexEntry[] {

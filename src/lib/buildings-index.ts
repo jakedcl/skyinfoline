@@ -1,4 +1,4 @@
-import { designationNames, getBuildingPhotos, publicBuildings } from "./catalog";
+import { designationNames, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
   atlasKeyFromSlug,
   atlasSlugFromKey,
@@ -10,7 +10,7 @@ import {
   recordedArchitect,
   roofHeightFeet,
 } from "./atlas-reference";
-import { atlasDerived, atlasSearch } from "./atlas";
+import { atlasSearch, atlasPoints } from "./atlas";
 import { boroughs, eraNames, statusGroupNames, statusGroups } from "./presentation";
 import { normalize } from "./search-text";
 import { keyOf } from "./vocab-normalize";
@@ -38,6 +38,7 @@ export type BuildingsIndexRow = {
   landmark: string | null;
   photos: number;
   borough: string;
+  mapped: boolean;
 };
 
 const names = new Intl.Collator("en-US", { numeric: true });
@@ -46,13 +47,15 @@ let rowCache: BuildingsIndexRow[] | undefined;
 
 export function allBuildingsIndexRows(): BuildingsIndexRow[] {
   if (rowCache) return rowCache;
-  rowCache = publicBuildings.map((record) => rowFromBuilding(record));
+  const mapped = new Set(atlasPoints().points.map(point => point.id));
+  rowCache = publicBuildings.map(record => rowFromBuilding(record, mapped.has(record.id)));
   return rowCache;
 }
 
-function rowFromBuilding(record: Building): BuildingsIndexRow {
+function rowFromBuilding(record: Building, mapped: boolean): BuildingsIndexRow {
   return {
     id: record.id,
+    mapped,
     name: record.canonical_name,
     completed: completionLabel(record),
     completedYear: completionYear(record),
@@ -76,25 +79,18 @@ function designationsFor(id: string) {
   return found;
 }
 
-function architectKeyForBuildingId(id: string) {
-  const { groupings } = atlasDerived();
-  for (const [key, ids] of Object.entries(groupings.architect)) {
-    if (ids.includes(id)) return key;
+let architectIds: Map<string, Set<string>> | undefined;
+function buildingsForArchitect(slug: string) {
+  if (!architectIds) {
+    architectIds = new Map(atlasSearch().architects.map(row => [atlasSlugFromKey(row.key), new Set(row.buildingIds)]));
   }
-  return null;
-}
-
-function styleKeyForRow(row: BuildingsIndexRow) {
-  const record = publicBuildings.find((b) => b.id === row.id);
-  if (!record) return null;
-  const label = primaryStyleLabel(record);
-  if (!label) return null;
-  return keyOf(label);
+  return architectIds.get(slug);
 }
 
 function matchesFilters(row: BuildingsIndexRow, record: Building, filters: BuildingsIndexFilters) {
-  const query = normalize(filters.q);
+  const query = filters.q;
   if (query && !normalize(record.canonical_name).includes(query) &&
+    !(record.addresses ?? []).some(address => normalize(address.text).includes(query)) &&
     !(record.aliases ?? []).some((alias) => normalize(alias.name).includes(query))) {
     return false;
   }
@@ -110,23 +106,20 @@ function matchesFilters(row: BuildingsIndexRow, record: Building, filters: Build
   if (filters.photo === "no" && row.photos > 0) return false;
 
   if (filters.style) {
-    const key = styleKeyForRow(row);
+    const key = row.style && keyOf(row.style);
     if (atlasSlugFromKey(key ?? "") !== filters.style) return false;
   }
 
-  if (filters.architect) {
-    const key = architectKeyForBuildingId(row.id);
-    if (atlasSlugFromKey(key ?? "") !== filters.architect) return false;
-  }
+  if (filters.architect && !buildingsForArchitect(filters.architect)?.has(row.id)) return false;
 
   return true;
 }
 
 export function filterBuildingsIndexRows(filters: BuildingsIndexFilters) {
-  const byId = new Map(publicBuildings.map((record) => [record.id, record]));
+  const normalized = { ...filters, q: normalize(filters.q) };
   return allBuildingsIndexRows().filter((row) => {
-    const record = byId.get(row.id);
-    return record && matchesFilters(row, record, filters);
+    const record = getBuilding(row.id);
+    return record && matchesFilters(row, record, normalized);
   });
 }
 
@@ -187,18 +180,19 @@ export function buildingsFilterFacets(active: BuildingsIndexFilters) {
   const designationCounts = new Map<string, number>();
   const photoCounts = { yes: 0, no: 0 };
 
-  for (const row of filterBuildingsIndexRows(active)) {
+  const boroughRows = filterBuildingsIndexRows({ ...active, borough: "" });
+  for (const row of boroughRows) {
     boroughCounts.set(row.borough, (boroughCounts.get(row.borough) ?? 0) + 1);
   }
 
   const base = filterBuildingsIndexRows({ ...active, era: "" });
   for (const row of base) {
-    const record = publicBuildings.find((b) => b.id === row.id);
+    const record = getBuilding(row.id);
     if (record?.era) eraCounts.set(record.era, (eraCounts.get(record.era) ?? 0) + 1);
   }
 
   for (const row of filterBuildingsIndexRows({ ...active, status: "" })) {
-    const record = publicBuildings.find((b) => b.id === row.id);
+    const record = getBuilding(row.id);
     const group = Object.entries(statusGroups).find(([, values]) =>
       (values as readonly string[]).includes(record?.status?.value ?? "unknown"),
     )?.[0];
@@ -217,7 +211,7 @@ export function buildingsFilterFacets(active: BuildingsIndexFilters) {
   }
 
   return {
-    total: filterBuildingsIndexRows(active).length,
+    total: boroughRows.length,
     boroughs: boroughs.map((name) => ({ name, count: boroughCounts.get(name) ?? 0 })).filter((item) => item.count > 0),
     eras: Object.entries(eraNames).map(([key, name]) => ({ key, name, count: eraCounts.get(key) ?? 0 })).filter((item) => item.count > 0),
     statuses: Object.entries(statusGroupNames).map(([key, name]) => ({ key, name, count: statusCounts.get(key) ?? 0 })).filter((item) => item.count > 0),
@@ -228,28 +222,25 @@ export function buildingsFilterFacets(active: BuildingsIndexFilters) {
   };
 }
 
-function styleIndexFacet(active: BuildingsIndexFilters) {
-  const ids = new Set(filterBuildingsIndexRows({ ...active, style: "" }).map((row) => row.id));
-  return atlasSearch().styles
-    .map((style) => ({
-      slug: atlasSlugFromKey(style.key),
-      name: style.name,
-      count: style.buildingIds.filter((id) => ids.has(id)).length,
-    }))
-    .filter((item) => item.count > 0)
-    .sort((a, b) => a.name.localeCompare(b.name, "en-US"));
+function architectIndexFacet(active: BuildingsIndexFilters) {
+  const ids = new Set(filterBuildingsIndexRows({ ...active, architect: "" }).map(row => row.id));
+  return atlasSearch().architects.map(row => ({
+    slug: atlasSlugFromKey(row.key), name: row.name, count: row.buildingIds.filter(id => ids.has(id)).length,
+  })).filter(row => row.count > 0);
 }
 
-function architectIndexFacet(active: BuildingsIndexFilters) {
-  const ids = new Set(filterBuildingsIndexRows({ ...active, architect: "" }).map((row) => row.id));
-  return atlasSearch().architects
-    .map((arch) => ({
-      slug: atlasSlugFromKey(arch.key),
-      name: arch.name,
-      count: arch.buildingIds.filter((id) => ids.has(id)).length,
-    }))
-    .filter((item) => item.count > 0)
-    .sort((a, b) => a.name.localeCompare(b.name, "en-US"));
+// Count the same primary style used by matchesFilters.
+function styleIndexFacet(active: BuildingsIndexFilters) {
+  const counts = new Map<string, number>();
+  for (const row of filterBuildingsIndexRows({ ...active, style: "" })) {
+    const key = row.style && keyOf(row.style);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const index = atlasSearch();
+  const names = new Map(index.styles.map(row => [row.key, row.name]));
+  return Array.from(counts, ([key, count]) => ({
+    slug: atlasSlugFromKey(key), name: names.get(key) ?? key, count,
+  })).sort((a, b) => a.name.localeCompare(b.name, "en-US"));
 }
 
 export function readBuildingsIndexParams(params: Record<string, string | string[] | undefined>) {

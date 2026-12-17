@@ -1,5 +1,5 @@
 import type { AtlasSearchPublicPayload } from "./atlas";
-import { wordStartMatch } from "./search-text";
+import { tokenizeNormalized } from "./search-text";
 
 export type AtlasSearchGroup = "buildings" | "architects" | "styles";
 
@@ -31,9 +31,13 @@ export function searchAtlasIndex(index: AtlasSearchPublicPayload, query: string)
   const trimmed = query.trim();
   if (!trimmed) return emptyResults;
 
-  const buildingRows = index.buildings.filter((row) => wordStartMatch(trimmed, row.nameQuery));
-  const architectRows = index.architects.filter((row) => wordStartMatch(trimmed, row.name));
-  const styleRows = index.styles.filter((row) => wordStartMatch(trimmed, row.name));
+  const tokens = tokenizeNormalized(trimmed);
+  // The index already stores normalized words, including aliases.
+  const matches = (normalized: string) => tokens.every(token =>
+    normalized.startsWith(token) || normalized.includes(" " + token));
+  const buildingRows = index.buildings.filter(row => matches(row.nameQuery));
+  const architectRows = index.architects.filter(row => matches(row.query));
+  const styleRows = index.styles.filter(row => matches(row.query));
 
   return {
     buildings: {

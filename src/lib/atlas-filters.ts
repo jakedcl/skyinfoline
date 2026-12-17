@@ -15,7 +15,7 @@ export type AtlasFilters = {
   landmark: boolean;
   photo: boolean;
   photoNo: boolean;
-  /** Buildings index text search (substring on name / aliases). */
+  /** Buildings index text search (substring on name, aliases or address). */
   q: string;
   /** Buildings index status group key. */
   status: keyof typeof statusGroups | "";
@@ -138,6 +138,7 @@ export function writeAtlasFilters(params: URLSearchParams, filters: AtlasFilters
 }
 
 function pointMatchesQ(point: AtlasPoint, q: string) {
+  if (!q) return true;
   const query = normalize(q);
   if (!query) return true;
   return point.searchParts.some((part) => part.includes(query));
@@ -151,7 +152,7 @@ export function pointMatchesFilters(point: AtlasPoint, filters: AtlasFilters) {
   if (filters.styleRec && !point.recordedStyles.includes(filters.styleRec)) return false;
   if (filters.styleSlug && atlasSlugFromKey(point.primaryStyleKey ?? "") !== filters.styleSlug) return false;
   if (filters.style && !point.styleKeys.includes(filters.style)) return false;
-  if (filters.arch && point.architectKey !== filters.arch) return false;
+  if (filters.arch && !point.architectKeys.includes(filters.arch)) return false;
   if (filters.landmark && !point.landmark) return false;
   if (filters.designation === "district" && !point.designationDistrict) return false;
   if (filters.designation === "nrhp" && !point.designationNrhp) return false;

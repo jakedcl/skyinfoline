@@ -148,14 +148,12 @@ export function attachNycBuildingMapHandlers(
   };
 
   const onMove = (event: MapMouseEvent & { features?: MapGeoJSONFeature[] }) => {
-    if (options.isNarrow()) return;
+    if (map.isMoving() || options.isNarrow()) return;
     if (mapClickHitsCatalogPin(map, event.point)) {
       map.getCanvas().style.cursor = "pointer";
       return;
     }
-    const feature = map.queryRenderedFeatures(event.point, {
-      layers: [CONTEXT_BUILDINGS_LAYER_ID],
-    })[0];
+    const feature = event.features?.[0];
     if (!feature) {
       map.getCanvas().style.cursor = "";
       options.onHoverCatalog(null);
@@ -197,7 +195,7 @@ export function runWhenNycBuildingTilesReady(
   };
 
   if (map.isSourceLoaded(NYC_BUILDINGS_SOURCE)) {
-    requestAnimationFrame(attempt);
+    // Already queried this tile set. Retry on the next camera change, never every frame.
     return () => {};
   }
 

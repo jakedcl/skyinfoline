@@ -28,6 +28,7 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
   const filtered = filterBuildingsIndexRows(filters);
   const sorted = sortBuildingsIndexRows(filtered, sort, order);
   const { rows: pageRows, page: currentPage, totalPages } = paginateBuildingsIndexRows(sorted, page);
+  const mappedCount = sorted.filter(row => row.mapped).length;
   const counts = referenceCatalogCounts();
 
   return (
@@ -45,9 +46,11 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
           <strong>{sorted.length.toLocaleString("en-US")}</strong>
           {sorted.length === 1 ? " row" : " rows"}
         </p>
-        <Link className="text-link" href={mapHomePathFromBuildingsFilters(filters)}>
-          Show these on the 3D map
-        </Link>
+        {mappedCount > 0 && (
+          <Link className="text-link" href={mapHomePathFromBuildingsFilters(filters)}>
+            Show {mappedCount.toLocaleString("en-US")} on map
+          </Link>
+        )}
       </div>
 
       <BuildingsMobileSort filters={filters} sort={sort} order={order} />
@@ -62,10 +65,10 @@ export default async function BuildingsIndexPage({ searchParams }: { searchParam
       />
 
       <div className="ref-desktop-only">
-        <BuildingsIndexTable rows={pageRows} filters={filters} sort={sort} order={order} />
+        <BuildingsIndexTable page={currentPage} rows={pageRows} filters={filters} sort={sort} order={order} />
       </div>
       <div className="ref-mobile-only">
-        <BuildingsIndexCards rows={pageRows} filters={filters} sort={sort} order={order} />
+        <BuildingsIndexCards page={currentPage} rows={pageRows} filters={filters} sort={sort} order={order} />
       </div>
 
       <BuildingsIndexPagination

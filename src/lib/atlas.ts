@@ -24,12 +24,13 @@ export type AtlasPoint = {
   /** keyOf the primary displayed style label (buildings index style filter). */
   primaryStyleKey: string | null;
   architectKey: string | null;
+  architectKeys: string[];
   landmark: boolean;
   designationDistrict: boolean;
   designationNrhp: boolean;
   /** Buildings index status group: standing | lost | projects | other. */
   statusGroup: keyof typeof statusGroups | "other";
-  /** Normalized name and aliases for buildings-index `q` substring search. */
+  /** Normalized name, aliases and addresses for buildings-index `q` substring search. */
   searchParts: string[];
   name: string;
   status: string;
@@ -82,7 +83,7 @@ export type AtlasGroupings = {
 };
 
 export type AtlasDerived = {
-  nearby: Record<string, string[]>;
+  nearbyFor: (id: string) => string[];
   groupings: AtlasGroupings;
   styleYear: Record<string, Record<string, AtlasStyleYearLink>>;
 };
@@ -155,6 +156,7 @@ function statusGroupFor(record: Building): keyof typeof statusGroups | "other" {
 function searchPartsFor(record: Building): string[] {
   const parts = [normalize(record.canonical_name)];
   for (const alias of record.aliases ?? []) parts.push(normalize(alias.name));
+  for (const address of record.addresses ?? []) parts.push(normalize(address.text));
   return parts;
 }
 
@@ -209,35 +211,19 @@ function primaryStyleKeyFor(record: Building): string | null {
   return key || null;
 }
 
-function styleKeysFor(record: Building): string[] {
+function styleKeysFor(record: Building, names?: Map<string, string>): string[] {
   const keys = new Set<string>();
   const addRaw = (raw: string) => {
     for (const style of parseStyles(raw)) {
       const key = keyOf(style.name);
       if (key) keys.add(key);
+      if (names && !names.has(key)) names.set(key, style.name);
     }
   };
   for (const raw of record.architecture?.styles ?? []) addRaw(raw);
   const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
   if (typeof recorded === "string") addRaw(recorded);
   return [...keys];
-}
-
-function styleNameForKey(key: string, records: Building[]) {
-  for (const record of records) {
-    for (const raw of record.architecture?.styles ?? []) {
-      for (const style of parseStyles(raw)) {
-        if (keyOf(style.name) === key) return style.name;
-      }
-    }
-    const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
-    if (typeof recorded === "string") {
-      for (const style of parseStyles(recorded)) {
-        if (keyOf(style.name) === key) return style.name;
-      }
-    }
-  }
-  return key;
 }
 
 export function distanceMeters(
@@ -268,23 +254,37 @@ function locatedBuildings(): Located[] {
 }
 
 function buildNearby(located: Located[]) {
-  const nearby: Record<string, string[]> = {};
-  for (const origin of located) {
-    const ranked = located
-      .filter((other) => other.record.id !== origin.record.id)
-      .map((other) => ({
-        id: other.record.id,
-        d: distanceMeters(
-          { lat: origin.lat, lon: origin.lng },
-          { lat: other.lat, lon: other.lng },
-        ),
-      }))
-      .sort((a, b) => a.d - b.d || a.id.localeCompare(b.id))
-      .slice(0, 8)
-      .map((item) => item.id);
-    nearby[origin.record.id] = ranked;
-  }
-  return nearby;
+  // Only detail pages need neighbors. Preserve exact distances and tie ordering.
+  const byLatitude = [...located].sort((a, b) => a.lat - b.lat);
+  const byId = new Map(byLatitude.map((point, index) => [point.record.id, index]));
+  const cache = new Map<string, string[]>();
+  return (id: string) => {
+    const position = byId.get(id);
+    if (position === undefined) return [];
+    const origin = byLatitude[position];
+    const previous = cache.get(id);
+    if (previous) return previous;
+    const nearest: { id: string; distance: number }[] = [];
+    const from = { lat: origin.lat, lon: origin.lng };
+    // Walk north and south. Latitude alone gives a lower bound on great-circle
+    // distance (over 111 km per degree), even when buildings share a site.
+    for (const direction of [-1, 1]) {
+      for (let i = position + direction; i >= 0 && i < byLatitude.length; i += direction) {
+        const other = byLatitude[i];
+        if (nearest.length === 8 && Math.abs(other.lat - origin.lat) * 111_000 > nearest[7].distance) break;
+        const distance = distanceMeters(from, { lat: other.lat, lon: other.lng });
+        if (nearest.length === 8 && distance > nearest[7].distance) continue;
+        const otherId = other.record.id;
+        const index = nearest.findIndex(item =>
+          distance < item.distance || (distance === item.distance && otherId.localeCompare(item.id) < 0));
+        nearest.splice(index < 0 ? nearest.length : index, 0, { id: otherId, distance });
+        if (nearest.length > 8) nearest.pop();
+      }
+    }
+    const ranked = nearest.map(item => item.id);
+    cache.set(id, ranked);
+    return ranked;
+  };
 }
 
 function buildStyleYear(records: Building[]) {
@@ -319,7 +319,7 @@ function buildStyleYear(records: Building[]) {
   return styleYear;
 }
 
-function buildGroupings(records: Building[]) {
+function buildGroupings(records: Building[], styleNames: Map<string, string>) {
   const architect = new Map<string, string[]>();
   const style = new Map<string, string[]>();
   const era = new Map<string, string[]>();
@@ -330,7 +330,7 @@ function buildGroupings(records: Building[]) {
       list.push(record.id);
       architect.set(archKey, list);
     }
-    for (const styleKey of styleKeysFor(record)) {
+    for (const styleKey of styleKeysFor(record, styleNames)) {
       const list = style.get(styleKey) ?? [];
       list.push(record.id);
       style.set(styleKey, list);
@@ -354,7 +354,7 @@ function architectRole(value: string | null | undefined) {
   return value.includes("architect") || value === "designer";
 }
 
-function buildSearchIndex(records: Building[], groupings: ReturnType<typeof buildGroupings>) {
+function buildSearchIndex(records: Building[], groupings: ReturnType<typeof buildGroupings>, styleNames: Map<string, string>) {
   const buildings: AtlasSearchBuilding[] = records.map((record) => {
     const nameParts = [
       record.canonical_name,
@@ -423,8 +423,8 @@ function buildSearchIndex(records: Building[], groupings: ReturnType<typeof buil
 
   const styles: AtlasSearchNamed[] = Object.entries(groupings.style).map(([key, buildingIds]) => ({
     key,
-    name: styleNameForKey(key, records),
-    query: normalize(styleNameForKey(key, records)),
+    name: styleNames.get(key) ?? key,
+    query: normalize(styleNames.get(key) ?? key),
     buildingIds,
   })).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -462,6 +462,7 @@ export function buildAtlas() {
       recordedStyles: recordedStylesFor(record),
       primaryStyleKey: primaryStyleKeyFor(record),
       architectKey: primaryArchitectKey(record),
+      architectKeys: [],
       landmark: isLandmark(record.id),
       designationDistrict: designations.district,
       designationNrhp: designations.nrhp,
@@ -481,17 +482,20 @@ export function buildAtlas() {
   const pointIds = new Set(points.map((p) => p.id));
   if (pointIds.size !== points.length) throw new Error("Atlas points contain a duplicate building id.");
 
-  const groupings = buildGroupings(records);
-  const index = buildSearchIndex(records, groupings);
+  const styleNames = new Map<string, string>();
+  const groupings = buildGroupings(records, styleNames);
+  const index = buildSearchIndex(records, groupings, styleNames);
+  // Use the same credited buildings on architect pages and the map, including
+  // collaborations where this was not the first named architect.
+  const pointById = new Map(points.map(point => [point.id, point]));
+  for (const architect of index.architects) {
+    for (const id of architect.buildingIds) pointById.get(id)?.architectKeys.push(architect.key);
+  }
   const derived: AtlasDerived = {
-    nearby: buildNearby(located),
+    nearbyFor: buildNearby(located),
     groupings,
     styleYear: buildStyleYear(records),
   };
-
-  for (const id of Object.keys(derived.nearby)) {
-    if (derived.nearby[id].includes(id)) throw new Error(`Atlas nearby for ${id} includes the building itself.`);
-  }
 
   cached = {
     points: { meta: counts, points },

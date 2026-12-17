@@ -1,12 +1,16 @@
 "use client";
 
-import { buildingsMatchCountLabel } from "@/components/filter-bar";
+import { useEffect, useRef, useState } from "react";
+import { statusGroupNames } from "@/lib/presentation";
+import { buildingsMatchCountLabel, type FilterChip } from "@/components/filter-bar";
 import type { AtlasFilters } from "@/lib/atlas-filters";
 import { EMPTY_ATLAS_FILTERS } from "@/lib/atlas-filters";
 import type { FacetOption } from "@/lib/atlas-filter-facets";
 
 type Props = {
   open: boolean;
+  section: FilterChip["id"];
+  onShow: () => void;
   variant: "desktop" | "sheet";
   filters: AtlasFilters;
   totalCount: number;
@@ -31,13 +35,21 @@ function FacetSection({
   value: string;
   onPick: (value: string) => void;
 }) {
-  const visible = options.filter((option) => option.count > 0).slice(0, 40);
-  if (!visible.length) return null;
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const available = options.filter(option => option.count > 0 || option.value === value);
+  const visible = available.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const searchable = title === "Architect" || title === "Style";
   return (
-    <section className="atlas-filter-section">
+    <section className="atlas-filter-section" data-section={title === "Architect" ? "arch" : title.toLowerCase()}>
       <h3>{title}</h3>
+      {searchable && (
+        <input type="search" aria-label={`Find ${title.toLowerCase()}`} placeholder={`Find ${title.toLowerCase()}…`}
+          value={query} onChange={event => setQuery(event.target.value)} />
+      )}
+      {!visible.length && <p>No matching options</p>}
       <ul className="atlas-filter-options">
-        {visible.map((option) => (
+        {(expanded ? visible : visible.slice(0, 12)).map((option) => (
           <li key={option.value}>
             <button
               type="button"
@@ -51,12 +63,19 @@ function FacetSection({
           </li>
         ))}
       </ul>
+      {visible.length > 12 && (
+        <button className="text-link" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show fewer" : `Show all ${visible.length}`}
+        </button>
+      )}
     </section>
   );
 }
 
 export function FilterPanel({
   open,
+  section,
+  onShow,
   variant,
   filters,
   totalCount,
@@ -69,6 +88,13 @@ export function FilterPanel({
   onChange,
   onClose,
 }: Props) {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const target = body.current?.querySelector<HTMLElement>(`[data-section="${section === "all" ? "q" : section}"]`);
+    target?.scrollIntoView({ block: "start" });
+    if (section !== "all") target?.querySelector<HTMLElement>("input,select,button")?.focus({ preventScroll: true });
+  }, [open, section]);
   if (!open) return null;
 
   const shellClass = ["atlas-filter-panel", `is-${variant}`].join(" ");
@@ -91,7 +117,27 @@ export function FilterPanel({
         </button>
       </header>
 
-      <div className="atlas-filter-panel-body">
+      <div className="atlas-filter-panel-body" ref={body}>
+        <label className="atlas-filter-section" data-section="q">
+          Building name or address
+          <input type="search" value={filters.q} maxLength={200} placeholder="Search buildings…"
+            onChange={event => onChange({ ...filters, q: event.target.value })} />
+        </label>
+        <label className="atlas-filter-section" data-section="status">
+          Status
+          <select value={filters.status} onChange={event => onChange({ ...filters, status: event.target.value as AtlasFilters["status"] })}>
+            <option value="">All statuses</option>
+            {Object.entries(statusGroupNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <label className="atlas-filter-section" data-section="designation">
+          Designation
+          <select value={filters.designation} onChange={event => onChange({ ...filters, designation: event.target.value as AtlasFilters["designation"] })}>
+            <option value="">All designations</option>
+            <option value="district">Historic district</option>
+            <option value="nrhp">National Register</option>
+          </select>
+        </label>
         <FacetSection
           title="Borough"
           options={boroughs}
@@ -136,10 +182,16 @@ export function FilterPanel({
                 type="button"
                 className={filters.photo ? "is-selected" : undefined}
                 aria-pressed={filters.photo}
-                onClick={() => onChange({ ...filters, photo: !filters.photo })}
+                onClick={() => onChange({ ...filters, photo: !filters.photo, photoNo: false })}
               >
                 <span>Has photo</span>
                 <span className="atlas-filter-count">{photoCount.toLocaleString("en-US")}</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" aria-pressed={filters.photoNo} className={filters.photoNo ? "is-selected" : undefined}
+                onClick={() => onChange({ ...filters, photoNo: !filters.photoNo, photo: false })}>
+                No photo
               </button>
             </li>
           </ul>
@@ -150,6 +202,7 @@ export function FilterPanel({
         <button type="button" className="atlas-filter-clear-all" onClick={() => onChange(EMPTY_ATLAS_FILTERS)}>
           Clear
         </button>
+        <button type="button" className="atlas-filter-show" disabled={!totalCount} onClick={onShow}>Show on map</button>
       </footer>
     </aside>
   </>

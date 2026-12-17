@@ -9,6 +9,6 @@ export async function GET(request: Request) {
   const detail = buildAtlasSelectionDetail(id);
   if (!detail) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json(detail, {
-    headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+    headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=3600" },
   });
 }

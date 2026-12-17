@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { inter, sourceSerif } from "@/lib/fonts";
 import { homeDescription, homeTitle, siteName } from "@/lib/site-metadata";
+import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 

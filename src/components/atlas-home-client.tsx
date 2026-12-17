@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AtlasHomeVirtualList } from "@/components/atlas-home-virtual-list";
 import { AtlasHoverCard } from "@/components/atlas-hover-card";
@@ -13,8 +14,10 @@ import {
 } from "@/components/filter-bar";
 import { FilterPanel } from "@/components/filter-panel";
 import { AtlasSelectionPanel } from "@/components/atlas-selection-panel";
+import type { RasterMap } from "@/lib/atlas-raster";
 import type { AtlasCamera } from "@/lib/atlas-camera";
 import {
+  parseAtlasCamera,
   boroughFlyCamera,
   DEFAULT_ATLAS_CAMERA,
   serializeAtlasCamera,
@@ -79,7 +82,6 @@ import {
   pointMatchesFilters,
   type AtlasFilters,
 } from "@/lib/atlas-filters";
-import { boundsFromMap, pointInLngLatBounds } from "@/lib/atlas-viewport";
 import { eraNames, statusGroupNames } from "@/lib/presentation";
 import {
   addCatalogPinLayers,
@@ -105,8 +107,6 @@ type Props = {
   initialSel: string | null;
   initialTab: AtlasPanelTab;
   initialFilters: AtlasFilters;
-  /** True when the document URL included `at=` (do not override camera for `sel` alone). */
-  initialAtFromUrl: boolean;
   styleNames: Record<string, string>;
   architectNames: Record<string, string>;
 };
@@ -119,15 +119,36 @@ function buildingsInMapBounds(
   summaries: Record<string, AtlasListBuilding>,
   filters: AtlasFilters,
 ) {
-  const bounds = boundsFromMap(map);
+  const bounds = map.getBounds();
+  const { clientWidth, clientHeight } = map.getContainer();
   const ids: string[] = [];
   for (const point of points) {
-    if (!pointInLngLatBounds(point.lng, point.lat, bounds)) continue;
+    if (!bounds.contains([point.lng, point.lat])) continue;
+    const { x, y } = map.project([point.lng, point.lat]);
+    if (x < 0 || x > clientWidth || y < 0 || y > clientHeight) continue;
     if (!pointMatchesFilters(point, filters)) continue;
     ids.push(point.id);
   }
   ids.sort((a, b) => (summaries[a]?.name ?? a).localeCompare(summaries[b]?.name ?? "", "en-US"));
   return { count: ids.length, ids };
+}
+
+function fitFilteredPoints(
+  map: MapLibreMap | null,
+  raster: RasterMap | null,
+  points: AtlasPoint[],
+  filters: AtlasFilters,
+  duration: number,
+) {
+  const matches = points.filter(point => pointMatchesFilters(point, filters));
+  if (!matches.length) return;
+  if (raster) raster.fit(matches);
+  if (map) {
+    const lng = matches.map(point => point.lng);
+    const lat = matches.map(point => point.lat);
+    map.fitBounds([[Math.min(...lng), Math.min(...lat)], [Math.max(...lng), Math.max(...lat)]],
+      { padding: 65, maxZoom: 16, duration, linear: true });
+  }
 }
 
 function pointById(points: AtlasPoint[]) {
@@ -139,18 +160,20 @@ export function AtlasHomeClient({
   initialSel,
   initialTab,
   initialFilters,
-  initialAtFromUrl,
   styleNames,
   architectNames,
 }: Props) {
   const mapContainer = useRef<HTMLDivElement>(null);
+  const rasterRef = useRef<RasterMap | null>(null);
+  const byIdRef = useRef(new Map<string, AtlasPoint>());
+  const detailRequest = useRef<AbortController | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const pointsRef = useRef<AtlasPoint[]>([]);
   const markersRef = useRef<CatalogMarkers | null>(null);
   const boroughLabelsRef = useRef<FeatureCollection<import("geojson").Point> | null>(null);
   const summariesRef = useRef<Record<string, AtlasListBuilding>>({});
   const [summariesById, setSummariesById] = useState<Record<string, AtlasListBuilding>>({});
-  const mode3dRef = useRef(true);
+  const mode3dRef = useRef(initialCamera.pitch > 0);
   const loadStartedRef = useRef(0);
   const slowFallbackAppliedRef = useRef(false);
   const highlightGenerationRef = useRef(0);
@@ -170,10 +193,9 @@ export function AtlasHomeClient({
   const inViewSnapshotRef = useRef("");
 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
-  const [mode3d, setMode3d] = useState(() => !webglUnavailable());
-  const [forced2dReason, setForced2dReason] = useState<string | null>(() =>
-    (webglUnavailable() ? "WebGL unavailable" : null),
-  );
+  const [raster, setRaster] = useState(false);
+  const [mode3d, setMode3d] = useState(initialCamera.pitch > 0);
+  const [forced2dReason, setForced2dReason] = useState<string | null>(null);
   const [inView, setInView] = useState<{ count: number; ids: string[] }>({
     count: 0,
     ids: [],
@@ -183,11 +205,14 @@ export function AtlasHomeClient({
   const [selectedId, setSelectedId] = useState<string | null>(initialSel);
   const [panelTab, setPanelTab] = useState<AtlasPanelTab>(initialTab);
   const [selectionDetail, setSelectionDetail] = useState<AtlasSelectionDetail | null>(null);
+  const [shareMessage, setShareMessage] = useState("");
+  const [detailFailed, setDetailFailed] = useState(false);
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [hoverPointer, setHoverPointer] = useState<{ x: number; y: number } | null>(null);
   const [filters, setFilters] = useState<AtlasFilters>(initialFilters);
   const [catalogPoints, setCatalogPoints] = useState<AtlasPoint[]>([]);
+  const [section, setSection] = useState<FilterChip["id"]>("all");
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [backAt, setBackAt] = useState(
@@ -243,7 +268,6 @@ export function AtlasHomeClient({
   }, [summariesById]);
 
   useEffect(() => {
-    document.documentElement.classList.add("js");
     const mq = window.matchMedia("(max-width: 48rem)");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- post-mount layout breakpoint
     setNarrowLayout(mq.matches);
@@ -261,18 +285,13 @@ export function AtlasHomeClient({
   }, [filters]);
 
   const syncFilterMapState = useCallback((map: MapLibreMap, activeFilters: AtlasFilters) => {
-    const active = filtersActive(activeFilters);
-    const matching = new Set(
-      pointsRef.current
-        .filter((point) => pointMatchesFilters(point, activeFilters))
-        .map((point) => point.id),
-    );
-    syncAtlasFilterDimming(
-      map,
-      pointsRef.current.map((point) => point.id),
-      matching,
-      active,
-    );
+    const dimmed = new Set<string>();
+    if (filtersActive(activeFilters)) {
+      for (const point of pointsRef.current) {
+        if (!pointMatchesFilters(point, activeFilters)) dimmed.add(point.id);
+      }
+    }
+    syncAtlasFilterDimming(map, dimmed);
   }, []);
 
   const syncHistoryUrl = useCallback((push: boolean) => {
@@ -320,7 +339,7 @@ export function AtlasHomeClient({
     const detail = selectionDetailRef.current;
     const zoomOk = map.getZoom() >= ATLAS_FOOTPRINT_MIN_ZOOM;
     const mode3d = mode3dRef.current;
-    const byId = pointById(pointsRef.current);
+    const byId = byIdRef.current;
     const features: ReturnType<typeof footprintFeature>[] = [];
 
     const applyRole = (catalogId: string, role: "selected" | "hover") => {
@@ -476,7 +495,7 @@ export function AtlasHomeClient({
 
   const refreshList = useCallback((map: MapLibreMap) => {
     const next = buildingsInMapBounds(pointsRef.current, map, summariesRef.current, filtersRef.current);
-    const snapshot = `${next.count}\0${next.ids.length}\0${next.ids[0] ?? ""}\0${next.ids[next.ids.length - 1] ?? ""}`;
+    const snapshot = next.ids.join("\0");
     if (snapshot !== inViewSnapshotRef.current) {
       inViewSnapshotRef.current = snapshot;
       setInView(next);
@@ -486,6 +505,7 @@ export function AtlasHomeClient({
   const applyFilters = useCallback((next: AtlasFilters) => {
     filtersRef.current = next;
     setFilters(next);
+    rasterRef.current?.refresh();
     syncHistoryUrl(false);
     const map = mapRef.current;
     if (map) {
@@ -495,21 +515,28 @@ export function AtlasHomeClient({
   }, [refreshList, syncFilterMapState, syncHistoryUrl]);
 
   const loadSelectionDetail = useCallback(async (id: string | null) => {
+    detailRequest.current?.abort();
+    setDetailFailed(false);
     if (!id) {
       setSelectionDetail(null);
       setSelectionLoading(false);
       return;
     }
+    const request = new AbortController();
+    detailRequest.current = request;
     setSelectionLoading(true);
     try {
-      const response = await fetch(`/data/selection?id=${encodeURIComponent(id)}`);
+      const response = await fetch(`/data/selection?id=${encodeURIComponent(id)}`, { signal: request.signal });
       if (!response.ok) throw new Error("selection");
       const json = (await response.json()) as AtlasSelectionDetail;
-      setSelectionDetail(json);
+      if (!request.signal.aborted) setSelectionDetail(json);
     } catch {
-      setSelectionDetail(null);
+      if (!request.signal.aborted) {
+        setSelectionDetail(null);
+        setDetailFailed(true);
+      }
     } finally {
-      setSelectionLoading(false);
+      if (!request.signal.aborted) setSelectionLoading(false);
     }
   }, [setSelectionDetail]);
 
@@ -518,9 +545,13 @@ export function AtlasHomeClient({
     tab: AtlasPanelTab,
     options?: { push?: boolean; fly?: boolean },
   ) => {
+    setShareMessage("");
     const previous = selectedIdRef.current;
     selectedBidOnlyRef.current = null;
+    hoverIdRef.current = null;
+    setHoverId(null);
     selectedIdRef.current = id;
+    if (id) setFilterPanelOpen(false);
     tabRef.current = tab;
     setSelectedId(id);
     setPanelTab(tab);
@@ -535,22 +566,26 @@ export function AtlasHomeClient({
     }
     highlightGenerationRef.current += 1;
     const map = mapRef.current;
-    if (map) {
+    if (map?.getSource("catalog")) {
       syncCatalogPinSelection(map, "catalog", previous, id);
       syncMapSelectionGraphics(map);
     }
     void loadSelectionDetail(id);
     syncHistoryUrl(options?.push ?? false);
+    if (rasterRef.current) {
+      const point = id && byIdRef.current.get(id);
+      if (options?.fly && point) rasterRef.current.focus(point);
+      else rasterRef.current.refresh();
+    }
     if (options?.fly && id && map) {
-      const point = pointsRef.current.find((item) => item.id === id);
+      const point = byIdRef.current.get(id);
       if (point) {
         map.flyTo({
           center: [point.lng, point.lat],
           zoom: Math.max(map.getZoom(), 16),
-          duration: 900,
-          essential: true,
+          duration: 450,
+          essential: false,
         });
-        map.once("moveend", () => syncMapSelectionGraphics(map));
       }
     }
   }, [loadSelectionDetail, setPanelTab, setSelectedId, setSheetStop, syncHistoryUrl, syncMapSelectionGraphics]);
@@ -572,12 +607,8 @@ export function AtlasHomeClient({
   }, [selectionDetail, syncMapSelectionGraphics]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate panel for ?sel= on first paint
-    void loadSelectionDetail(initialSel);
-  }, [initialSel, loadSelectionDetail]);
-
-  useEffect(() => {
     const onPopState = () => {
+      if (window.location.pathname !== "/") return;
       const params = readAtlasHomeParams(window.location.search);
       const previousSel = selectedIdRef.current;
       selectedIdRef.current = params.sel;
@@ -592,22 +623,36 @@ export function AtlasHomeClient({
         setSelectionDetail(null);
         highlightGenerationRef.current += 1;
       }
+      if (params.sel) setSheetStop("half");
+      const camera = parseAtlasCamera(params.at) ?? initialCamera;
+      mode3dRef.current = camera.pitch > 0 && !rasterRef.current;
+      setMode3d(mode3dRef.current);
+      cameraAtRef.current = serializeAtlasCamera(camera);
+      setBackAt(window.location.pathname + window.location.search);
+      rasterRef.current?.jump(camera);
       void loadSelectionDetail(params.sel);
       const map = mapRef.current;
-      if (map) {
+      if (map?.getSource("catalog")) {
+        map.jumpTo({ center: [camera.lng, camera.lat], zoom: camera.zoom, bearing: camera.bearing, pitch: camera.pitch });
         refreshList(map);
         syncFilterMapState(map, params.filters);
         syncCatalogPinSelection(map, "catalog", previousSel, params.sel);
         syncMapSelectionGraphics(map);
       }
     };
+    // Next can restore the original server props when returning from a detail page.
+    // The current history entry has the camera, filters and tab chosen since then.
+    onPopState();
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [loadSelectionDetail, refreshList, syncFilterMapState, syncMapSelectionGraphics]);
+    return () => {
+      detailRequest.current?.abort();
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [initialCamera, loadSelectionDetail, refreshList, syncFilterMapState, syncMapSelectionGraphics]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.defaultPrevented || event.key !== "Escape") return;
       if (filterPanelOpen || filterSheetOpen) {
         event.preventDefault();
         setFilterPanelOpen(false);
@@ -628,12 +673,6 @@ export function AtlasHomeClient({
     mode3dRef.current = false;
     setMode3d(false);
     setForced2dReason("map load exceeded 6 seconds");
-    const map = mapRef.current;
-    if (map) {
-      syncExplore3dLayers(map, false, null);
-      syncCatalogPinPitchAlignment(map, false);
-      applyExplore3dCamera(map, false, true);
-    }
   }, [setForced2dReason, setMode3d]);
 
   const onCameraMove = useCallback((map: MapLibreMap) => {
@@ -651,6 +690,7 @@ export function AtlasHomeClient({
 
   const setHover = useCallback((id: string | null, pointer?: { x: number; y: number }) => {
     const map = mapRef.current;
+    if (hoverIdRef.current === id || (id && (map?.isMoving() || selectedIdRef.current))) return;
     hoverIdRef.current = id;
     setHoverId(id);
     setHoverPointer(pointer ?? null);
@@ -691,17 +731,13 @@ export function AtlasHomeClient({
         applySelection(catalogId, tabRef.current, { push: true, fly: false });
       },
       onHighlightBidOnly: (bid) => {
+        applySelection(null, "nearby");
         selectedBidOnlyRef.current = bid;
-        selectedIdRef.current = null;
-        setSelectedId(null);
-        setSelectionDetail(null);
-        setSheetStop("closed");
         highlightGenerationRef.current += 1;
         syncMapSelectionGraphics(map);
       },
       onHoverCatalog: (catalogId) => {
-        if (catalogId) setHover(catalogId);
-        else setHover(null);
+        setHover(catalogId);
       },
       isNarrow: () => window.matchMedia("(max-width: 48rem)").matches,
     });
@@ -716,13 +752,19 @@ export function AtlasHomeClient({
       }
     };
     const onPinLeave = () => setHover(null);
+    const detachPins = detachPinHandlersRef.current;
     map.on("mousemove", "pin-dot", onPinMove);
     map.on("mouseleave", "pin-dot", onPinLeave);
+    detachPinHandlersRef.current = () => {
+      map.off("mousemove", "pin-dot", onPinMove);
+      map.off("mouseleave", "pin-dot", onPinLeave);
+      detachPins?.();
+    };
 
     const enabled = mode3dRef.current;
     syncExplore3dLayers(map, enabled, null);
     syncCatalogPinPitchAlignment(map, enabled);
-    applyExplore3dCamera(map, enabled, false);
+    if (!enabled) applyExplore3dCamera(map, false, false);
     map.resize();
     refreshList(map);
     syncFilterMapState(map, filtersRef.current);
@@ -738,35 +780,74 @@ export function AtlasHomeClient({
     let resizeObserver: ResizeObserver | undefined;
     loadStartedRef.current = performance.now();
 
-    const map3dInitial = mode3dRef.current;
-    void Promise.all([
-      import("maplibre-gl"),
-      loadAtlasPointsPayload(),
-      probeNycBuildingsPmtilesAvailable(),
-    ]).then(([maplibre, pointsPayload, nycBuildingsAvailable]) => {
+    const params = readAtlasHomeParams(window.location.search);
+    const camera = parseAtlasCamera(params.at) ?? initialCamera;
+    const fitOnLoad = !params.at && !params.sel && filtersActive(params.filters);
+    const map3dInitial = camera.pitch > 0;
+    const useRaster = webglUnavailable();
+    const engine = useRaster ? null : import("maplibre-gl").catch(() => null);
+    const buildings = !useRaster && probeNycBuildingsPmtilesAvailable();
+    const startRaster = async () => {
+      const { createRasterMap } = await import("@/lib/atlas-raster");
+      if (cancelled) return;
+      element.replaceChildren();
+      element.classList.remove("maplibregl-map");
+      const rasterMap = createRasterMap(element, camera, pointsRef.current,
+        () => ({ filters: filtersRef.current, selected: selectedIdRef.current }),
+        id => applySelection(id, tabRef.current, { push: true, fly: true }),
+        (camera, ids) => {
+          ids.sort((a, b) => summariesRef.current[a].name.localeCompare(summariesRef.current[b].name, "en-US"));
+          setInView({ count: ids.length, ids });
+          cameraAtRef.current = serializeAtlasCamera(camera);
+          syncHistoryUrl(false);
+        });
+      rasterRef.current = rasterMap;
+      if (fitOnLoad) fitFilteredPoints(null, rasterMap, pointsRef.current, filtersRef.current, 0);
+      dispose = () => {
+        rasterMap.remove();
+        rasterRef.current = null;
+      };
+      setRaster(true);
+      setMode3d(false);
+      setLoadState("ready");
+    };
+    void loadAtlasPointsPayload().then(async (pointsPayload) => {
       if (cancelled) return;
       pointsRef.current = pointsPayload.points;
       const summaries = summariesByIdFromPoints(pointsPayload.points);
       summariesRef.current = summaries;
       setSummariesById(summaries);
+      byIdRef.current = pointById(pointsPayload.points);
+      setCatalogPoints(pointsPayload.points);
+      const maplibre = await engine;
+      if (cancelled) return;
+      if (!maplibre) return startRaster();
       markersRef.current = markersGeoJsonFromPoints(pointsPayload.points);
       boroughLabelsRef.current = boroughLabelGeoJsonFromPoints(pointsPayload.points);
-      setCatalogPoints(pointsPayload.points);
 
       maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
       ensurePmtilesProtocol(maplibre);
-      nycBuildingsEnabledRef.current = nycBuildingsAvailable;
+      nycBuildingsEnabledRef.current = false;
 
-      const map = new maplibre.Map({
-        container: element,
-        style: blankStyle,
-        center: [initialCamera.lng, initialCamera.lat],
-        zoom: initialCamera.zoom,
-        pitch: map3dInitial ? initialCamera.pitch : 0,
-        bearing: map3dInitial ? initialCamera.bearing : 0,
-        maxPitch: 68,
-        attributionControl: { compact: true },
-      });
+      let map: MapLibreMap;
+      try {
+        map = new maplibre.Map({
+          container: element,
+          style: blankStyle,
+          center: [camera.lng, camera.lat],
+          zoom: camera.zoom,
+          pitch: map3dInitial ? camera.pitch : 0,
+          bearing: map3dInitial ? camera.bearing : 0,
+          maxPitch: 68,
+          attributionControl: { compact: true },
+          pixelRatio: Math.min(window.devicePixelRatio, 2),
+          minZoom: 8,
+          maxZoom: 19,
+        });
+      } catch {
+        return startRaster();
+      }
+      setRaster(false);
       mapRef.current = map;
       if (typeof window !== "undefined") {
         const win = window as typeof window & {
@@ -776,7 +857,7 @@ export function AtlasHomeClient({
         win.__atlasMap = map;
         win.__atlasStyleErrors = [];
         map.on("error", (event) => {
-          win.__atlasStyleErrors?.push(event.error?.message ?? "map error");
+          if ((win.__atlasStyleErrors?.length ?? 0) < 30) win.__atlasStyleErrors?.push(event.error?.message ?? "map error");
         });
       }
 
@@ -796,26 +877,17 @@ export function AtlasHomeClient({
         setLoadState(basemapFailed ? "fallback" : "ready");
       };
 
+      if (fitOnLoad) fitFilteredPoints(map, null, pointsRef.current, filtersRef.current, 0);
       map.on("style.load", () => {
         mountLayers(map);
-        map.once("idle", () => {
-          markReady();
-          syncMapSelectionGraphics(map);
-          if (initialSel && !initialAtFromUrl) {
-            const point = pointsRef.current.find((item) => item.id === initialSel);
-            if (point) {
-              map.flyTo({
-                center: [point.lng, point.lat],
-                zoom: Math.max(map.getZoom(), 16),
-                duration: 900,
-                essential: true,
-              });
-            }
-          }
-        });
+        markReady();
       });
 
-      map.on("moveend", () => onCameraMove(map));
+      map.on("movestart", () => setHover(null));
+      map.on("moveend", () => {
+        onCameraMove(map);
+        if (selectedIdRef.current || selectedBidOnlyRef.current) syncMapSelectionGraphics(map);
+      });
 
       map.on("click", ATLAS_BOROUGH_LAYER, (event) => {
         const name = event.features?.[0]?.properties?.name;
@@ -827,8 +899,8 @@ export function AtlasHomeClient({
           zoom: target.zoom,
           pitch: mode3dRef.current ? target.pitch : 0,
           bearing: mode3dRef.current ? target.bearing : 0,
-          duration: 1400,
-          essential: true,
+          duration: 550,
+          essential: false,
         });
       });
       map.on("mouseenter", ATLAS_BOROUGH_LAYER, () => {
@@ -857,8 +929,13 @@ export function AtlasHomeClient({
           if (!response.ok) throw new Error("basemap");
           return response.json() as Promise<import("maplibre-gl").StyleSpecification>;
         })
-        .then((style) => {
+        .then(async (style) => {
+          nycBuildingsEnabledRef.current = await buildings;
           if (cancelled) return;
+          detachPinHandlersRef.current?.();
+          detachPinHandlersRef.current = null;
+          detachContextHandlersRef.current?.();
+          detachContextHandlersRef.current = null;
           map.setStyle(
             withExploreBasemapBuildings(style, { nycBuildings: nycBuildingsEnabledRef.current }),
             { diff: false },
@@ -883,7 +960,7 @@ export function AtlasHomeClient({
         ) {
           nycBuildingsEnabledRef.current = false;
           replaceContextBuildingsWithOpenFreeMap(map);
-          syncMapSelectionGraphics(map);
+          mountLayers(map);
         }
         if (/webgl/i.test(message)) {
           setLoadState("error");
@@ -912,9 +989,10 @@ export function AtlasHomeClient({
     };
   }, [
     applySlowFallbackIfNeeded,
-    initialAtFromUrl,
+    applySelection,
+    setHover,
+    syncHistoryUrl,
     initialCamera,
-    initialSel,
     mountLayers,
     onCameraMove,
     refreshList,
@@ -931,6 +1009,7 @@ export function AtlasHomeClient({
   }, [mode3d, syncMapSelectionGraphics]);
 
   const resetView = () => {
+    rasterRef.current?.jump(DEFAULT_ATLAS_CAMERA);
     const map = mapRef.current;
     if (!map) return;
     map.flyTo({
@@ -938,8 +1017,8 @@ export function AtlasHomeClient({
       zoom: DEFAULT_ATLAS_CAMERA.zoom,
       pitch: mode3d ? DEFAULT_ATLAS_CAMERA.pitch : 0,
       bearing: mode3d ? DEFAULT_ATLAS_CAMERA.bearing : 0,
-      duration: 1200,
-      essential: true,
+      duration: 550,
+      essential: false,
     });
   };
 
@@ -956,42 +1035,39 @@ export function AtlasHomeClient({
         await navigator.share({ title: selectionDetail.name, url });
         return;
       }
-    } catch {
-      // User cancelled share sheet.
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
     }
     try {
       await navigator.clipboard.writeText(url);
+      setShareMessage("Link copied");
     } catch {
-      // Clipboard blocked.
+      setShareMessage("Copy the URL from your browser");
     }
+    window.setTimeout(() => setShareMessage(""), 3000);
   };
 
   const closePanel = () => {
     closeSelection();
   };
 
-  const easeMapToBuilding = useCallback((id: string) => {
-    const map = mapRef.current;
-    const point = pointsRef.current.find((item) => item.id === id);
-    if (!map || !point) return;
-    map.easeTo({
-      center: [point.lng, point.lat],
-      zoom: Math.max(map.getZoom(), 16),
-      duration: 450,
-      essential: true,
-    });
-  }, []);
-
   const pickBuilding = useCallback((id: string) => {
-    applySelection(id, tabRef.current, { push: true, fly: false });
-    window.requestAnimationFrame(() => easeMapToBuilding(id));
-  }, [applySelection, easeMapToBuilding]);
+    applySelection(id, tabRef.current, { push: true, fly: true });
+  }, [applySelection]);
+
+  const fitMatches = () => {
+    if (selectedIdRef.current) closeSelection();
+    fitFilteredPoints(mapRef.current, rasterRef.current, catalogPoints, filters, 450);
+    setSheetStop("closed");
+    setFilterPanelOpen(false);
+    setFilterSheetOpen(false);
+  };
 
   const showBasemapNotice = loadState === "fallback";
   const hoverBuilding = hoverId ? summariesById[hoverId] : null;
 
   const listHeading = selectedId ? "Building" : "In view";
-  const listIntro = selectedId
+  const listIntro = loadState === "error" ? "Map unavailable" : !catalogPoints.length ? "Loading buildings…" : selectedId
     ? summariesById[selectedId]?.name ?? "Selected building"
   : activeFilters
     ? `${inView.count.toLocaleString("en-US")} matching in view · ${facetToggles.total.toLocaleString("en-US")} citywide`
@@ -1009,6 +1085,10 @@ export function AtlasHomeClient({
 
   const onChip = (id: FilterChip["id"]) => {
     const sheet = typeof window !== "undefined" && window.matchMedia("(max-width: 48rem)").matches;
+    if (id === "landmark") return applyFilters({ ...filters, landmark: !filters.landmark });
+    if (id === "photo") return applyFilters({ ...filters, photo: !filters.photo, photoNo: false });
+    if (id === "photoNo") return applyFilters({ ...filters, photoNo: !filters.photoNo, photo: false });
+    setSection(id);
     if (id === "all") {
       openFilters(sheet);
       return;
@@ -1050,8 +1130,8 @@ export function AtlasHomeClient({
   return (
     <div className="atlas-home-shell">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {activeFilters
-          ? `${buildingsMatchCountLabel(facetToggles.total)} the current filters. ${inView.count.toLocaleString("en-US")} are in view.`
+        {!catalogPoints.length ? listIntro : activeFilters
+          ? `${buildingsMatchCountLabel(facetToggles.total)} the current filters. ${inView.count.toLocaleString("en-US")} in view.`
           : inView.count === 1
             ? "1 building in view."
             : `${inView.count.toLocaleString("en-US")} buildings in view.`}
@@ -1059,6 +1139,8 @@ export function AtlasHomeClient({
       {!narrowLayout && (
         <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
           <FilterPanel
+            section={section}
+            onShow={fitMatches}
             open={filterPanelOpen}
             variant="desktop"
             filters={filters}
@@ -1077,13 +1159,15 @@ export function AtlasHomeClient({
               detail={panelDetail}
               tab={panelTab}
               back={backAt}
-              detailLoading={selectionLoading && Boolean(selectedId)}
+              detailLoading={selectionLoading}
+              onRetry={detailFailed ? () => void loadSelectionDetail(selectedId) : undefined}
               onTab={(tab) => {
                 tabRef.current = tab;
                 setPanelTab(tab);
                 syncHistoryUrl(false);
               }}
               onClose={closePanel}
+              shareMessage={shareMessage}
               onShare={() => void shareSelection()}
               onPickBuilding={pickBuilding}
             />
@@ -1093,6 +1177,9 @@ export function AtlasHomeClient({
               <header className="atlas-home-sidebar-head">
                 <h2>{listHeading}</h2>
                 <p>{listIntro}</p>
+                {catalogPoints.length > 0 && !inView.count && (
+                  <p>{activeFilters ? facetToggles.total ? "Choose Show matches to see results elsewhere." : "Try removing a filter." : "Zoom out or reset the map to find buildings."}</p>
+                )}
               </header>
             )}
             <AtlasHomeVirtualList
@@ -1115,6 +1202,8 @@ export function AtlasHomeClient({
           onClear={() => applyFilters(EMPTY_ATLAS_FILTERS)}
         />
         <FilterPanel
+          section={section}
+          onShow={fitMatches}
           open={filterSheetOpen}
           variant="sheet"
           filters={filters}
@@ -1132,20 +1221,19 @@ export function AtlasHomeClient({
         {hoverBuilding && hoverPointer && !selectedId && (
           <AtlasHoverCard building={hoverBuilding} pointer={hoverPointer} />
         )}
-        <div className="atlas-home-legend" aria-label="Map legend">
-          <p className="atlas-home-legend-title">Catalog pins</p>
+        <details className="atlas-home-legend">
+          <summary className="atlas-home-legend-title">Map key</summary>
           <ul>
             <li><span className="atlas-swatch atlas-swatch-standing" aria-hidden="true" /> Standing</li>
             <li><span className="atlas-swatch atlas-swatch-lost" aria-hidden="true" /> Lost or demolished</li>
             <li><span className="atlas-swatch atlas-swatch-project" aria-hidden="true" /> Under construction or planned</li>
+            <li><span className="atlas-swatch" style={{ background: "#667085" }} aria-hidden="true" /> Other or unknown</li>
           </ul>
-          <p className="atlas-home-legend-note">
-            Street level in 3D uses OpenStreetMap building shapes; an orange highlight marks the selected catalog building.
-          </p>
-        </div>
+        </details>
         <div className="atlas-home-map-tools">
-          {(loadState === "ready" || loadState === "fallback") && (
-            <button type="button" className="atlas-tool-btn" aria-pressed={mode3d} onClick={toggle3d}>
+          {activeFilters && facetToggles.total > 0 && inView.count < facetToggles.total && <button className="atlas-tool-btn" onClick={fitMatches}>Show matches</button>}
+          {!raster && (loadState === "ready" || loadState === "fallback") && (
+            <button type="button" className="atlas-tool-btn" aria-label={mode3d ? "Switch to 2D" : "Switch to 3D"} onClick={toggle3d}>
               {mode3d ? "2D" : "3D"}
             </button>
           )}
@@ -1157,11 +1245,11 @@ export function AtlasHomeClient({
         {showBasemapNotice && (
           <p className="atlas-map-status" role="status">Basemap unavailable. Pins and list still work.</p>
         )}
-        {forced2dReason && (
+        {forced2dReason && loadState === "ready" && !raster && (
           <p className="atlas-map-status" role="status">Showing 2D pins ({forced2dReason}).</p>
         )}
         {loadState === "error" && (
-          <p className="atlas-map-status" role="status">Map unavailable on this device. Use the building list.</p>
+          <p className="atlas-map-status" role="status">Map unavailable. <Link href="/buildings">Browse buildings</Link> or <button onClick={() => window.location.reload()}>retry</button>.</p>
         )}
       </div>
 
@@ -1170,9 +1258,9 @@ export function AtlasHomeClient({
           type="button"
           className="atlas-home-sheet-trigger"
           aria-expanded={sheetStop !== "closed"}
-          onClick={() => setSheetStop((stop) => (stop === "closed" ? "peek" : "closed"))}
+          onClick={() => setSheetStop((stop) => (stop === "closed" ? "half" : "closed"))}
         >
-          <span>{selectedId ? summariesById[selectedId]?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
+          <span>{!catalogPoints.length ? "Loading…" : selectedId ? summariesById[selectedId]?.name ?? "Building" : `${inView.count.toLocaleString("en-US")} in view`}</span>
         </button>
       )}
 
@@ -1199,7 +1287,8 @@ export function AtlasHomeClient({
               detail={panelDetail}
               tab={panelTab}
               back={backAt}
-              detailLoading={selectionLoading && Boolean(selectedId)}
+              detailLoading={selectionLoading}
+              onRetry={detailFailed ? () => void loadSelectionDetail(selectedId) : undefined}
               onTab={(tab) => {
                 tabRef.current = tab;
                 setPanelTab(tab);
@@ -1209,6 +1298,7 @@ export function AtlasHomeClient({
                 closePanel();
                 setSheetStop("closed");
               }}
+              shareMessage={shareMessage}
               onShare={() => void shareSelection()}
               onPickBuilding={pickFromSheet}
             />
@@ -1217,7 +1307,7 @@ export function AtlasHomeClient({
             {sheetListLive && (
               <div className="atlas-home-sheet-head">
                 <h2>In view</h2>
-                <p role="status">{inView.count.toLocaleString("en-US")} buildings</p>
+                <p role="status">{listIntro}</p>
               </div>
             )}
             {sheetListLive && (

@@ -68,9 +68,10 @@ export function FilterBar({ chips, onChip, onClear, filtersActive: hasFilters }:
           ))}
         </div>
         {showCue && (
-          <span className="atlas-filter-chip-cue" aria-hidden="true">
+          <button type="button" className="atlas-filter-chip-cue" aria-label="More filters"
+            onClick={() => scrollerRef.current?.scrollBy({ left: scrollerRef.current.clientWidth * .8 })}>
             <ChevronRight size={16} />
-          </span>
+          </button>
         )}
       </div>
       {hasFilters && (

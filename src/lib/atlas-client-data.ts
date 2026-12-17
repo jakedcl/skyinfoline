@@ -6,9 +6,17 @@ let outlinesPromise: Promise<FeatureCollection<Polygon | MultiPolygon>> | null =
 
 export function loadAtlasPointsPayload() {
   if (!pointsPromise) {
-    pointsPromise = fetch("/data/points.json").then((response) => {
+    pointsPromise = fetch("/data/points.json").then(async (response) => {
       if (!response.ok) throw new Error("points");
-      return response.json() as Promise<AtlasPointsPayload>;
+      const payload: AtlasPointsPayload = await response.json();
+      // A cached pre-upgrade response only has the primary architect.
+      for (const point of payload.points) {
+        point.architectKeys ??= point.architectKey ? [point.architectKey] : [];
+      }
+      return payload;
+    }).catch(error => {
+      pointsPromise = null;
+      throw error;
     });
   }
   return pointsPromise;

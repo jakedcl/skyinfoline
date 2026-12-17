@@ -1,88 +1,53 @@
 import type { AtlasPoint } from "./atlas";
-import type { AtlasFilters } from "./atlas-filters";
-import { pointMatchesFilters } from "./atlas-filters";
+import { pointMatchesFilters, type AtlasFilters } from "./atlas-filters";
 import { boroughs, eraNames } from "./presentation";
 
 export type FacetOption = { value: string; label: string; count: number };
 
-function matchesExcept(
-  point: AtlasPoint,
-  filters: AtlasFilters,
-  skip: keyof AtlasFilters,
-) {
-  const trial = { ...filters };
-  if (skip === "landmark") trial.landmark = false;
-  else if (skip === "photo") trial.photo = false;
-  else if (skip === "photoNo") trial.photoNo = false;
-  else if (skip === "style") {
-    trial.style = "";
-    trial.styleRec = "";
-    trial.styleSlug = "";
-  } else trial[skip] = "";
-  return pointMatchesFilters(point, trial);
-}
-
-function countFacet(points: AtlasPoint[], filters: AtlasFilters, skip: keyof AtlasFilters, test: (point: AtlasPoint) => boolean) {
-  let count = 0;
+// One pass per facet, independent of the number of choices. Ignore the
+// facet's own selection so switching values never requires clearing first.
+function counts(points: AtlasPoint[], filters: AtlasFilters, keys: (point: AtlasPoint) => string[]) {
+  const totals = new Map<string, number>();
   for (const point of points) {
-    if (!matchesExcept(point, filters, skip)) continue;
-    if (test(point)) count++;
+    const values = keys(point);
+    if (!values.length) continue;
+    const increment = pointMatchesFilters(point, filters) ? 1 : 0;
+    for (const value of values) totals.set(value, (totals.get(value) ?? 0) + increment);
   }
-  return count;
+  return totals;
 }
 
-export function boroughFacetOptions(points: AtlasPoint[], filters: AtlasFilters): FacetOption[] {
-  return boroughs.map((borough) => ({
-    value: borough,
-    label: borough,
-    count: countFacet(points, filters, "borough", (point) => point.borough === borough),
-  }));
+function namedOptions(totals: Map<string, number>, names: Record<string, string>) {
+  return Array.from(totals, ([value, count]) => ({ value, count, label: names[value] ?? value }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export function eraFacetOptions(points: AtlasPoint[], filters: AtlasFilters): FacetOption[] {
-  return Object.entries(eraNames).map(([value, label]) => ({
-    value,
-    label,
-    count: countFacet(points, filters, "era", (point) => point.era === value),
-  }));
+export function boroughFacetOptions(points: AtlasPoint[], filters: AtlasFilters) {
+  const totals = counts(points, { ...filters, borough: "" }, p => p.borough ? [p.borough] : []);
+  return boroughs.map(value => ({ value, label: value, count: totals.get(value) ?? 0 }));
 }
 
-export function styleFacetOptions(
-  points: AtlasPoint[],
-  filters: AtlasFilters,
-  styleNames: Record<string, string>,
-): FacetOption[] {
-  const keys = new Set<string>();
-  for (const point of points) for (const key of point.styleKeys) keys.add(key);
-  return [...keys]
-    .sort((a, b) => (styleNames[a] ?? a).localeCompare(styleNames[b] ?? b))
-    .map((value) => ({
-      value,
-      label: styleNames[value] ?? value,
-      count: countFacet(points, filters, "style", (point) => point.styleKeys.includes(value)),
-    }));
+export function eraFacetOptions(points: AtlasPoint[], filters: AtlasFilters) {
+  const totals = counts(points, { ...filters, era: "" }, p => p.era ? [p.era] : []);
+  return Object.entries(eraNames).map(([value, label]) => ({ value, label, count: totals.get(value) ?? 0 }));
 }
 
-export function architectFacetOptions(
-  points: AtlasPoint[],
-  filters: AtlasFilters,
-  architectNames: Record<string, string>,
-): FacetOption[] {
-  const keys = new Set<string>();
-  for (const point of points) if (point.architectKey) keys.add(point.architectKey);
-  return [...keys]
-    .sort((a, b) => (architectNames[a] ?? a).localeCompare(architectNames[b] ?? b))
-    .map((value) => ({
-      value,
-      label: architectNames[value] ?? value,
-      count: countFacet(points, filters, "arch", (point) => point.architectKey === value),
-    }));
+export function styleFacetOptions(points: AtlasPoint[], filters: AtlasFilters, names: Record<string, string>) {
+  return namedOptions(counts(points, { ...filters, style: "", styleRec: "", styleSlug: "" }, p => p.styleKeys), names);
+}
+
+export function architectFacetOptions(points: AtlasPoint[], filters: AtlasFilters, names: Record<string, string>) {
+  return namedOptions(counts(points, { ...filters, arch: "" }, p => p.architectKeys), names);
 }
 
 export function toggleFacetOptions(points: AtlasPoint[], filters: AtlasFilters) {
-  return {
-    landmark: countFacet(points, filters, "landmark", (point) => point.landmark),
-    photo: countFacet(points, filters, "photo", (point) => point.hasPhoto),
-    total: points.filter((point) => pointMatchesFilters(point, filters)).length,
-  };
+  const withoutLandmark = { ...filters, landmark: false };
+  const withoutPhoto = { ...filters, photo: false, photoNo: false };
+  let landmark = 0, photo = 0, total = 0;
+  for (const point of points) {
+    if (point.landmark && pointMatchesFilters(point, withoutLandmark)) landmark++;
+    if (point.hasPhoto && pointMatchesFilters(point, withoutPhoto)) photo++;
+    if (pointMatchesFilters(point, filters)) total++;
+  }
+  return { landmark, photo, total };
 }

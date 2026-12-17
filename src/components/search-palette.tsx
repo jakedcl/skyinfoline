@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import type { AtlasSearchPublicPayload } from "@/lib/atlas";
 import { EMPTY_ATLAS_FILTERS } from "@/lib/atlas-filters";
@@ -40,15 +40,17 @@ function hitKey(hit: AtlasSearchHit) {
 
 export function SearchPalette({ open, onClose }: Props) {
   const titleId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState<AtlasSearchPublicPayload | null>(indexCache);
+  const [failed, setFailed] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const [narrow, setNarrow] = useState(false);
 
-  const results = index
+  const results = useMemo(() => index
     ? searchAtlasIndex(index, query)
-    : { buildings: { total: 0, items: [] }, architects: { total: 0, items: [] }, styles: { total: 0, items: [] } };
+    : { buildings: { total: 0, items: [] }, architects: { total: 0, items: [] }, styles: { total: 0, items: [] } }, [index, query]);
   const trimmedQuery = query.trim();
   const flat: AtlasSearchHit[] = [
     ...results.architects.items,
@@ -62,7 +64,8 @@ export function SearchPalette({ open, onClose }: Props) {
     setQuery("");
     setHighlight(0);
     setNarrow(window.matchMedia("(max-width: 48rem)").matches);
-    void loadSearchIndex().then(setIndex);
+    setFailed(false);
+    void loadSearchIndex().then(setIndex).catch(() => { indexPromise = null; setFailed(true); });
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
@@ -71,6 +74,10 @@ export function SearchPalette({ open, onClose }: Props) {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reset highlight when result set changes
     setHighlight(0);
   }, [query, flat.length]);
+
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [highlight, query, index]);
 
   const navigateTo = useCallback((hit: AtlasSearchHit) => {
     onClose();
@@ -101,7 +108,7 @@ export function SearchPalette({ open, onClose }: Props) {
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setHighlight((value) => Math.min(flat.length - 1, value + 1));
+      setHighlight((value) => Math.max(0, Math.min(flat.length - 1, value + 1)));
       return;
     }
     if (event.key === "ArrowUp") {
@@ -151,11 +158,12 @@ export function SearchPalette({ open, onClose }: Props) {
           )}
         </label>
 
-        <div className="atlas-search-results" role="listbox" aria-label="Search results">
+        <div ref={listRef} className="atlas-search-results" role="listbox" aria-label="Search results">
           {!trimmedQuery && (
             <p className="atlas-search-hint">Type to search by word beginnings — for example, <strong>post</strong> matches Post Office and Postmodern, not Apostle.</p>
           )}
-          {trimmedQuery && flat.length === 0 && (
+          {!index && <p className="atlas-search-hint" role="status">{failed ? "Search unavailable. Reopen to retry." : "Loading catalog…" }</p>}
+          {index && trimmedQuery && flat.length === 0 && (
             <p className="atlas-search-empty" role="status">No matches.</p>
           )}
 
