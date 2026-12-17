@@ -544,8 +544,8 @@ export function runWhenOpenMapTilesReady(
     run();
   };
 
-  if (map.isSourceLoaded(OPENMAPTILES_SOURCE)) {
-    requestAnimationFrame(attempt);
+  if (!map.getSource(OPENMAPTILES_SOURCE) || map.isSourceLoaded(OPENMAPTILES_SOURCE)) {
+    // Already queried this tile set. Retry on the next camera change, never every frame.
     return () => {};
   }
 

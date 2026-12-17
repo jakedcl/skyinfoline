@@ -26,6 +26,7 @@ export async function probeNycBuildingsPmtilesAvailable(): Promise<boolean> {
     const response = await fetch(NYC_BUILDINGS_PMTILES_URL, {
       method: "HEAD",
       cache: "no-store",
+      signal: AbortSignal.timeout(2500),
     });
     return response.ok;
   } catch {

@@ -31,16 +31,18 @@ function SortIndicator({ active, order }: { active: boolean; order: "asc" | "des
 
 export function BuildingsIndexTable({
   rows,
+  page,
   filters,
   sort,
   order,
 }: {
   rows: BuildingsIndexRow[];
+  page: number;
   filters: BuildingsIndexFilters;
   sort: BuildingsIndexSort;
   order: "asc" | "desc";
 }) {
-  const back = buildingsIndexPath({ ...filters, sort, order });
+  const back = buildingsIndexPath({ ...filters, sort, order, page });
 
   const columns: { key: BuildingsIndexSort; label: string; className?: string }[] = [
     { key: "name", label: "Name" },
@@ -72,7 +74,7 @@ export function BuildingsIndexTable({
           {rows.map((row) => (
             <tr key={row.id}>
               <th scope="row">
-                <Link href={buildingPath(row.id, back)}>{row.name}</Link>
+                <Link prefetch={false} href={buildingPath(row.id, back)}>{row.name}</Link>
               </th>
               <td>{dash(row.completed)}</td>
               <td>{dash(row.heightFt ? Math.round(row.heightFt) : null)}</td>
@@ -81,9 +83,11 @@ export function BuildingsIndexTable({
               <td>{dash(row.landmark)}</td>
               <td>{dash(row.photos || null)}</td>
               <td>
-                <Link href={atlasHomePath({ sel: row.id })} className="ref-map-link">
-                  Map
-                </Link>
+                {row.mapped ? (
+                  <Link prefetch={false} href={atlasHomePath({ sel: row.id })} className="ref-map-link" aria-label={`Map ${row.name}`}>
+                    Map
+                  </Link>
+                ) : <span title="Location unavailable">—</span>}
               </td>
             </tr>
           ))}
@@ -95,27 +99,31 @@ export function BuildingsIndexTable({
 
 export function BuildingsIndexCards({
   rows,
+  page,
   filters,
   sort,
   order,
 }: {
   rows: BuildingsIndexRow[];
+  page: number;
   filters: BuildingsIndexFilters;
   sort: BuildingsIndexSort;
   order: "asc" | "desc";
 }) {
-  const back = buildingsIndexPath({ ...filters, sort, order });
+  const back = buildingsIndexPath({ ...filters, sort, order, page });
   return (
     <ul className="ref-building-cards">
       {rows.map((row) => (
         <li key={row.id}>
           <div className="ref-building-card-head">
-            <Link href={buildingPath(row.id, back)}>
+            <Link prefetch={false} href={buildingPath(row.id, back)}>
               <strong>{row.name}</strong>
             </Link>
-            <Link href={atlasHomePath({ sel: row.id })} className="ref-map-link">
-              Map
-            </Link>
+            {row.mapped ? (
+                  <Link prefetch={false} href={atlasHomePath({ sel: row.id })} className="ref-map-link" aria-label={`Map ${row.name}`}>
+                    Map
+                  </Link>
+                ) : <span title="Location unavailable">—</span>}
           </div>
           <dl>
             <div><dt>Completed</dt><dd>{dash(row.completed)}</dd></div>

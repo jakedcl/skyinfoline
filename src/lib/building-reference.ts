@@ -378,7 +378,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
 
   const nearby: NearbyRow[] = [];
   if (mapped && point) {
-    for (const peerId of derived.nearby[building.id] ?? []) {
+    for (const peerId of derived.nearbyFor(building.id)) {
       if (peerId === building.id) continue;
       const peer = getBuilding(peerId);
       const peerLoc = peer ? getLocation(peer).point : null;

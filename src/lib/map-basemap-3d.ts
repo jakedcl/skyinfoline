@@ -238,8 +238,8 @@ export function applyExplore3dCamera(map: MapLibreMap, enabled: boolean, animate
     map.touchPitch.enable();
     move({
       pitch: EXPLORE_3D_PITCH,
-      duration: animate ? 700 : 0,
-      essential: true,
+      duration: animate ? 350 : 0,
+      essential: false,
     });
     return;
   }
@@ -249,7 +249,7 @@ export function applyExplore3dCamera(map: MapLibreMap, enabled: boolean, animate
   move({
     pitch: 0,
     bearing: 0,
-    duration: animate ? 600 : 0,
-    essential: true,
+    duration: animate ? 350 : 0,
+    essential: false,
   });
 }

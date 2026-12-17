@@ -4,7 +4,7 @@ import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import {
   atlasHomeStaticFallback,
   atlasPointsPayload,
-  buildingsInAtlasViewport,
+  resolveAtlasHomeCamera,
 } from "@/lib/atlas-home-data";
 import { serializeAtlasCamera } from "@/lib/atlas-camera";
 import { parseAtlasFilters, writeAtlasFilters } from "@/lib/atlas-filters";
@@ -48,7 +48,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   const searchIndex = atlasSearch();
   const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
   const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
-  const { camera } = buildingsInAtlasViewport(atParam, undefined, initialSel);
+  const camera = resolveAtlasHomeCamera(atParam, initialSel);
   const backSearch = new URLSearchParams();
   backSearch.set("at", serializeAtlasCamera(camera));
   if (initialSel) backSearch.set("sel", initialSel);
@@ -60,15 +60,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
 
   return (
     <div className="atlas-home">
-      <script
-        dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }}
-      />
       <AtlasHomeClient
         initialCamera={camera}
         initialSel={initialSel}
         initialTab={initialTab}
         initialFilters={initialFilters}
-        initialAtFromUrl={Boolean(atParam)}
         styleNames={styleNames}
         architectNames={architectNames}
       />

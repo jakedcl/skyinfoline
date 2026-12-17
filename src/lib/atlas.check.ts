@@ -99,11 +99,12 @@ describe("atlas data layer", () => {
     const ids = new Set(points.points.map((p) => p.id));
     assert.equal(ids.size, points.points.length, "duplicate ids in points");
 
-    for (const [id, neighbors] of Object.entries(derived.nearby)) {
+    for (const id of ids) {
+      const neighbors = derived.nearbyFor(id);
       assert.ok(!neighbors.includes(id), `nearby for ${id} includes itself`);
     }
 
-    const woolworthNearby = derived.nearby[WOOLWORTH];
+    const woolworthNearby = derived.nearbyFor(WOOLWORTH);
     assert.ok(woolworthNearby?.includes(TRANSPORTATION), "Transportation Building should be among Woolworth's nearest");
 
     const wPoint = points.points.find((p) => p.id === WOOLWORTH);
@@ -254,5 +255,47 @@ describe("NYC buildings PMTiles selection", () => {
       bidFromBuildingFeature({ id: "bin:1000059", properties: { bid: "bin:1000059" } }),
       "bin:1000059",
     );
+  });
+});
+describe("atlas interaction regressions", () => {
+  it("returns the same eight neighbors as an exhaustive distance sort", async () => {
+    const { getBuilding, getLocation } = await import("./catalog");
+    const { derived, points } = buildAtlas();
+    const located = points.points.map(({ id }) => ({ id, point: getLocation(getBuilding(id)!).point! }));
+    for (const origin of located.filter((_, i) => i % 401 === 0)) {
+      const expected = located.filter(row => row.id !== origin.id)
+        .map(row => ({ id: row.id, distance: distanceMeters(origin.point, row.point) }))
+        .sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id))
+        .slice(0, 8).map(row => row.id);
+      assert.deepEqual(derived.nearbyFor(origin.id), expected);
+    }
+  });
+
+  it("only updates changed pin states and reapplies filters on a replacement source", async () => {
+    const { syncAtlasFilterDimming } = await import("./atlas-filter-map");
+    let source = {};
+    const writes: [string, boolean][] = [];
+    const map = {
+      getSource: () => source,
+      setFeatureState: ({ id }: { id: string }, { dimmed }: { dimmed: boolean }) => writes.push([id, dimmed]),
+    } as unknown as MapLibreMap;
+    for (const ids of [[], ["a"], ["a"], ["b"]]) syncAtlasFilterDimming(map, new Set(ids));
+    source = {};
+    syncAtlasFilterDimming(map, new Set(["b"]));
+    assert.deepEqual(writes, [["a", true], ["a", false], ["b", true], ["b", true]]);
+  });
+
+  it("counts each filter independently of its own selection", async () => {
+    const { EMPTY_ATLAS_FILTERS, pointMatchesFilters } = await import("./atlas-filters");
+    const { architectFacetOptions, styleFacetOptions } = await import("./atlas-filter-facets");
+    const { points } = buildAtlas().points;
+    const base = { ...EMPTY_ATLAS_FILTERS, borough: "Manhattan", photo: true };
+    const matching = points.filter(point => pointMatchesFilters(point, base));
+    for (const option of architectFacetOptions(points, { ...base, arch: "other" }, {})) {
+      assert.equal(option.count, matching.filter(point => point.architectKeys.includes(option.value)).length);
+    }
+    for (const option of styleFacetOptions(points, { ...base, styleRec: "other" }, {})) {
+      assert.equal(option.count, matching.filter(point => point.styleKeys.includes(option.value)).length);
+    }
   });
 });

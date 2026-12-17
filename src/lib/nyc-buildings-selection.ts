@@ -197,7 +197,7 @@ export function runWhenNycBuildingTilesReady(
   };
 
   if (map.isSourceLoaded(NYC_BUILDINGS_SOURCE)) {
-    requestAnimationFrame(attempt);
+    // Already queried this tile set. Retry on the next camera change, never every frame.
     return () => {};
   }
 

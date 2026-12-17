@@ -175,9 +175,12 @@ export function AtlasHomeVirtualList({
   const overscanTop = Math.max(0, scrollTop - OVERSCAN_PX);
   const overscanBottom = scrollTop + viewportHeight + OVERSCAN_PX;
 
-  const startIndex = indexAtScrollTop(offsets, buildingIds.length, overscanTop);
+  // A new result set renders once before its offsets are measured. Never
+  // mount the entire catalog while waiting for that layout effect.
+  const measured = offsets.length === buildingIds.length + 1;
+  const startIndex = measured ? indexAtScrollTop(offsets, buildingIds.length, overscanTop) : 0;
   let endIndex = startIndex;
-  while (endIndex < buildingIds.length && (offsets[endIndex] ?? 0) < overscanBottom) {
+  while (measured && endIndex < buildingIds.length && (offsets[endIndex] ?? 0) < overscanBottom) {
     endIndex += 1;
   }
 
@@ -188,7 +191,6 @@ export function AtlasHomeVirtualList({
       ref={rootRef}
       className={className ?? "atlas-home-list"}
       role="list"
-      aria-busy={buildingIds.length === 0}
     >
       <div style={{ height: totalHeight, position: "relative" }}>
         {visibleIds.map((id, offset) => {

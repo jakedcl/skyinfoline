@@ -19,7 +19,7 @@ export function BuildingsIndexFiltersForm({
       <input type="hidden" name="order" value={order} />
       <label>
         <span>Search</span>
-        <input type="search" name="q" defaultValue={filters.q} autoComplete="off" />
+        <input type="search" name="q" placeholder="Name or address" defaultValue={filters.q} autoComplete="off" />
       </label>
       <label>
         <span>Borough</span>
@@ -58,7 +58,7 @@ export function BuildingsIndexFiltersForm({
         <span>Style</span>
         <select name="style" defaultValue={filters.style}>
           <option value="">All</option>
-          {facets.styles.slice(0, 200).map((item) => (
+          {facets.styles.map((item) => (
             <option key={item.slug} value={item.slug}>
               {item.name} ({item.count.toLocaleString("en-US")})
             </option>
@@ -69,7 +69,7 @@ export function BuildingsIndexFiltersForm({
         <span>Architect</span>
         <select name="architect" defaultValue={filters.architect}>
           <option value="">All</option>
-          {facets.architects.slice(0, 200).map((item) => (
+          {facets.architects.map((item) => (
             <option key={item.slug} value={item.slug}>
               {item.name} ({item.count.toLocaleString("en-US")})
             </option>

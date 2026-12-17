@@ -152,7 +152,7 @@ export function buildAtlasSelectionDetail(id: string): AtlasSelectionDetail | nu
   const origin = { lat: point.lat, lon: point.lon };
   const photos = getBuildingPhotos(id);
 
-  const nearby = (derived.nearby[id] ?? [])
+  const nearby = derived.nearbyFor(id)
     .map((neighborId) => listRow(neighborId, origin))
     .filter((row): row is SelectionListRow => Boolean(row));
 

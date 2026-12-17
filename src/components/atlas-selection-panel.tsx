@@ -25,7 +25,8 @@ function PeerRow({
   onPick: (id: string) => void;
 }) {
   return (
-    <button type="button" className="atlas-panel-row" onClick={() => onPick(row.id)}>
+    <div className="atlas-panel-row">
+      <button type="button" className="atlas-panel-pick" onClick={() => onPick(row.id)}>
       <div className="atlas-list-thumb" aria-hidden="true">
         {row.photoUrl ? (
           <Image src={row.photoUrl} alt="" width={120} height={90} unoptimized sizes="72px" />
@@ -34,15 +35,15 @@ function PeerRow({
         )}
       </div>
       <PanelRowCopy row={row} />
+      </button>
       <Link
         className="atlas-panel-row-link"
         href={buildingPath(row.id, back)}
         prefetch={false}
-        onClick={(event) => event.stopPropagation()}
       >
         Open page
       </Link>
-    </button>
+    </div>
   );
 }
 
@@ -68,6 +69,7 @@ type Props = {
   tab: AtlasPanelTab;
   back: string;
   detailLoading?: boolean;
+  onRetry?: () => void;
   onTab: (tab: AtlasPanelTab) => void;
   onClose: () => void;
   onShare: () => void;
@@ -79,6 +81,7 @@ export function AtlasSelectionPanel({
   tab,
   back,
   detailLoading = false,
+  onRetry,
   onTab,
   onClose,
   onShare,
@@ -136,8 +139,12 @@ export function AtlasSelectionPanel({
           </button>
         ))}
       </div>
-      <div className="atlas-selection-body" role="tabpanel">
-        {tab === "sources" ? (
+      <div key={detail.id + tab} className="atlas-selection-body" role="tabpanel">
+        {onRetry ? (
+          <p className="atlas-panel-empty" role="alert">Details unavailable. <button className="text-link" onClick={onRetry}>Retry</button></p>
+        ) : detailLoading ? (
+          <p className="atlas-panel-empty" role="status">Loading details…</p>
+        ) : tab === "sources" ? (
           empty ? (
             <p className="atlas-panel-empty">No sourced references are attached to this entry yet.</p>
           ) : (
@@ -155,8 +162,6 @@ export function AtlasSelectionPanel({
               ))}
             </ul>
           )
-        ) : empty && detailLoading && tab === "nearby" ? (
-          <p className="atlas-panel-empty">Loading nearby buildings…</p>
         ) : empty ? (
           <p className="atlas-panel-empty">Nothing else in the catalog matches this tab yet.</p>
         ) : (

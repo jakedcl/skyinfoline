@@ -14,8 +14,10 @@ const statusColor: ExpressionSpecification = [
   ["get", "status"],
   ["demolished", "destroyed", "lost_unspecified"],
   "#8b622f",
-  ["under_construction", "planned_approved", "unbuilt"],
+  ["under_construction", "planned_approved", "planned_proposed", "planned_announced", "unbuilt"],
   "#3a6184",
+  ["unknown", "ruins"],
+  "#667085",
   "#b94b2e",
 ];
 
