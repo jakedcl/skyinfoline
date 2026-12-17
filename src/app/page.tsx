@@ -61,6 +61,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
 
   return (
     <div className="atlas-home">
+      <style
+        dangerouslySetInnerHTML={{
+          __html:
+            ".atlas-home-fallback{display:none}@media(scripting:none){.atlas-home-fallback{display:block}.atlas-home-shell{display:none}}",
+        }}
+      />
       <link rel="preload" href="/data/points.json" as="fetch" crossOrigin="anonymous" />
       <AtlasHomePreload />
       <AtlasHomeClient

@@ -264,6 +264,15 @@ export function AtlasHomeClient({
   const activeFilters = filtersActive(filters);
 
   useEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    window.scrollTo(0, 0);
+    return () => {
+      history.scrollRestoration = previous;
+    };
+  }, []);
+
+  useEffect(() => {
     summariesRef.current = summariesById;
   }, [summariesById]);
 
@@ -863,6 +872,7 @@ export function AtlasHomeClient({
       }
       setRaster(false);
       mapRef.current = map;
+      map.getCanvas().setAttribute("tabindex", "-1");
       if (typeof window !== "undefined") {
         const win = window as typeof window & {
           __atlasMap?: MapLibreMap;
