@@ -313,7 +313,6 @@ button.site-header-search:focus-visible { outline: none; }
 .atlas-home-legend ul { margin: .35rem 0 0; padding: 0; list-style: none; }
 .atlas-home-legend li { display: flex; align-items: center; gap: .45rem; margin-top: .2rem; }
 .atlas-home-legend-title { margin: 0; font-weight: 650; }
-.atlas-home-legend-note { margin: .45rem 0 0; color: var(--muted); font-size: .76rem; line-height: 1.35; }
 .atlas-swatch { width: .75rem; height: .75rem; border-radius: .1rem; border: 1px solid rgba(17, 24, 39, .15); flex-shrink: 0; }
 .atlas-swatch-photo { background: #1d4ed8; }
 .atlas-swatch-nophoto { background: #6b7280; }
@@ -1127,6 +1126,7 @@ html:has(.photo-dialog[open]) { overflow: hidden; }
 
 
 /* Keep map controls clear of filters, attribution and the mobile list. */
+.atlas-home-map-canvas .leaflet-tile-pane { filter: saturate(.38) brightness(1.04); }
 .atlas-home-map-canvas .maplibregl-ctrl-top-right,
 .atlas-home-map-canvas .leaflet-top { top: 3.5rem; }
 .atlas-home-legend, .atlas-home-map-tools { bottom: 2rem; }

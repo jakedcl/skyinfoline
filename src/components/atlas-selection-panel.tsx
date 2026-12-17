@@ -27,14 +27,14 @@ function PeerRow({
   return (
     <div className="atlas-panel-row">
       <button type="button" className="atlas-panel-pick" onClick={() => onPick(row.id)}>
-      <div className="atlas-list-thumb" aria-hidden="true">
-        {row.photoUrl ? (
-          <Image src={row.photoUrl} alt="" width={120} height={90} unoptimized sizes="72px" />
-        ) : (
-          <span className="atlas-list-thumb-empty" />
-        )}
-      </div>
-      <PanelRowCopy row={row} />
+        <div className="atlas-list-thumb" aria-hidden="true">
+          {row.photoUrl ? (
+            <Image src={row.photoUrl} alt="" width={120} height={90} unoptimized sizes="72px" />
+          ) : (
+            <span className="atlas-list-thumb-empty" />
+          )}
+        </div>
+        <PanelRowCopy row={row} />
       </button>
       <Link
         className="atlas-panel-row-link"
@@ -73,6 +73,7 @@ type Props = {
   onTab: (tab: AtlasPanelTab) => void;
   onClose: () => void;
   onShare: () => void;
+  shareMessage: string;
   onPickBuilding: (id: string) => void;
 };
 
@@ -85,6 +86,7 @@ export function AtlasSelectionPanel({
   onTab,
   onClose,
   onShare,
+  shareMessage,
   onPickBuilding,
 }: Props) {
   const facts = [
@@ -123,6 +125,7 @@ export function AtlasSelectionPanel({
           <button type="button" className="atlas-panel-btn" onClick={onClose} aria-label="Close panel">
             Close
           </button>
+          <span role="status" className="atlas-list-detail">{shareMessage}</span>
         </div>
       </header>
       <div className="atlas-selection-tabs" role="tablist" aria-label="Building relationships">

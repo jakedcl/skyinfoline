@@ -24,10 +24,14 @@ export function createRasterMap(
     maxZoom: 19,
   }).addTo(map);
   renderer.addTo(map);
-  const pins = L.layerGroup().addTo(map);
+  // Keep pins that remain visible across pans instead of rebuilding thousands
+  // of markers and tooltip listeners on every move.
+  const pins = new Map<string, L.CircleMarker>();
+  let lastSelected: string | null = null;
+  let lastZoom: number | undefined;
   const refresh = () => {
     const { selected, filters } = state();
-    pins.clearLayers();
+    const visible = new Set<string>();
     const bounds = map.getBounds();
     const ids: string[] = [];
     const zoom = map.getZoom();
@@ -39,19 +43,36 @@ export function createRasterMap(
       if (matches) ids.push(point.id);
       const picked = point.id === selected;
       if (!matches && !picked) continue;
-      const pin = L.circleMarker([point.lat, point.lng], {
-        radius: picked ? radius + 4 : radius, weight: picked ? 3 : 1.5,
-        color: picked ? "#153e37" : "#fff", fillOpacity: 0.92,
+      visible.add(point.id);
+      let pin = pins.get(point.id);
+      if (!pin) {
+        pin = L.circleMarker([point.lat, point.lng], { fillOpacity: 0.92 }).addTo(map);
+        pins.set(point.id, pin);
+        pin.on("click", () => select(point.id));
+        pin.bindTooltip(() => {
+          const label = document.createElement("span");
+          label.textContent = point.name;
+          return label;
+        });
+      } else if (lastZoom === zoom && picked === (lastSelected === point.id)) {
+        if (picked) active = pin;
+        continue;
+      }
+      pin.setRadius(picked ? radius + 4 : radius);
+      pin.setStyle({
+        weight: picked ? 3 : 1.5,
+        color: picked ? "#153e37" : "#fff",
         fillColor: picked ? "#ff943d" : colors[point.statusGroup],
-      }).addTo(pins);
-      pin.on("click", () => select(point.id));
-      pin.bindTooltip(() => {
-        const label = document.createElement("span");
-        label.textContent = point.name;
-        return label;
       });
       if (picked) active = pin;
     }
+    for (const [id, pin] of pins) {
+      if (visible.has(id)) continue;
+      pin.remove();
+      pins.delete(id);
+    }
+    lastZoom = zoom;
+    lastSelected = selected;
     active?.bringToFront();
     const { lat, lng } = map.getCenter();
     onView({ lat, lng, zoom: zoom - 1, pitch: 0, bearing: 0 }, ids);
@@ -76,7 +97,8 @@ export function createRasterMap(
     remove() {
       observer.disconnect();
       map.off("moveend", refresh);
-      pins.clearLayers();
+      for (const pin of pins.values()) pin.remove();
+      pins.clear();
       map.remove();
     },
   };

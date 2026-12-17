@@ -205,6 +205,7 @@ export function AtlasHomeClient({
   const [selectedId, setSelectedId] = useState<string | null>(initialSel);
   const [panelTab, setPanelTab] = useState<AtlasPanelTab>(initialTab);
   const [selectionDetail, setSelectionDetail] = useState<AtlasSelectionDetail | null>(null);
+  const [shareMessage, setShareMessage] = useState("");
   const [detailFailed, setDetailFailed] = useState(false);
   const [selectionLoading, setSelectionLoading] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -544,11 +545,13 @@ export function AtlasHomeClient({
     tab: AtlasPanelTab,
     options?: { push?: boolean; fly?: boolean },
   ) => {
+    setShareMessage("");
     const previous = selectedIdRef.current;
     selectedBidOnlyRef.current = null;
     hoverIdRef.current = null;
     setHoverId(null);
     selectedIdRef.current = id;
+    if (id) setFilterPanelOpen(false);
     tabRef.current = tab;
     setSelectedId(id);
     setPanelTab(tab);
@@ -583,7 +586,6 @@ export function AtlasHomeClient({
           duration: 450,
           essential: false,
         });
-
       }
     }
   }, [loadSelectionDetail, setPanelTab, setSelectedId, setSheetStop, syncHistoryUrl, syncMapSelectionGraphics]);
@@ -715,7 +717,6 @@ export function AtlasHomeClient({
         initialSelectedId: selectedIdRef.current,
         onSelect: (marker) => {
           if (!marker?.id) return;
-          setFilterPanelOpen(false);
           applySelection(marker.id, tabRef.current, { push: true, fly: true });
         },
       });
@@ -736,8 +737,7 @@ export function AtlasHomeClient({
         syncMapSelectionGraphics(map);
       },
       onHoverCatalog: (catalogId) => {
-        if (catalogId) setHover(catalogId);
-        else setHover(null);
+        setHover(catalogId);
       },
       isNarrow: () => window.matchMedia("(max-width: 48rem)").matches,
     });
@@ -1040,9 +1040,11 @@ export function AtlasHomeClient({
     }
     try {
       await navigator.clipboard.writeText(url);
+      setShareMessage("Link copied");
     } catch {
-      // Clipboard blocked.
+      setShareMessage("Copy the URL from your browser");
     }
+    window.setTimeout(() => setShareMessage(""), 3000);
   };
 
   const closePanel = () => {
@@ -1136,7 +1138,9 @@ export function AtlasHomeClient({
       </div>
       {!narrowLayout && (
         <aside className="atlas-home-sidebar" aria-label={selectedId ? "Selected building" : "Buildings in view"}>
-          <FilterPanel section={section} onShow={fitMatches}
+          <FilterPanel
+            section={section}
+            onShow={fitMatches}
             open={filterPanelOpen}
             variant="desktop"
             filters={filters}
@@ -1163,6 +1167,7 @@ export function AtlasHomeClient({
                 syncHistoryUrl(false);
               }}
               onClose={closePanel}
+              shareMessage={shareMessage}
               onShare={() => void shareSelection()}
               onPickBuilding={pickBuilding}
             />
@@ -1196,7 +1201,9 @@ export function AtlasHomeClient({
           onChip={onChip}
           onClear={() => applyFilters(EMPTY_ATLAS_FILTERS)}
         />
-        <FilterPanel section={section} onShow={fitMatches}
+        <FilterPanel
+          section={section}
+          onShow={fitMatches}
           open={filterSheetOpen}
           variant="sheet"
           filters={filters}
@@ -1224,7 +1231,7 @@ export function AtlasHomeClient({
           </ul>
         </details>
         <div className="atlas-home-map-tools">
-          {activeFilters && facetToggles.total > 0 && <button className="atlas-tool-btn" onClick={fitMatches}>Show matches</button>}
+          {activeFilters && facetToggles.total > 0 && inView.count < facetToggles.total && <button className="atlas-tool-btn" onClick={fitMatches}>Show matches</button>}
           {!raster && (loadState === "ready" || loadState === "fallback") && (
             <button type="button" className="atlas-tool-btn" aria-label={mode3d ? "Switch to 2D" : "Switch to 3D"} onClick={toggle3d}>
               {mode3d ? "2D" : "3D"}
@@ -1291,6 +1298,7 @@ export function AtlasHomeClient({
                 closePanel();
                 setSheetStop("closed");
               }}
+              shareMessage={shareMessage}
               onShare={() => void shareSelection()}
               onPickBuilding={pickFromSheet}
             />

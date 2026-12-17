@@ -490,15 +490,12 @@ export function attachContextBuildingMapHandlers(
   };
 
   const onMove = (event: MapMouseEvent & { features?: MapGeoJSONFeature[] }) => {
-    if (options.isNarrow()) return;
+    if (map.isMoving() || options.isNarrow()) return;
     if (mapClickHitsCatalogPin(map, event.point)) {
       map.getCanvas().style.cursor = "pointer";
       return;
     }
-    const hits = map.queryRenderedFeatures(event.point, {
-      layers: [CONTEXT_BUILDINGS_LAYER_ID],
-    });
-    const feature = hits[0] as BuildingTileFeature | undefined;
+    const feature = event.features?.[0] as BuildingTileFeature | undefined;
     if (!feature) {
       map.getCanvas().style.cursor = "";
       options.onHoverCatalog(null);
