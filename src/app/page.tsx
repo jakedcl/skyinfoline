@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AtlasHomeClient } from "@/components/atlas-home-client";
+import { AtlasHomePreload } from "@/components/atlas-home-preload";
 import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
 import {
   atlasHomeStaticFallback,
@@ -60,6 +61,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
 
   return (
     <div className="atlas-home">
+      <style
+        dangerouslySetInnerHTML={{
+          __html:
+            ".atlas-home-fallback{display:none}@media(scripting:none){.atlas-home-fallback{display:block}.atlas-home-shell{display:none}}",
+        }}
+      />
+      <link rel="preload" href="/data/points.json" as="fetch" crossOrigin="anonymous" />
+      <AtlasHomePreload />
       <AtlasHomeClient
         initialCamera={camera}
         initialSel={initialSel}

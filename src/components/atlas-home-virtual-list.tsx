@@ -24,6 +24,7 @@ type Props = {
   scrollSelectedIntoView?: boolean;
   /** When false, skip ResizeObserver work (list hidden). */
   measureHeights?: boolean;
+  showThumbnails?: boolean;
 };
 
 function indexAtScrollTop(offsets: number[], count: number, scrollTop: number) {
@@ -102,6 +103,7 @@ export function AtlasHomeVirtualList({
   className,
   scrollSelectedIntoView = true,
   measureHeights = true,
+  showThumbnails = true,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const heightsRef = useRef(new Map<string, number>());
@@ -211,6 +213,7 @@ export function AtlasHomeVirtualList({
                 back={back}
                 selected={id === selectedId}
                 onSelect={onSelect}
+                showThumbnail={showThumbnails}
               />
             </VirtualListRow>
           );

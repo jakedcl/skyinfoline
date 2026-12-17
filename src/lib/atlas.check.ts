@@ -16,7 +16,11 @@ import {
   findBidForCatalogId,
 } from "./nyc-buildings-selection";
 import { NYC_BUILDINGS_SOURCE_LAYER } from "./nyc-buildings-tiles";
-import { CONTEXT_BUILDINGS_LAYER_ID } from "./map-basemap-3d";
+import {
+  CONTEXT_BUILDINGS_LAYER_ID,
+  withExploreBasemapBuildings,
+} from "./map-basemap-3d";
+import { DEFAULT_ATLAS_CAMERA } from "./atlas-camera";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   BUILDING_SOURCE_LAYER,
@@ -257,6 +261,24 @@ describe("NYC buildings PMTiles selection", () => {
     );
   });
 });
+
+describe("explore basemap 3D buildings layer", () => {
+  it("keeps context extrusions visible at the default atlas zoom", () => {
+    const style = withExploreBasemapBuildings(
+      {
+        version: 8,
+        sources: { openmaptiles: { type: "vector", url: "https://example.test/tiles" } },
+        layers: [{ id: "background", type: "background", paint: { "background-color": "#eee" } }],
+      },
+      { nycBuildings: true },
+    );
+    const layer = style.layers.find((row) => row.id === CONTEXT_BUILDINGS_LAYER_ID);
+    assert.ok(layer);
+    const maxzoom = "maxzoom" in layer ? layer.maxzoom : undefined;
+    assert.ok(maxzoom === undefined || maxzoom > DEFAULT_ATLAS_CAMERA.zoom);
+  });
+});
+
 describe("atlas interaction regressions", () => {
   it("returns the same eight neighbors as an exhaustive distance sort", async () => {
     const { getBuilding, getLocation } = await import("./catalog");
