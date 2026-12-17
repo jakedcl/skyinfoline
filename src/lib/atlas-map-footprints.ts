@@ -4,15 +4,21 @@ import type {
   Map as MapLibreMap,
   MapGeoJSONFeature,
 } from "maplibre-gl";
-import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
+import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon, Position } from "geojson";
 import { CONTEXT_BUILDINGS_LAYER_ID } from "./map-basemap-3d";
 import { inflatePolygon, pointInPolygon } from "./geo";
 
-export const ATLAS_FOOTPRINT_SOURCE = "atlas-footprints";
-export const ATLAS_FOOTPRINT_LAYER = "atlas-footprint-extrusion";
-export const ATLAS_FOOTPRINT_LABEL_LAYER = "atlas-footprint-label";
+export const ATLAS_HIGHLIGHT_SOURCE = "atlas-highlight";
+export const ATLAS_HIGHLIGHT_LAYER = "atlas-highlight-extrusion";
+export const ATLAS_HIGHLIGHT_FILL_LAYER = "atlas-highlight-fill";
+export const ATLAS_ROWHOUSE_BUMP_M = 1.5;
+export const ATLAS_SELECTION_LABEL_SOURCE = "atlas-selection-label";
+export const ATLAS_SELECTION_LABEL_LAYER = "atlas-selection-label";
 export const ATLAS_NEIGHBOR_SOURCE = "atlas-neighbor-pins";
 export const ATLAS_NEIGHBOR_LAYER = "atlas-neighbor-pins-layer";
+
+/** @deprecated Use ATLAS_HIGHLIGHT_LAYER — kept for event handler id during transition */
+export const ATLAS_FOOTPRINT_LAYER = ATLAS_HIGHLIGHT_LAYER;
 
 export const ATLAS_FOOTPRINT_BASE_M = 0.8;
 export const ATLAS_FOOTPRINT_INFLATE_M = 0.35;
@@ -25,44 +31,97 @@ export const ATLAS_FOOTPRINT_SELECTED = "#f59e0b";
 export type FootprintProps = {
   id: string;
   roofM: number;
-  fromCatalog: boolean;
+  role: "selected" | "hover";
+  /** Extra extrusion base for rowhouse fallback (avoids z-fighting). */
+  baseBumpM?: number;
+  /** Extra height above catalog roof for rowhouse fallback visibility. */
+  roofExtraM?: number;
 };
 
-export function emptyFootprintCollection(): FeatureCollection<Polygon | MultiPolygon, FootprintProps> {
+export function emptyHighlightCollection(): FeatureCollection<Polygon | MultiPolygon, FootprintProps> {
   return { type: "FeatureCollection", features: [] };
 }
 
-const footprintColor: ExpressionSpecification = [
-  "case",
-  ["boolean", ["feature-state", "selected"], false],
+const highlightColor: ExpressionSpecification = [
+  "match",
+  ["get", "role"],
+  "selected",
   ATLAS_FOOTPRINT_SELECTED,
-  ["boolean", ["feature-state", "hover"], false],
+  "hover",
   ATLAS_FOOTPRINT_HOVER,
-  ["boolean", ["feature-state", "dimmed"], false],
-  "#b8bcc4",
   ATLAS_FOOTPRINT_DEFAULT,
 ];
 
 export function addAtlasFootprintLayers(map: MapLibreMap) {
-  if (!map.getSource(ATLAS_FOOTPRINT_SOURCE)) {
-    map.addSource(ATLAS_FOOTPRINT_SOURCE, {
+  if (!map.getSource(ATLAS_HIGHLIGHT_SOURCE)) {
+    map.addSource(ATLAS_HIGHLIGHT_SOURCE, {
       type: "geojson",
-      data: emptyFootprintCollection(),
+      data: emptyHighlightCollection(),
       promoteId: "id",
     });
   }
-  if (!map.getLayer(ATLAS_FOOTPRINT_LAYER)) {
+  if (!map.getLayer(ATLAS_HIGHLIGHT_FILL_LAYER)) {
     map.addLayer({
-      id: ATLAS_FOOTPRINT_LAYER,
-      source: ATLAS_FOOTPRINT_SOURCE,
+      id: ATLAS_HIGHLIGHT_FILL_LAYER,
+      source: ATLAS_HIGHLIGHT_SOURCE,
+      type: "fill",
+      minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
+      paint: {
+        "fill-color": highlightColor,
+        "fill-opacity": 0.5,
+        "fill-outline-color": ATLAS_FOOTPRINT_SELECTED,
+      },
+    });
+  }
+  if (!map.getLayer(ATLAS_HIGHLIGHT_LAYER)) {
+    map.addLayer({
+      id: ATLAS_HIGHLIGHT_LAYER,
+      source: ATLAS_HIGHLIGHT_SOURCE,
       type: "fill-extrusion",
       minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
       paint: {
-        "fill-extrusion-color": footprintColor,
-        "fill-extrusion-height": ["+", ATLAS_FOOTPRINT_BASE_M, ["get", "roofM"]],
-        "fill-extrusion-base": ATLAS_FOOTPRINT_BASE_M,
-        "fill-extrusion-opacity": 0.88,
+        "fill-extrusion-color": highlightColor,
+        "fill-extrusion-height": [
+          "+",
+          ["+", ATLAS_FOOTPRINT_BASE_M, ["coalesce", ["get", "baseBumpM"], 0]],
+          ["get", "roofM"],
+          ["coalesce", ["get", "roofExtraM"], 0],
+        ],
+        "fill-extrusion-base": [
+          "+",
+          ATLAS_FOOTPRINT_BASE_M,
+          ["coalesce", ["get", "baseBumpM"], 0],
+        ],
+        "fill-extrusion-opacity": 0.92,
         "fill-extrusion-vertical-gradient": true,
+      },
+    });
+  }
+  if (!map.getSource(ATLAS_SELECTION_LABEL_SOURCE)) {
+    map.addSource(ATLAS_SELECTION_LABEL_SOURCE, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+  }
+  if (!map.getLayer(ATLAS_SELECTION_LABEL_LAYER)) {
+    map.addLayer({
+      id: ATLAS_SELECTION_LABEL_LAYER,
+      source: ATLAS_SELECTION_LABEL_SOURCE,
+      type: "symbol",
+      minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
+      layout: {
+        "text-field": ["get", "label"],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 13,
+        "text-variable-anchor": ["top", "bottom", "left", "right"],
+        "text-radial-offset": 0.65,
+        "text-optional": true,
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": "#78350f",
+        "text-halo-color": "rgba(255,250,242,.96)",
+        "text-halo-width": 1.8,
       },
     });
   }
@@ -90,29 +149,6 @@ export function addAtlasFootprintLayers(map: MapLibreMap) {
       },
     });
   }
-  if (!map.getLayer(ATLAS_FOOTPRINT_LABEL_LAYER)) {
-    map.addLayer({
-      id: ATLAS_FOOTPRINT_LABEL_LAYER,
-      source: ATLAS_FOOTPRINT_SOURCE,
-      type: "symbol",
-      minzoom: ATLAS_FOOTPRINT_MIN_ZOOM,
-      filter: ["boolean", ["feature-state", "selected"], false],
-      layout: {
-        "text-field": ["get", "label"],
-        "text-font": ["Noto Sans Bold"],
-        "text-size": 13,
-        "text-variable-anchor": ["top", "bottom", "left", "right"],
-        "text-radial-offset": 0.65,
-        "text-optional": true,
-        "text-allow-overlap": true,
-      },
-      paint: {
-        "text-color": "#78350f",
-        "text-halo-color": "rgba(255,250,242,.96)",
-        "text-halo-width": 1.8,
-      },
-    });
-  }
 }
 
 function geometryFromFeature(feature: MapGeoJSONFeature): Polygon | MultiPolygon | null {
@@ -121,11 +157,26 @@ function geometryFromFeature(feature: MapGeoJSONFeature): Polygon | MultiPolygon
   return null;
 }
 
+/** When OSM returns a MultiPolygon, keep only the polygon part containing the catalog point. */
+export function polygonPartContainingPoint(
+  geometry: Polygon | MultiPolygon,
+  lngLat: Position,
+): Polygon | null {
+  if (geometry.type === "Polygon") {
+    return pointInPolygon(lngLat, geometry) ? geometry : null;
+  }
+  for (const rings of geometry.coordinates) {
+    const part: Polygon = { type: "Polygon", coordinates: rings };
+    if (pointInPolygon(lngLat, part)) return part;
+  }
+  return null;
+}
+
 /** Pick the smallest-area OSM building footprint under a catalog point. */
 export function matchOsmFootprintAt(
   map: MapLibreMap,
   lngLat: [number, number],
-): Polygon | MultiPolygon | null {
+): Polygon | null {
   if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return null;
   const point = map.project(lngLat);
   const radius = 14;
@@ -137,15 +188,19 @@ export function matchOsmFootprintAt(
     { layers: [CONTEXT_BUILDINGS_LAYER_ID] },
   );
 
-  let best: Polygon | MultiPolygon | null = null;
+  let best: Polygon | null = null;
   let bestHeight = Number.POSITIVE_INFINITY;
   for (const feature of features) {
     const geometry = geometryFromFeature(feature);
-    if (!geometry || !pointInPolygon(lngLat, geometry)) continue;
-    const height = Number(feature.properties?.render_height ?? 9999);
+    if (!geometry) continue;
+    const part = polygonPartContainingPoint(geometry, lngLat);
+    if (!part) continue;
+    const height = Number(
+      feature.properties?.h ?? feature.properties?.render_height ?? 9999,
+    );
     if (height < bestHeight) {
       bestHeight = height;
-      best = geometry;
+      best = part;
     }
   }
   return best;
@@ -155,48 +210,72 @@ export function footprintFeature(
   id: string,
   geometry: Polygon | MultiPolygon,
   roofM: number,
-  fromCatalog: boolean,
-  label?: string,
-): Feature<Polygon | MultiPolygon, FootprintProps & { label?: string }> {
+  role: "selected" | "hover",
+  options?: { baseBumpM?: number; inflateM?: number; roofExtraM?: number },
+): Feature<Polygon | MultiPolygon, FootprintProps> {
   return {
     type: "Feature",
-    id,
-    geometry: inflatePolygon(geometry, ATLAS_FOOTPRINT_INFLATE_M),
+    id: `${id}:${role}`,
+    geometry: inflatePolygon(geometry, options?.inflateM ?? ATLAS_FOOTPRINT_INFLATE_M),
     properties: {
       id,
       roofM,
-      fromCatalog,
-      ...(label ? { label } : {}),
+      role,
+      ...(options?.baseBumpM ? { baseBumpM: options.baseBumpM } : {}),
+      ...(options?.roofExtraM ? { roofExtraM: options.roofExtraM } : {}),
     },
   };
 }
 
-export function setFootprintCollection(
+export function setHighlightLayerVisibility(
   map: MapLibreMap,
-  collection: FeatureCollection<Polygon | MultiPolygon, FootprintProps & { label?: string }>,
+  options: { flat2d: boolean; extrusionFallback: boolean },
 ) {
-  const source = map.getSource(ATLAS_FOOTPRINT_SOURCE) as GeoJSONSource | undefined;
+  const fillVis = options.flat2d ? "visible" : "none";
+  const extrusionVis = options.extrusionFallback ? "visible" : "none";
+  if (map.getLayer(ATLAS_HIGHLIGHT_FILL_LAYER)) {
+    map.setLayoutProperty(ATLAS_HIGHLIGHT_FILL_LAYER, "visibility", fillVis);
+  }
+  if (map.getLayer(ATLAS_HIGHLIGHT_LAYER)) {
+    map.setLayoutProperty(ATLAS_HIGHLIGHT_LAYER, "visibility", extrusionVis);
+  }
+}
+
+export function setHighlightCollection(
+  map: MapLibreMap,
+  collection: FeatureCollection<Polygon | MultiPolygon, FootprintProps>,
+) {
+  const source = map.getSource(ATLAS_HIGHLIGHT_SOURCE) as GeoJSONSource | undefined;
   source?.setData(collection);
+}
+
+export function setSelectionLabel(
+  map: MapLibreMap,
+  label: string | null,
+  anchor: [number, number] | null,
+) {
+  const source = map.getSource(ATLAS_SELECTION_LABEL_SOURCE) as GeoJSONSource | undefined;
+  if (!source) return;
+  if (!label || !anchor) {
+    source.setData({ type: "FeatureCollection", features: [] });
+    return;
+  }
+  source.setData({
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: anchor },
+        properties: { label },
+      } satisfies Feature<Point, { label: string }>,
+    ],
+  });
 }
 
 export function setNeighborPins(
   map: MapLibreMap,
-  features: Feature<{ type: "Point"; coordinates: [number, number] }, { n: number; id: string }>[],
+  features: Feature<Point, { n: number; id: string }>[],
 ) {
   const source = map.getSource(ATLAS_NEIGHBOR_SOURCE) as GeoJSONSource | undefined;
   source?.setData({ type: "FeatureCollection", features });
-}
-
-export function syncFootprintFeatureState(
-  map: MapLibreMap,
-  previousHover: string | null,
-  nextHover: string | null,
-  previousSelected: string | null,
-  nextSelected: string | null,
-) {
-  const source = ATLAS_FOOTPRINT_SOURCE;
-  if (previousHover) map.setFeatureState({ source, id: previousHover }, { hover: false });
-  if (nextHover) map.setFeatureState({ source, id: nextHover }, { hover: true });
-  if (previousSelected) map.setFeatureState({ source, id: previousSelected }, { selected: false });
-  if (nextSelected) map.setFeatureState({ source, id: nextSelected }, { selected: true });
 }

@@ -15,22 +15,54 @@ export function pointInLngLatBounds(lng: number, lat: number, bounds: LngLatBoun
 /** Geographic bounds of the map canvas (correct for pitch and bearing). */
 export function boundsFromMap(map: MapLibreMap): LngLatBounds {
   const { clientWidth: w, clientHeight: h } = map.getContainer();
-  const points = [
-    map.unproject([0, 0]),
-    map.unproject([w, 0]),
-    map.unproject([w, h]),
+  const center = map.getCenter();
+  if (!w || !h) {
+    return { west: center.lng, east: center.lng, south: center.lat, north: center.lat };
+  }
+
+  const alongBottom = [
     map.unproject([0, h]),
+    map.unproject([w / 4, h]),
+    map.unproject([w / 2, h]),
+    map.unproject([(3 * w) / 4, h]),
+    map.unproject([w, h]),
   ];
-  let west = points[0].lng;
-  let east = points[0].lng;
-  let south = points[0].lat;
-  let north = points[0].lat;
-  for (const { lng, lat } of points) {
+
+  let west = alongBottom[0].lng;
+  let east = alongBottom[0].lng;
+  let south = alongBottom[0].lat;
+  for (const { lng, lat } of alongBottom) {
     west = Math.min(west, lng);
     east = Math.max(east, lng);
     south = Math.min(south, lat);
-    north = Math.max(north, lat);
   }
+
+  const foregroundSpan = Math.max(0.000_01, center.lat - south);
+  let north = center.lat + foregroundSpan;
+
+  const pitch = map.getPitch();
+  if (pitch <= 8) {
+    const frame = [
+      map.unproject([0, 0]),
+      map.unproject([w, 0]),
+      map.unproject([w, h]),
+      map.unproject([0, h]),
+    ];
+    for (const { lng, lat } of frame) {
+      west = Math.min(west, lng);
+      east = Math.max(east, lng);
+      north = Math.max(north, lat);
+      south = Math.min(south, lat);
+    }
+  } else {
+    const horizonNorth = Math.max(
+      map.unproject([0, 0]).lat,
+      map.unproject([w / 2, 0]).lat,
+      map.unproject([w, 0]).lat,
+    );
+    north = Math.min(north, horizonNorth);
+  }
+
   return { west, south, east, north };
 }
 
@@ -54,6 +86,6 @@ export function boundsForCameraViewport(
     west: camera.lng - lngSpan,
     east: camera.lng + lngSpan,
     south: camera.lat - latSpan,
-    north: camera.lat + latSpan,
+    north: camera.lat + latSpan * 0.55,
   };
 }

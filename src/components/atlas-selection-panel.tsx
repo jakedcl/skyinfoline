@@ -67,6 +67,7 @@ type Props = {
   detail: AtlasSelectionDetail;
   tab: AtlasPanelTab;
   back: string;
+  detailLoading?: boolean;
   onTab: (tab: AtlasPanelTab) => void;
   onClose: () => void;
   onShare: () => void;
@@ -77,6 +78,7 @@ export function AtlasSelectionPanel({
   detail,
   tab,
   back,
+  detailLoading = false,
   onTab,
   onClose,
   onShare,
@@ -153,6 +155,8 @@ export function AtlasSelectionPanel({
               ))}
             </ul>
           )
+        ) : empty && detailLoading && tab === "nearby" ? (
+          <p className="atlas-panel-empty">Loading nearby buildings…</p>
         ) : empty ? (
           <p className="atlas-panel-empty">Nothing else in the catalog matches this tab yet.</p>
         ) : (
