@@ -76,7 +76,6 @@ function contextBuildingLayerSpec(
   source: string;
   "source-layer": string;
   minzoom: number;
-  maxzoom: number;
   filter?: ExpressionSpecification;
   paint: Record<string, unknown>;
 } {
@@ -87,7 +86,7 @@ function contextBuildingLayerSpec(
     source,
     "source-layer": nyc ? NYC_BUILDINGS_SOURCE_LAYER : "building",
     minzoom: 13,
-    maxzoom: 15,
+    // No layer maxzoom: default camera zoom (15.08) must still show z15 source tiles (overzoom).
     ...(nyc ? {} : { filter: hide3dFilter }),
     paint: {
       "fill-extrusion-color": contextBuildingsColorExpression(),

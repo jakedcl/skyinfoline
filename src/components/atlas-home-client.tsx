@@ -43,10 +43,11 @@ import {
   type BuildingBid,
   type TileFeatureId,
 } from "@/lib/atlas-basemap-selection";
+import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
+import { loadBasemapStyle, loadMapLibre, warmAtlasHome } from "@/lib/atlas-home-warmup";
 import {
   ensurePmtilesProtocol,
   NYC_BUILDINGS_SOURCE,
-  probeNycBuildingsPmtilesAvailable,
 } from "@/lib/nyc-buildings-tiles";
 import {
   addAtlasFootprintLayers,
@@ -66,7 +67,6 @@ import {
   readAtlasHomeParams,
   type AtlasPanelTab,
 } from "@/lib/atlas-selection-url";
-import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
 import type { AtlasPoint } from "@/lib/atlas";
 import {
   architectFacetOptions,
@@ -95,7 +95,7 @@ import {
   syncExplore3dLayers,
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
-import { baseStyle, blankStyle } from "@/lib/map-style";
+import { blankStyle } from "@/lib/map-style";
 import type { CatalogMarkers } from "@/lib/types";
 import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import type { Map as MapLibreMap } from "maplibre-gl";
@@ -779,14 +779,28 @@ export function AtlasHomeClient({
     let dispose: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
     loadStartedRef.current = performance.now();
+    warmAtlasHome();
 
     const params = readAtlasHomeParams(window.location.search);
     const camera = parseAtlasCamera(params.at) ?? initialCamera;
     const fitOnLoad = !params.at && !params.sel && filtersActive(params.filters);
     const map3dInitial = camera.pitch > 0;
     const useRaster = webglUnavailable();
-    const engine = useRaster ? null : import("maplibre-gl").catch(() => null);
-    const buildings = !useRaster && probeNycBuildingsPmtilesAvailable();
+    const engine = useRaster ? Promise.resolve(null) : loadMapLibre().catch(() => null);
+
+    const applyPointsPayload = (pointsPayload: Awaited<ReturnType<typeof loadAtlasPointsPayload>>) => {
+      pointsRef.current = pointsPayload.points;
+      const summaries = summariesByIdFromPoints(pointsPayload.points);
+      summariesRef.current = summaries;
+      setSummariesById(summaries);
+      byIdRef.current = pointById(pointsPayload.points);
+      setCatalogPoints(pointsPayload.points);
+      markersRef.current = markersGeoJsonFromPoints(pointsPayload.points);
+      boroughLabelsRef.current = boroughLabelGeoJsonFromPoints(pointsPayload.points);
+      const map = mapRef.current;
+      if (map?.isStyleLoaded()) mountLayers(map);
+    };
+
     const startRaster = async () => {
       const { createRasterMap } = await import("@/lib/atlas-raster");
       if (cancelled) return;
@@ -811,23 +825,20 @@ export function AtlasHomeClient({
       setMode3d(false);
       setLoadState("ready");
     };
-    void loadAtlasPointsPayload().then(async (pointsPayload) => {
+    const pointsPromise = loadAtlasPointsPayload();
+
+    void engine.then(async (maplibre) => {
       if (cancelled) return;
-      pointsRef.current = pointsPayload.points;
-      const summaries = summariesByIdFromPoints(pointsPayload.points);
-      summariesRef.current = summaries;
-      setSummariesById(summaries);
-      byIdRef.current = pointById(pointsPayload.points);
-      setCatalogPoints(pointsPayload.points);
-      const maplibre = await engine;
-      if (cancelled) return;
-      if (!maplibre) return startRaster();
-      markersRef.current = markersGeoJsonFromPoints(pointsPayload.points);
-      boroughLabelsRef.current = boroughLabelGeoJsonFromPoints(pointsPayload.points);
+      if (!maplibre) {
+        const pointsPayload = await pointsPromise;
+        if (cancelled) return;
+        applyPointsPayload(pointsPayload);
+        return startRaster();
+      }
 
       maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
       ensurePmtilesProtocol(maplibre);
-      nycBuildingsEnabledRef.current = false;
+      nycBuildingsEnabledRef.current = true;
 
       let map: MapLibreMap;
       try {
@@ -845,6 +856,9 @@ export function AtlasHomeClient({
           maxZoom: 19,
         });
       } catch {
+        const pointsPayload = await pointsPromise;
+        if (cancelled) return;
+        applyPointsPayload(pointsPayload);
         return startRaster();
       }
       setRaster(false);
@@ -877,7 +891,12 @@ export function AtlasHomeClient({
         setLoadState(basemapFailed ? "fallback" : "ready");
       };
 
-      if (fitOnLoad) fitFilteredPoints(map, null, pointsRef.current, filtersRef.current, 0);
+      void pointsPromise.then((pointsPayload) => {
+        if (cancelled) return;
+        applyPointsPayload(pointsPayload);
+        if (fitOnLoad) fitFilteredPoints(map, null, pointsPayload.points, filtersRef.current, 0);
+      });
+
       map.on("style.load", () => {
         mountLayers(map);
         markReady();
@@ -917,27 +936,20 @@ export function AtlasHomeClient({
       resizeObserver.observe(element);
       requestAnimationFrame(() => map.resize());
 
-      const basemapRequest = new AbortController();
       const basemapTimeout = window.setTimeout(() => {
-        basemapRequest.abort();
         basemapFailed = true;
         if (!cancelled) setLoadState("fallback");
       }, 8000);
 
-      void fetch(baseStyle, { signal: basemapRequest.signal })
-        .then((response) => {
-          if (!response.ok) throw new Error("basemap");
-          return response.json() as Promise<import("maplibre-gl").StyleSpecification>;
-        })
-        .then(async (style) => {
-          nycBuildingsEnabledRef.current = await buildings;
+      void loadBasemapStyle()
+        .then((style) => {
           if (cancelled) return;
           detachPinHandlersRef.current?.();
           detachPinHandlersRef.current = null;
           detachContextHandlersRef.current?.();
           detachContextHandlersRef.current = null;
           map.setStyle(
-            withExploreBasemapBuildings(style, { nycBuildings: nycBuildingsEnabledRef.current }),
+            withExploreBasemapBuildings(style, { nycBuildings: true }),
             { diff: false },
           );
         })
@@ -970,7 +982,6 @@ export function AtlasHomeClient({
       });
 
       dispose = () => {
-        basemapRequest.abort();
         window.clearTimeout(basemapTimeout);
         resizeObserver?.disconnect();
         detachPinHandlersRef.current?.();
@@ -1064,6 +1075,7 @@ export function AtlasHomeClient({
   };
 
   const showBasemapNotice = loadState === "fallback";
+  const showListThumbnails = loadState === "ready" || loadState === "fallback";
   const hoverBuilding = hoverId ? summariesById[hoverId] : null;
 
   const listHeading = selectedId ? "Building" : "In view";
@@ -1189,6 +1201,7 @@ export function AtlasHomeClient({
               selectedId={selectedId}
               onSelect={pickBuilding}
               measureHeights={desktopListLive}
+              showThumbnails={showListThumbnails}
             />
           </div>
         </aside>
@@ -1318,6 +1331,7 @@ export function AtlasHomeClient({
                 selectedId={selectedId}
                 onSelect={pickFromSheet}
                 measureHeights={sheetListLive}
+                showThumbnails={showListThumbnails}
               />
             )}
           </div>

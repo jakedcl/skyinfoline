@@ -9,9 +9,11 @@ type Props = {
   back?: string;
   selected?: boolean;
   onSelect?: (id: string) => void;
+  /** Defer R2 thumbnail requests until the map has painted. */
+  showThumbnail?: boolean;
 };
 
-export function AtlasHomeListRow({ building, back, selected, onSelect }: Props) {
+export function AtlasHomeListRow({ building, back, selected, onSelect, showThumbnail = true }: Props) {
   const detail = [building.borough, building.address].filter(Boolean).join(" · ");
 
   if (onSelect) {
@@ -24,7 +26,7 @@ export function AtlasHomeListRow({ building, back, selected, onSelect }: Props) 
           onClick={() => onSelect(building.id)}
         >
           <div className="atlas-list-thumb" aria-hidden="true">
-            {building.photoUrl ? (
+            {showThumbnail && building.photoUrl ? (
               <Image
                 src={building.photoUrl}
                 alt=""
@@ -49,7 +51,7 @@ export function AtlasHomeListRow({ building, back, selected, onSelect }: Props) 
   return (
     <Link className="atlas-list-row" href={buildingPath(building.id, back)} prefetch={false}>
       <div className="atlas-list-thumb" aria-hidden="true">
-        {building.photoUrl ? (
+        {showThumbnail && building.photoUrl ? (
           <Image src={building.photoUrl} alt="" width={120} height={90} unoptimized sizes="72px" />
         ) : (
           <span className="atlas-list-thumb-empty" />
