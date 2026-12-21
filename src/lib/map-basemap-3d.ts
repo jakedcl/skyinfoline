@@ -1,6 +1,13 @@
 import type { ExpressionSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import { PIN_SELECTED_COLOR } from "@/lib/map-pins";
 import {
+  contextBuildingsColorForLighting,
+  defaultLightForStyle,
+  defaultSkyForStyle,
+  extrusionColorForLighting,
+  type MapLightingMode,
+} from "@/lib/map-atmosphere";
+import {
   NYC_BUILDINGS_SOURCE,
   NYC_BUILDINGS_SOURCE_LAYER,
   nycBuildingsVectorSourceSpec,
@@ -14,20 +21,6 @@ export const EXPLORE_3D_STORAGE_KEY = "skyinfoline-explore-map-3d";
 
 export const CONTEXT_BUILDING_SELECTED_COLOR = "#f59e0b";
 export const CONTEXT_BUILDING_HOVERED_COLOR = "#94a3b8";
-
-const baseExtrusionColor: ExpressionSpecification = [
-  "interpolate",
-  ["linear"],
-  ["coalesce", ["get", "render_height"], 12],
-  0,
-  "#ebece8",
-  40,
-  "#e3e5e0",
-  120,
-  "#d8dcd4",
-  280,
-  "#cdd2c8",
-];
 
 const extrusionOpacityRamp: ExpressionSpecification = [
   "interpolate",
@@ -43,19 +36,36 @@ const extrusionOpacityRamp: ExpressionSpecification = [
 
 const hide3dFilter: ExpressionSpecification = ["!=", ["get", "hide_3d"], true];
 
-export function contextBuildingsColorExpression(): ExpressionSpecification {
-  return [
-    "case",
-    ["boolean", ["feature-state", "selected"], false],
-    CONTEXT_BUILDING_SELECTED_COLOR,
-    ["boolean", ["feature-state", "hovered"], false],
-    CONTEXT_BUILDING_HOVERED_COLOR,
-    baseExtrusionColor,
-  ];
+export function contextBuildingsColorExpression(
+  lightingMode: MapLightingMode = "day",
+): ExpressionSpecification {
+  return contextBuildingsColorForLighting(lightingMode);
 }
 
-export function extrusionColorExpression(highlightOsmId: number | string | null): ExpressionSpecification {
-  if (highlightOsmId === null) return baseExtrusionColor;
+export function extrusionColorExpression(
+  highlightOsmId: number | string | null,
+  lightingMode: MapLightingMode = "day",
+): ExpressionSpecification {
+  if (highlightOsmId === null) return contextBuildingsColorForLighting(lightingMode);
+  return extrusionColorForLighting(highlightOsmId, lightingMode);
+}
+
+const openFreeMapFallbackColor: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["coalesce", ["get", "render_height"], 12],
+  0,
+  "#ebece8",
+  40,
+  "#e3e5e0",
+  120,
+  "#d8dcd4",
+  280,
+  "#cdd2c8",
+];
+
+function fallbackExtrusionColorExpression(highlightOsmId: number | string | null): ExpressionSpecification {
+  if (highlightOsmId === null) return openFreeMapFallbackColor;
   return [
     "case",
     [
@@ -64,7 +74,7 @@ export function extrusionColorExpression(highlightOsmId: number | string | null)
       ["==", ["to-string", ["get", "osm_id"]], String(highlightOsmId)],
     ],
     PIN_SELECTED_COLOR,
-    baseExtrusionColor,
+    openFreeMapFallbackColor,
   ];
 }
 
@@ -108,7 +118,11 @@ export function withExploreBasemapBuildings(
   options?: { nycBuildings?: boolean },
 ): StyleSpecification {
   if (style.layers.some((layer) => layer.id === CONTEXT_BUILDINGS_LAYER_ID)) {
-    return { ...style, light: style.light ?? exploreMapLight };
+    return {
+      ...style,
+      light: style.light ?? defaultLightForStyle(),
+      sky: style.sky ?? defaultSkyForStyle(),
+    };
   }
 
   const useNyc = options?.nycBuildings === true;
@@ -130,7 +144,8 @@ export function withExploreBasemapBuildings(
 
   return {
     ...style,
-    light: style.light ?? exploreMapLight,
+    light: style.light ?? defaultLightForStyle(),
+    sky: style.sky ?? defaultSkyForStyle(),
     sources,
     layers: next,
   };
@@ -150,13 +165,6 @@ export function replaceContextBuildingsWithOpenFreeMap(map: MapLibreMap) {
   map.addLayer(contextBuildingLayerSpec("openmaptiles") as import("maplibre-gl").LayerSpecification, beforeId);
 }
 
-const exploreMapLight: NonNullable<StyleSpecification["light"]> = {
-  anchor: "viewport",
-  color: "#fff9f2",
-  intensity: 0.38,
-  position: [1.15, 205, 32],
-};
-
 export function readExplore3dEnabled(): boolean {
   try {
     return sessionStorage.getItem(EXPLORE_3D_STORAGE_KEY) === "1";
@@ -173,7 +181,13 @@ export function storeExplore3dEnabled(enabled: boolean) {
   }
 }
 
-export function syncExplore3dLayers(map: MapLibreMap, enabled: boolean, highlightOsmId: number | string | null) {
+export function syncExplore3dLayers(
+  map: MapLibreMap,
+  enabled: boolean,
+  highlightOsmId: number | string | null,
+  lightingMode: MapLightingMode = "day",
+  useNycTiles = true,
+) {
   if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return;
 
   const extrusionOpacity: ExpressionSpecification = enabled
@@ -181,11 +195,12 @@ export function syncExplore3dLayers(map: MapLibreMap, enabled: boolean, highligh
     : ["literal", 0];
 
   map.setPaintProperty(CONTEXT_BUILDINGS_LAYER_ID, "fill-extrusion-opacity", extrusionOpacity);
-  map.setPaintProperty(
-    CONTEXT_BUILDINGS_LAYER_ID,
-    "fill-extrusion-color",
-    highlightOsmId !== null ? extrusionColorExpression(highlightOsmId) : contextBuildingsColorExpression(),
-  );
+  const colorExpr = useNycTiles
+    ? highlightOsmId !== null
+      ? extrusionColorExpression(highlightOsmId, lightingMode)
+      : contextBuildingsColorExpression(lightingMode)
+    : fallbackExtrusionColorExpression(highlightOsmId);
+  map.setPaintProperty(CONTEXT_BUILDINGS_LAYER_ID, "fill-extrusion-color", colorExpr);
 
   if (map.getLayer(BASEMAP_BUILDING_LAYER_ID)) {
     map.setPaintProperty(
@@ -196,13 +211,19 @@ export function syncExplore3dLayers(map: MapLibreMap, enabled: boolean, highligh
   }
 }
 
-export function setExplore3dHighlight(map: MapLibreMap, highlightOsmId: number | string | null) {
+export function setExplore3dHighlight(
+  map: MapLibreMap,
+  highlightOsmId: number | string | null,
+  lightingMode: MapLightingMode = "day",
+  useNycTiles = true,
+) {
   if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return;
-  map.setPaintProperty(
-    CONTEXT_BUILDINGS_LAYER_ID,
-    "fill-extrusion-color",
-    highlightOsmId !== null ? extrusionColorExpression(highlightOsmId) : contextBuildingsColorExpression(),
-  );
+  const colorExpr = useNycTiles
+    ? highlightOsmId !== null
+      ? extrusionColorExpression(highlightOsmId, lightingMode)
+      : contextBuildingsColorExpression(lightingMode)
+    : fallbackExtrusionColorExpression(highlightOsmId);
+  map.setPaintProperty(CONTEXT_BUILDINGS_LAYER_ID, "fill-extrusion-color", colorExpr);
 }
 
 /** Nearest extruded building under a catalog point (OSM id), when available. */

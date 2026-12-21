@@ -277,6 +277,19 @@ describe("explore basemap 3D buildings layer", () => {
     const maxzoom = "maxzoom" in layer ? layer.maxzoom : undefined;
     assert.ok(maxzoom === undefined || maxzoom > DEFAULT_ATLAS_CAMERA.zoom);
   });
+
+  it("ships default sky and light with NYC extrusions for aerial haze", () => {
+    const style = withExploreBasemapBuildings(
+      {
+        version: 8,
+        sources: { openmaptiles: { type: "vector", url: "https://example.test/tiles" } },
+        layers: [{ id: "background", type: "background", paint: { "background-color": "#eee" } }],
+      },
+      { nycBuildings: true },
+    );
+    assert.ok(style.sky?.["horizon-color"]);
+    assert.ok(style.light?.intensity);
+  });
 });
 
 describe("atlas interaction regressions", () => {

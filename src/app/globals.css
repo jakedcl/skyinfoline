@@ -337,7 +337,31 @@ html:has(.atlas-home) .site-footer {
   bottom: .55rem;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: .35rem;
+  max-width: min(100% - 1rem, 22rem);
+}
+.atlas-map-atmosphere {
+  display: inline-flex;
+  gap: .2rem;
+  padding: .15rem;
+  border-radius: .3rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 .08rem .35rem #102a291c;
+}
+.atlas-tool-btn-compact {
+  min-height: 2rem;
+  padding: .28rem .5rem;
+  font-size: .76rem;
+  font-weight: 620;
+  box-shadow: none;
+  border-color: transparent;
+}
+.atlas-map-atmosphere .atlas-tool-btn-compact[aria-pressed="true"] {
+  border-color: var(--link);
+  background: var(--selbg);
 }
 .atlas-tool-btn {
   min-height: 2.35rem;

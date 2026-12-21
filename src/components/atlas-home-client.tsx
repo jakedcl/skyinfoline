@@ -95,6 +95,15 @@ import {
   syncExplore3dLayers,
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
+import {
+  applyMapAtmosphere,
+  readMapBasemapSurface,
+  readMapLightingMode,
+  storeMapBasemapSurface,
+  storeMapLightingMode,
+  type MapBasemapSurface,
+  type MapLightingMode,
+} from "@/lib/map-atmosphere";
 import { blankStyle } from "@/lib/map-style";
 import type { CatalogMarkers } from "@/lib/types";
 import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
@@ -174,6 +183,7 @@ export function AtlasHomeClient({
   const summariesRef = useRef<Record<string, AtlasListBuilding>>({});
   const [summariesById, setSummariesById] = useState<Record<string, AtlasListBuilding>>({});
   const mode3dRef = useRef(initialCamera.pitch > 0);
+
   const loadStartedRef = useRef(0);
   const slowFallbackAppliedRef = useRef(false);
   const highlightGenerationRef = useRef(0);
@@ -195,6 +205,21 @@ export function AtlasHomeClient({
   const [loadState, setLoadState] = useState<"loading" | "ready" | "fallback" | "error">("loading");
   const [raster, setRaster] = useState(false);
   const [mode3d, setMode3d] = useState(initialCamera.pitch > 0);
+  const [mapLighting, setMapLighting] = useState<MapLightingMode>(() => readMapLightingMode());
+  const [basemapSurface, setBasemapSurface] = useState<MapBasemapSurface>(() => readMapBasemapSurface());
+  const syncAtmosphere = useCallback(
+    (map: MapLibreMap) => {
+      applyMapAtmosphere(map, mapLighting, { basemapSurface });
+      syncExplore3dLayers(
+        map,
+        mode3d,
+        null,
+        mapLighting,
+        nycBuildingsEnabledRef.current,
+      );
+    },
+    [basemapSurface, mapLighting, mode3d],
+  );
   const [forced2dReason, setForced2dReason] = useState<string | null>(null);
   const [inView, setInView] = useState<{ count: number; ids: string[] }>({
     count: 0,
@@ -771,14 +796,14 @@ export function AtlasHomeClient({
     };
 
     const enabled = mode3dRef.current;
-    syncExplore3dLayers(map, enabled, null);
+    syncAtmosphere(map);
     syncCatalogPinPitchAlignment(map, enabled);
     if (!enabled) applyExplore3dCamera(map, false, false);
     map.resize();
     refreshList(map);
     syncFilterMapState(map, filtersRef.current);
     syncMapSelectionGraphics(map);
-  }, [applySelection, refreshList, setHover, syncFilterMapState, syncMapSelectionGraphics]);
+  }, [applySelection, refreshList, setHover, syncAtmosphere, syncFilterMapState, syncMapSelectionGraphics]);
 
   useEffect(() => {
     const element = mapContainer.current;
@@ -909,6 +934,7 @@ export function AtlasHomeClient({
 
       map.on("style.load", () => {
         mountLayers(map);
+        syncAtmosphere(map);
         markReady();
       });
 
@@ -1017,13 +1043,26 @@ export function AtlasHomeClient({
     mountLayers,
     onCameraMove,
     refreshList,
+    syncAtmosphere,
     syncMapSelectionGraphics,
   ]);
 
   useEffect(() => {
+    storeMapLightingMode(mapLighting);
+  }, [mapLighting]);
+
+  useEffect(() => {
+    storeMapBasemapSurface(basemapSurface);
+  }, [basemapSurface]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.isStyleLoaded()) syncAtmosphere(map);
+  }, [syncAtmosphere]);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map?.getSource("catalog")) return;
-    syncExplore3dLayers(map, mode3d, null);
     syncCatalogPinPitchAlignment(map, mode3d);
     applyExplore3dCamera(map, mode3d, true);
     syncMapSelectionGraphics(map);
@@ -1254,6 +1293,47 @@ export function AtlasHomeClient({
           </ul>
         </details>
         <div className="atlas-home-map-tools">
+          {!raster && mode3d && (loadState === "ready" || loadState === "fallback") && (
+            <div className="atlas-map-atmosphere" role="group" aria-label="Map lighting">
+              {(
+                [
+                  ["day", "Day"],
+                  ["golden-hour", "Golden"],
+                  ["blue-hour", "Blue"],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className="atlas-tool-btn atlas-tool-btn-compact"
+                  aria-pressed={mapLighting === mode}
+                  onClick={() => setMapLighting(mode)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!raster && mode3d && (loadState === "ready" || loadState === "fallback") && (
+            <div className="atlas-map-atmosphere" role="group" aria-label="Basemap">
+              {(
+                [
+                  ["map", "Map"],
+                  ["satellite", "Sat"],
+                ] as const
+              ).map(([surface, label]) => (
+                <button
+                  key={surface}
+                  type="button"
+                  className="atlas-tool-btn atlas-tool-btn-compact"
+                  aria-pressed={basemapSurface === surface}
+                  onClick={() => setBasemapSurface(surface)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {activeFilters && facetToggles.total > 0 && inView.count < facetToggles.total && <button className="atlas-tool-btn" onClick={fitMatches}>Show matches</button>}
           {!raster && (loadState === "ready" || loadState === "fallback") && (
             <button type="button" className="atlas-tool-btn" aria-label={mode3d ? "Switch to 2D" : "Switch to 3D"} onClick={toggle3d}>
