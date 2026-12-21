@@ -65,8 +65,8 @@ await expectZero("no BIN belongs to more than one building",
   "select count(*) from (select value from catalog.building_identifiers where scheme='bin' group by value having count(distinct building_id)>1) x");
 await expectZero("photo positions are contiguous from 0 for each building",
   "select count(*) from (select building_id from catalog.photos group by building_id having max(position)+1 <> count(*) or min(position) <> 0) x");
-await expectZero("every photo has an https R2 path",
-  "select count(*) from catalog.photos where path !~ '^https://pub-[a-z0-9]+\\.r2\\.dev/building-photos/'");
+await expectZero("every photo has an https path on skyinfoline-photos.dcldev.com",
+  "select count(*) from catalog.photos where path !~ '^https://skyinfoline-photos\\.dcldev\\.com/building-photos/'");
 await expectZero("every relationship points at a known building or a hold",
   `select count(*) from catalog.building_relationships r where not exists (select 1 from catalog.buildings b where b.id=r.to_id)
      and not exists (select 1 from catalog.holds h where h.building_id=r.to_id)`);

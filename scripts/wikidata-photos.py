@@ -14,7 +14,7 @@ import boto3
 from PIL import Image, ImageOps
 
 UA = "SkyInfoLineBot/1.0 (non-commercial NYC architecture catalog)"
-PUBLIC = "https://pub-920cfb4b1ff140e38ca8a9c064f7d1f5.r2.dev"
+PUBLIC = "https://skyinfoline-photos.dcldev.com"
 REVIEWER = "claude (delegated by Jake)"
 CHANGES = "Resized to max 1200 px, converted to WebP, metadata stripped"
 FREE = re.compile(r"^(CC0|CC[- ]BY(-SA)?[- ]\d|Public domain|PD[- ]|PD$|GFDL$|GFDL[- ]|FAL$|Free Art|Copyrighted free use|Attribution|No restrictions)", re.I)

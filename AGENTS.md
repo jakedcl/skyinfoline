@@ -41,11 +41,11 @@ SkyInfoLine is a sourced architectural catalog of New York City. Live at https:/
 - `scripts/prepare-catalog.mjs` regenerates the other catalog tables from the research release and leaves `building-photos.jsonl` alone.
 
 ### Photo storage (Cloudflare R2)
-- Bucket `skyinfoline-photos` in the Cloudflare account **"skyinfoline"**, ID `8fae207e5b4a1719e19dea4700e7d9f1`. **Never create or upload anything in the `jakedcl` Cloudflare account.**
-- Public base: `https://pub-920cfb4b1ff140e38ca8a9c064f7d1f5.r2.dev`. Key format: `building-photos/<building id>/<file>.webp`.
+- Bucket `skyinfoline-photos` in the Cloudflare account **"jakedcl"**, ID `a166171f653a3f2047edddf97c7fa655` (moved there from the old "skyinfoline" account `8fae207e5b4a1719e19dea4700e7d9f1` on Dec 21, 2026).
+- Public base: `https://skyinfoline-photos.dcldev.com` (custom domain on the bucket; the old `r2.dev` URL is being retired). Key format: `building-photos/<building id>/<file>.webp`.
 - Published copies: WebP, at most 1200 px on the long side, quality 80, metadata stripped (apply EXIF orientation first). Object `Cache-Control: public, max-age=31536000, immutable`, so never overwrite a key; upload a new file name instead.
-- Uploading: the earlier passes uploaded through a temporary secret-protected upload Worker (direct `wrangler` uploads had returned 403). Those Workers are deleted. For future uploads, Jake will create an R2 API token (S3-compatible access key and secret) limited to this bucket in the skyinfoline account. Use it with an S3 client such as boto3, endpoint `https://8fae207e5b4a1719e19dea4700e7d9f1.r2.cloudflarestorage.com`. Keep the keys in environment variables, never in the repo.
-- The `r2.dev` public URL is rate-limited, so HEAD checks run at concurrency 8 or less, with retries and backoff. A 429 means throttling, not a missing file.
+- Uploading: the earlier passes uploaded through a temporary secret-protected upload Worker (direct `wrangler` uploads had returned 403). Those Workers are deleted. For future uploads, Jake will create an R2 API token (S3-compatible access key and secret) limited to this bucket in the `jakedcl` account. Use it with an S3 client such as boto3, endpoint `https://a166171f653a3f2047edddf97c7fa655.r2.cloudflarestorage.com`. Keep the keys in environment variables, never in the repo.
+- Keep HEAD checks at concurrency 8 or less, with retries and backoff. A 429 means throttling, not a missing file.
 - Removing a photo row from the repo doesn't delete the R2 object. Leave R2 objects in place unless Jake says otherwise.
 
 ### Rules
