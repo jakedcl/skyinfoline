@@ -3,7 +3,7 @@ import { Protocol } from "pmtiles";
 
 export const NYC_BUILDINGS_PMTILES_URL =
   process.env.NEXT_PUBLIC_BUILDINGS_PMTILES_URL ??
-  "https://pub-920cfb4b1ff140e38ca8a9c064f7d1f5.r2.dev/tiles/nyc-buildings-3d.pmtiles";
+  "https://skyinfoline-photos.dcldev.com/tiles/nyc-buildings-3d.pmtiles";
 
 export const NYC_BUILDINGS_SOURCE = "nyc-buildings";
 export const NYC_BUILDINGS_SOURCE_LAYER = "buildings";

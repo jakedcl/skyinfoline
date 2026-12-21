@@ -22,7 +22,7 @@ SkyInfoLine is a public, non-commercial catalog of New York City buildings, live
 2. **No AI co-author lines** in commits or PRs.
 3. **Everything stays free.** No paid APIs or services, no Neon plan change, without Jake's explicit yes and an exact cost.
 4. **Never print or commit secrets.** Connection strings live only in environment variables, GitHub secrets and Vercel variables.
-5. **Licensed photo sources only**: Wikimedia Commons, Wikidata, Openverse/Flickr CC, NYC Municipal Archives. No Google Images, Street View or real-estate sites. Never contact photographers. Photos are stored in Cloudflare R2 (account "skyinfoline", bucket `skyinfoline-photos`); never create or upload anything in the `jakedcl` Cloudflare account; never overwrite an R2 key.
+5. **Licensed photo sources only**: Wikimedia Commons, Wikidata, Openverse/Flickr CC, NYC Municipal Archives. No Google Images, Street View or real-estate sites. Never contact photographers. Photos are stored in Cloudflare R2 (Cloudflare account "jakedcl", bucket `skyinfoline-photos`); never overwrite an R2 key.
 6. Never merge two buildings only because they share an address. Catalog IDs (`nyc-<uuid>`) are stable.
 7. No owner or person names from public datasets (PLUTO owner fields are never loaded; no permit applicant names).
 8. Keep `unoptimized` on `next/image` (Vercel image quota is shared across Jake's team). Never write `00` for an unknown month or day in a date.
@@ -35,7 +35,7 @@ SkyInfoLine is a public, non-commercial catalog of New York City buildings, live
 | Neon owner login (full access) | Neon console, project `gentle-moon-60630290`, branch `main` (Connect). Use as `NEON_DATABASE_URL` for `db:*` commands. |
 | Site read-only login | Vercel env `CATALOG_DATABASE_URL` (Production and Preview) |
 | Monthly refresh login (limited) | GitHub secret `INGEST_DATABASE_URL` (**not created yet**, see below) |
-| R2 upload keys | Jake's Cloudflare "skyinfoline" account, bucket-scoped token; keep in env vars `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET` |
+| R2 upload keys | Jake's Cloudflare "jakedcl" account, bucket-scoped token; keep in env vars `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET` |
 | Socrata app token (optional, free) | GitHub secret `SOCRATA_APP_TOKEN` |
 
 ## The one thing Jake still has to do (10 minutes): turn on the monthly refresh

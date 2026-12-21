@@ -59,8 +59,8 @@ Not allowed: Google Images, Street View, real-estate sites. Never contact photog
 
 ### Publishing a photo
 1. Convert to WebP, at most 1200 px on the long side, quality 80. Apply EXIF orientation, then strip metadata.
-2. Upload to R2 bucket `skyinfoline-photos` (account "skyinfoline") at `building-photos/<building id>/<file>.webp`, with `Cache-Control: public, max-age=31536000, immutable`. Never overwrite a key; use a new file name. Use the bucket-scoped R2 API token through an S3 client. Never use the `jakedcl` Cloudflare account.
-3. HEAD-check every uploaded URL at concurrency 8 or less. A 429 from `r2.dev` is throttling.
+2. Upload to R2 bucket `skyinfoline-photos` (account "jakedcl") at `building-photos/<building id>/<file>.webp`, with `Cache-Control: public, max-age=31536000, immutable`. Never overwrite a key; use a new file name. Use the bucket-scoped R2 API token through an S3 client.
+3. HEAD-check every uploaded URL at concurrency 8 or less. A 429 is throttling.
 4. Add rows to `catalog/building-photos.jsonl` with every field. The first row per building is the lead photo: modern photo(s) first, then the 1940s tax photo, then the 1980s one.
 5. `depicted_date` uses `YYYY`, `YYYY-MM` or `YYYY-MM-DD` only. Never `00` for an unknown month or day: it breaks the build.
 6. Open a PR and check the preview pages.
