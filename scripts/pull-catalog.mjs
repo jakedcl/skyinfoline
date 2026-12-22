@@ -50,7 +50,7 @@ try {
 // pages so a growing catalog cannot silently lose all its public records.
 const fields = [
   "lpc_designation", "designation_report_url", "nrhp_listing", "lpc_historic_district", "historic_district",
-  "style", "primary_material", "original_use", "architect_as_recorded", "construction_date",
+  "style", "primary_material", "original_use", "architect_as_recorded", "construction_date", "construction_year",
   "floors", "land_use", "building_class", "zoning", "lot_area_sqft", "building_area_sqft",
   "buildings_on_lot", "residential_units", "wikidata_qid", "wikidata_sitelinks", "roof_height_ft", "wikidata_label",
 ];

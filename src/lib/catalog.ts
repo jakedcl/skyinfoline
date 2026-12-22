@@ -1,3 +1,4 @@
+import { towerPoint } from "./tower-shapes";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
@@ -272,7 +273,7 @@ function shapesFor(id: string) {
 export function getLocation(record: Building) {
   const shapes = shapesFor(record.id);
   const isArchived = shapes[0]?.condition === "historic_source";
-  const point = record.spatial?.point ?? (isArchived ? pointFromArchive(shapes[0]) : null);
+  const point = record.spatial?.point ?? towerPoint(record.id) ?? (isArchived ? pointFromArchive(shapes[0]) : null);
   return { point, isArchived, evidence: shapes.flatMap((shape) => shape.evidence) };
 }
 

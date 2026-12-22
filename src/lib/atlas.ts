@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
+import { BROOKLYN_TOWER } from "./tower-shapes";
 import { officialFactsFor } from "./official-facts";
 import { statusGroups } from "./presentation";
 import { normalize, normalizeAddress } from "./search-text";
@@ -129,6 +130,13 @@ function roofHeightFeet(record: Building): number {
     height.reference === "lowest_building_ground" && height.value > 0,
   );
   return roof?.value ?? 0;
+}
+
+// NYC footprint years can reflect renovations. Only use recent estimates for
+// standing buildings without a catalog date or historic designation.
+export function estimatedMapYear(year: unknown, status: string, historic: boolean) {
+  if (historic || status !== "standing" || typeof year !== "number" || !Number.isInteger(year)) return null;
+  return year >= 2000 && year <= new Date().getFullYear() ? `c. ${year}` : null;
 }
 
 function isLandmark(id: string) {
@@ -451,6 +459,11 @@ export function buildAtlas() {
   const points: AtlasPoint[] = located.map(({ record, lng, lat }) => {
     const designations = designationFlags(record.id);
     const summary = summarize(record);
+    const landmark = isLandmark(record.id);
+    const cityYear = officialFactsFor(record.id).find((fact) => fact.field === "construction_year")?.value;
+    // SHoP lists completion in 2022 at https://www.shoparc.com/projects/9-dekalb/
+    const mapDate = record.id === BROOKLYN_TOWER ? "2022" :
+      estimatedMapYear(cityYear, summary.status, landmark || designations.district || designations.nrhp);
     const photos = getBuildingPhotos(record.id);
     return {
       id: record.id,
@@ -465,7 +478,7 @@ export function buildAtlas() {
       primaryStyleKey: primaryStyleKeyFor(record),
       architectKey: primaryArchitectKey(record),
       architectKeys: [],
-      landmark: isLandmark(record.id),
+      landmark,
       designationDistrict: designations.district,
       designationNrhp: designations.nrhp,
       statusGroup: statusGroupFor(record),
@@ -474,7 +487,7 @@ export function buildAtlas() {
       status: summary.status,
       tier: record.significance.tier,
       address: summary.address,
-      year: summary.year,
+      year: summary.year ?? mapDate,
       type: summary.type,
       alias: summary.alias,
       photoUrl: photos[0]?.path ?? null,

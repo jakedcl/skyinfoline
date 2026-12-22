@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildAtlas, distanceMeters } from "./atlas";
+import { BROOKLYN_TOWER, mapFeatureId } from "./tower-shapes";
+import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
 import { polygonPartContainingPoint } from "./atlas-map-footprints";
 import { pointInPolygon } from "./geo";
 import type { MultiPolygon, Polygon } from "geojson";
@@ -335,5 +336,31 @@ describe("public records on building pages", () => {
       { label: "Building floor area", text: "12,500 sq ft", note: "tax lot record" },
       { label: "Buildings on the lot", text: "3", note: "tax lot record" },
     ]);
+  });
+});
+
+describe("tower map identities", () => {
+  it("separates the bank from the high-rise on the same tile feature", () => {
+    const bank = { bid: "way:1229206093", cid: "nyc-7048a145-c268-583b-8711-80b84ec2e2ad" };
+    assert.equal(mapFeatureId({ ...bank, h: 33.3 }), bank.cid);
+    assert.equal(mapFeatureId({ ...bank, h: 324 }), BROOKLYN_TOWER);
+    const points = buildAtlas().points.points;
+    for (const [bid, name, year] of [
+      ["way:1229206093", "The Brooklyn Tower, 9 DeKalb", "2022"],
+      ["bin:1025451", "Hearst Tower", "2006"],
+      ["way:261504064", "111 West 57th Street, new tower", "2022"],
+    ]) {
+      const point = points.find((item) => item.id === mapFeatureId({ bid, h: 324 }));
+      assert.equal(point?.name, name);
+      assert.equal(point?.year, year);
+    }
+  });
+
+  it("restricts footprint estimates to modern standing buildings outside historic designations", () => {
+    assert.equal(estimatedMapYear(2016, "standing", false), "c. 2016");
+    assert.equal(estimatedMapYear(2016, "standing", true), null);
+    assert.equal(estimatedMapYear(1900, "standing", false), null);
+    assert.equal(estimatedMapYear(2025, "planned_approved", false), null);
+    assert.equal(estimatedMapYear(undefined, "standing", false), null);
   });
 });

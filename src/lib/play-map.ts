@@ -2,6 +2,7 @@ import type { FeatureCollection, Point } from "geojson";
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
 import type { AtlasPoint } from "./atlas";
 import { NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER, nycBuildingsVectorSourceSpec } from "./nyc-buildings-tiles";
+import { catalogIdExpression as CATALOG_ID } from "./tower-shapes";
 import { finishedYear, TIME_END, TIME_ERAS } from "./play-time";
 
 export const BUILDINGS_LAYER = "play-buildings";
@@ -23,7 +24,6 @@ const NO_YEAR = 9999;
 
 const YEAR: ExpressionSpecification = ["global-state", "year"];
 const PICKED: ExpressionSpecification = ["global-state", "picked"];
-const CATALOG_ID: ExpressionSpecification = ["coalesce", ["get", "cid"], ""];
 const isPicked: ExpressionSpecification = ["all", ["!=", PICKED, ""], ["==", CATALOG_ID, PICKED]];
 
 export const PLAY_MAP_STATE = { year: { default: TIME_END }, picked: { default: "" } };
@@ -75,7 +75,7 @@ export function buildingPaint(points: AtlasPoint[]) {
     "fill-extrusion-color": [
       "case",
       isPicked, SELECTED,
-      ["boolean", ["feature-state", "hovered"], false], HOVERED,
+      ["==", ["feature-state", "hoveredId"], CATALOG_ID], HOVERED,
       ["!", standing], PLAIN,
       ["!=", PICKED, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
       eraColorStep(year),
