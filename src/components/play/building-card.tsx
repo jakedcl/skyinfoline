@@ -39,6 +39,7 @@ export function BuildingCard({ point, detail, failed, next, back, onNext, onClos
   }, [point.id]);
 
   const year = finishedYear(point.year);
+  const yearLabel = point.cityYearEstimate ? "City estimate" : point.statusGroup === "projects" ? "Planned for" : "Finished";
   const circa = point.year?.startsWith("c.") ?? false;
   const place = [detail?.address ?? point.address, point.borough].filter(Boolean).join(", ");
   const photos = detail?.photos ?? [];
@@ -57,7 +58,7 @@ export function BuildingCard({ point, detail, failed, next, back, onNext, onClos
         {point.status !== "standing" && <p className="pl-flag">{statusLabel(point.status)}</p>}
       </div>
       <dl className="pl-facts">
-        {year !== null && <div className="is-sand"><dt>{point.statusGroup === "projects" ? "Planned for" : "Finished"}</dt><dd>{circa ? `c. ${year}` : year}</dd></div>}
+        {year !== null && <div className="is-sand"><dt>{yearLabel}</dt><dd>{circa ? `c. ${year}` : year}</dd></div>}
         {point.roofFt > 0 && <div className="is-sky"><dt>Tall</dt><dd>{Math.round(point.roofFt).toLocaleString("en-US")} ft</dd></div>}
         {detail?.styleLabel && (
           <div className="is-pink"><dt>Style</dt><dd>{detail.styleSlug ? <Link href={`/styles/${detail.styleSlug}`}>{detail.styleLabel}</Link> : detail.styleLabel}</dd></div>

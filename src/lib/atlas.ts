@@ -38,6 +38,7 @@ export type AtlasPoint = {
   tier: string;
   address: string | null;
   year: string | null;
+  cityYearEstimate?: boolean;
   type: string | null;
   alias: string | null;
   photoUrl: string | null;
@@ -462,8 +463,10 @@ export function buildAtlas() {
     const landmark = isLandmark(record.id);
     const cityYear = officialFactsFor(record.id).find((fact) => fact.field === "construction_year")?.value;
     // SHoP lists completion in 2022 at https://www.shoparc.com/projects/9-dekalb/
-    const mapDate = record.id === BROOKLYN_TOWER ? "2022" :
-      estimatedMapYear(cityYear, summary.status, landmark || designations.district || designations.nrhp);
+    const knownYear = summary.year ?? (record.id === BROOKLYN_TOWER ? "2022" : null);
+    const estimate = knownYear ? null : estimatedMapYear(
+      cityYear, summary.status, landmark || designations.district || designations.nrhp,
+    );
     const photos = getBuildingPhotos(record.id);
     return {
       id: record.id,
@@ -487,7 +490,8 @@ export function buildAtlas() {
       status: summary.status,
       tier: record.significance.tier,
       address: summary.address,
-      year: summary.year ?? mapDate,
+      year: knownYear ?? estimate,
+      cityYearEstimate: estimate ? true : undefined,
       type: summary.type,
       alias: summary.alias,
       photoUrl: photos[0]?.path ?? null,
