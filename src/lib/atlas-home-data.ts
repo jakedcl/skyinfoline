@@ -94,14 +94,14 @@ export function atlasHomeStaticFallback() {
   const { points } = atlasPointsPayload();
   const boroughCounts = boroughs.map((name) => ({
     name,
-    count: points.filter((point) => point.borough === name).length,
+    count: publicBuildings.filter((building) => building.borough === name).length,
   }));
   const tallest = [...points]
     .filter((point) => point.roofFt > 0)
     .sort((a, b) => b.roofFt - a.roofFt)
     .slice(0, 12)
     .map((point) => atlasListBuildingFromPoint(point));
-  return { locatedCount: points.length, boroughCounts, tallest };
+  return { totalCount: publicBuildings.length, locatedCount: points.length, boroughCounts, tallest };
 }
 
 export function boroughLabelGeoJson(): FeatureCollection<Point> {

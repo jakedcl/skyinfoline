@@ -63,7 +63,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
         <h1>{homeDescription}</h1>
         <p>
           The 3D map needs JavaScript. You can still <Link href="/styles">browse by style</Link>,{" "}
-          <Link href="/explore">search</Link> or <Link href="/buildings">see all {fallback.locatedCount.toLocaleString("en-US")} buildings</Link>.
+          <Link href="/explore">search</Link> or <Link href="/buildings">see all {fallback.totalCount.toLocaleString("en-US")} buildings</Link>.
         </p>
         <h2>By borough</h2>
         <ul>
