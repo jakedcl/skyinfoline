@@ -6,13 +6,13 @@ export type AtlasCamera = {
   bearing: number;
 };
 
-/** Default atlas home view over Lower Manhattan (light theme). */
+/** Default map view over Lower Manhattan. */
 export const DEFAULT_ATLAS_CAMERA: AtlasCamera = {
-  lng: -74.0132,
-  lat: 40.7111,
-  zoom: 15.08,
-  pitch: 68,
-  bearing: -21,
+  lng: -74.0098,
+  lat: 40.7088,
+  zoom: 15.15,
+  pitch: 60,
+  bearing: -18,
 };
 
 const BOROUGH_CAMERAS: Record<string, AtlasCamera> = {

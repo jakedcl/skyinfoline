@@ -4,8 +4,9 @@ import {
 import { atlasDerived, atlasSearch, distanceMeters } from "./atlas";
 import { officialFactsFor } from "./official-facts";
 import { displayAddress, eraNames, humanize, showDate } from "./presentation";
+import { atlasSlugFromKey, resolveStyle } from "./atlas-reference";
 import { catalogOutlineGeometryFor } from "./atlas-outlines";
-import type { Building } from "./types";
+import type { Building, BuildingPhoto } from "./types";
 import type { MultiPolygon, Polygon } from "geojson";
 import { keyOf, parseDesigners, parseStyles } from "./vocab-normalize";
 import type { AtlasPanelTab } from "./atlas-selection-url";
@@ -47,6 +48,20 @@ export type AtlasSelectionDetail = {
   era: SelectionListRow[];
   sources: SelectionSourceRow[];
   emptyTabs: AtlasPanelTab[];
+  /** One sentence on why the building matters, only where it was written for this building. */
+  blurb: string | null;
+  architectSlug: string | null;
+  styleSlug: string | null;
+  /** Lead photo, or the oldest and newest dated photos when they are far enough apart to compare. */
+  photos: SelectionPhoto[];
+};
+
+export type SelectionPhoto = {
+  path: string;
+  alt: string;
+  label: string | null;
+  source: string;
+  credit: string;
 };
 
 function yearFor(record: Building): string | null {
@@ -86,6 +101,42 @@ function styleLabel(record: Building): string | null {
   }
   const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
   return typeof recorded === "string" ? recorded : null;
+}
+
+function photoYear(photo: BuildingPhoto) {
+  const year = Number(photo.depicted_date?.start?.slice(0, 4));
+  return Number.isFinite(year) && year > 0 ? year : null;
+}
+
+function selectionPhoto(photo: BuildingPhoto, name: string): SelectionPhoto {
+  const year = photoYear(photo);
+  const taxSurvey = photo.credit?.match(/\b(19[48]0s) tax photo/i)?.[1];
+  const label = taxSurvey ?? (year ? String(year) : null);
+  return {
+    path: photo.path,
+    alt: label ? `${name}, ${label}` : name,
+    label,
+    source: photo.url,
+    credit: [photo.creator, photo.credit, photo.rights]
+      .filter((part, index, all) => part && all.indexOf(part) === index).join(", "),
+  };
+}
+
+const THEN_AND_NOW_YEARS = 20;
+
+export function selectionPhotos(photos: BuildingPhoto[], name: string): SelectionPhoto[] {
+  if (!photos.length) return [];
+  const dated = photos.map((photo) => ({ photo, year: photoYear(photo) ?? 0 }))
+    .filter((row) => row.year > 0)
+    .sort((a, b) => a.year - b.year);
+  const oldest = dated[0];
+  // The lead photo was chosen on purpose, so it stands for "now" whenever it is recent enough.
+  const lead = dated.find((row) => row.photo === photos[0]);
+  const newest = lead && oldest && lead.year - oldest.year >= THEN_AND_NOW_YEARS ? lead : dated[dated.length - 1];
+  if (oldest && newest && newest.year - oldest.year >= THEN_AND_NOW_YEARS) {
+    return [selectionPhoto(oldest.photo, name), selectionPhoto(newest.photo, name)];
+  }
+  return [selectionPhoto(photos[0], name)];
 }
 
 function listRow(id: string, origin?: { lat: number; lon: number }): SelectionListRow | null {
@@ -233,5 +284,9 @@ export function buildAtlasSelectionDetail(id: string): AtlasSelectionDetail | nu
     era: eraRows,
     sources,
     emptyTabs,
+    blurb: record.research.stage === "source_indexed" ? null : record.significance.reason || null,
+    architectSlug: archKey && search.architects.some((item) => item.key === archKey) ? atlasSlugFromKey(archKey) : null,
+    styleSlug: styleLabelText && resolveStyle(atlasSlugFromKey(keyOf(styleLabelText))) ? atlasSlugFromKey(keyOf(styleLabelText)) : null,
+    photos: selectionPhotos(photos, record.canonical_name),
   };
 }

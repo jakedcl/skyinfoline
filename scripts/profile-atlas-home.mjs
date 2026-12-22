@@ -39,7 +39,7 @@ async function main() {
 
   const canvasVisibleMs = await page.waitForFunction(
     () => {
-      const canvas = document.querySelector(".atlas-home-map-canvas canvas");
+      const canvas = document.querySelector(".pl-canvas canvas");
       if (!(canvas instanceof HTMLCanvasElement)) return false;
       return canvas.width > 0 && canvas.height > 0;
     },
@@ -49,7 +49,7 @@ async function main() {
   const mapIdleMs = await page
     .waitForFunction(
       () => {
-        const map = window.__atlasMap;
+        const map = window.__playMap;
         return Boolean(map && typeof map.loaded === "function" && map.loaded() && !map.isMoving());
       },
       { timeout: 120_000 },
@@ -57,7 +57,7 @@ async function main() {
     .then(() => Date.now() - navStart);
 
   const buildingFeatures = await page.evaluate(() => {
-    const map = window.__atlasMap;
+    const map = window.__playMap;
     if (!map?.queryRenderedFeatures) return null;
     const canvas = map.getCanvas();
     const features = map.queryRenderedFeatures(

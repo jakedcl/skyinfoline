@@ -1,113 +1,80 @@
 import Link from "next/link";
-import { AtlasHomeClient } from "@/components/atlas-home-client";
-import { AtlasHomePreload } from "@/components/atlas-home-preload";
 import { AtlasHomeListRow } from "@/components/atlas-home-list-row";
-import {
-  atlasHomeStaticFallback,
-  atlasPointsPayload,
-  resolveAtlasHomeCamera,
-} from "@/lib/atlas-home-data";
-import { serializeAtlasCamera } from "@/lib/atlas-camera";
-import { parseAtlasFilters, writeAtlasFilters } from "@/lib/atlas-filters";
+import { AtlasHomePreload } from "@/components/atlas-home-preload";
+import { PlayMap } from "@/components/play/play-map";
 import { atlasSearch } from "@/lib/atlas";
-import { parseAtlasPanelTab } from "@/lib/atlas-selection-url";
+import { atlasHomeStaticFallback, resolveAtlasHomeCamera } from "@/lib/atlas-home-data";
+import { atlasKeyFromSlug, type AtlasFilters } from "@/lib/atlas-filters";
+import { readAtlasHomeParams } from "@/lib/atlas-selection-url";
+import { eraNames, statusGroupNames } from "@/lib/presentation";
 import { homeDescription, homeTitle, pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
   "/",
   homeTitle,
-  "Explore New York City buildings on a citywide 3D map. Browse catalog entries in view and open building pages for architecture, history, and sources.",
+  "Fly over New York City in 3D, watch it grow from 1800 to today, and tap any building to see its story.",
 );
 
 type Params = Record<string, string | string[] | undefined>;
 
-function readAt(params: Params) {
-  const value = params.at;
-  return typeof value === "string" ? value : undefined;
-}
-
-function readSel(params: Params) {
-  const value = params.sel;
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
-function readTab(params: Params) {
-  const value = params.tab;
-  return parseAtlasPanelTab(typeof value === "string" ? value : undefined);
+/** What the filter chip on the map says. */
+function filterLabel(filters: AtlasFilters) {
+  const { architects, styles } = atlasSearch();
+  const styleName = (key: string) => styles.find((row) => row.key === key)?.name ?? key;
+  return [
+    filters.styleRec,
+    filters.style && styleName(filters.style),
+    filters.styleSlug && styleName(atlasKeyFromSlug(filters.styleSlug)),
+    filters.arch && (architects.find((row) => row.key === filters.arch)?.name ?? filters.arch),
+    filters.era && eraNames[filters.era],
+    filters.borough,
+    filters.landmark && "Landmarks",
+    filters.designation === "district" && "Historic districts",
+    filters.designation === "nrhp" && "National Register",
+    filters.photo && "With photos",
+    filters.photoNo && "No photo yet",
+    filters.status && statusGroupNames[filters.status],
+    filters.q && `“${filters.q}”`,
+  ].filter(Boolean).join(", ") || null;
 }
 
 export default async function Home({ searchParams }: { searchParams: Promise<Params> }) {
-  const params = await searchParams;
-  const atParam = readAt(params);
-  const initialSel = readSel(params);
-  const initialTab = readTab(params);
-  const filterParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (typeof value === "string") filterParams.set(key, value);
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    if (typeof value === "string") query.set(key, value);
   }
-  const initialFilters = parseAtlasFilters(filterParams);
-  const searchIndex = atlasSearch();
-  const styleNames = Object.fromEntries(searchIndex.styles.map((row) => [row.key, row.name]));
-  const architectNames = Object.fromEntries(searchIndex.architects.map((row) => [row.key, row.name]));
-  const camera = resolveAtlasHomeCamera(atParam, initialSel);
-  const backSearch = new URLSearchParams();
-  backSearch.set("at", serializeAtlasCamera(camera));
-  if (initialSel) backSearch.set("sel", initialSel);
-  if (initialSel && initialTab !== "nearby") backSearch.set("tab", initialTab);
-  writeAtlasFilters(backSearch, initialFilters);
-  const backAt = `/?${backSearch.toString()}`;
+  const { at, sel, filters, year } = readAtlasHomeParams(query.toString());
   const fallback = atlasHomeStaticFallback();
-  const locatedCount = atlasPointsPayload().points.length;
 
   return (
-    <div className="atlas-home">
-      <style
-        dangerouslySetInnerHTML={{
-          __html:
-            ".atlas-home-fallback{display:none}@media(scripting:none){.atlas-home-fallback{display:block}.atlas-home-shell{display:none}}",
-        }}
-      />
+    <div className="pl-home">
       <link rel="preload" href="/data/points.json" as="fetch" crossOrigin="anonymous" />
       <AtlasHomePreload />
-      <AtlasHomeClient
-        initialCamera={camera}
-        initialSel={initialSel}
-        initialTab={initialTab}
-        initialFilters={initialFilters}
-        styleNames={styleNames}
-        architectNames={architectNames}
+      <PlayMap
+        initialCamera={resolveAtlasHomeCamera(at, sel)}
+        initialSel={sel}
+        initialFilters={filters}
+        initialYear={year}
+        filterLabel={filterLabel(filters)}
+        totalCount={fallback.locatedCount}
       />
 
-      <section className="atlas-home-fallback" aria-label="Map home without JavaScript">
-        <div className="atlas-home-fallback-inner">
-          <h1 className="atlas-home-fallback-title">{homeDescription}</h1>
-          <p>
-            <strong>{locatedCount.toLocaleString("en-US")}</strong>
-            {locatedCount === 1 ? " building" : " buildings"} on the catalog map.
-          </p>
-          <p>
-            The interactive 3D map needs JavaScript.{" "}
-            <Link href="/explore">Search the catalog</Link>
-            {" or "}
-            <Link href="/buildings">open the buildings index</Link>.
-          </p>
-          <h2 className="atlas-home-fallback-subtitle">Buildings by borough</h2>
-          <ul className="atlas-home-fallback-boroughs">
-            {fallback.boroughCounts.map((row) => (
-              <li key={row.name}>
-                <Link href={`/buildings?borough=${encodeURIComponent(row.name)}`}>
-                  {row.name} ({row.count.toLocaleString("en-US")})
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <h2 className="atlas-home-fallback-subtitle">Tallest on the map</h2>
-          <div className="atlas-home-list atlas-home-fallback-list">
-            {fallback.tallest.map((building) => (
-              <AtlasHomeListRow key={building.id} building={building} back={backAt} />
-            ))}
-          </div>
-        </div>
+      <section className="pl-nojs frame" aria-label="Buildings without the map">
+        <h1>{homeDescription}</h1>
+        <p>
+          The 3D map needs JavaScript. You can still <Link href="/styles">browse by style</Link>,{" "}
+          <Link href="/explore">search</Link> or <Link href="/buildings">see all {fallback.locatedCount.toLocaleString("en-US")} buildings</Link>.
+        </p>
+        <h2>By borough</h2>
+        <ul>
+          {fallback.boroughCounts.map((row) => (
+            <li key={row.name}>
+              <Link href={`/buildings?borough=${encodeURIComponent(row.name)}`}>{row.name} ({row.count.toLocaleString("en-US")})</Link>
+            </li>
+          ))}
+        </ul>
+        <h2>The tallest</h2>
+        {fallback.tallest.map((building) => <AtlasHomeListRow key={building.id} building={building} back="/" />)}
       </section>
     </div>
   );

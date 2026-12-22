@@ -1,15 +1,14 @@
-import { Inter, Source_Serif_4 } from "next/font/google";
+import { Lilita_One, Nunito } from "next/font/google";
 
-export const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
+export const nunito = Nunito({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-nunito",
   display: "swap",
 });
 
-export const sourceSerif = Source_Serif_4({
-  subsets: ["latin"],
-  weight: ["600"],
-  variable: "--font-source-serif",
+export const lilita = Lilita_One({
+  subsets: ["latin", "latin-ext"],
+  weight: "400",
+  variable: "--font-lilita",
   display: "swap",
 });

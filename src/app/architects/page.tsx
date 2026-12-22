@@ -1,34 +1,20 @@
-import Link from "next/link";
-import { architectIndex, referenceCatalogCounts } from "@/lib/atlas-reference";
+import { BrowsePage, BrowseTiles } from "@/components/play/browse";
+import { NameList } from "@/components/play/name-list";
+import { browseArchitects } from "@/lib/browse";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
   "/architects",
   "Architects",
-  "Buildings grouped by architect across the published catalog.",
+  "See who designed New York City's buildings, and everything else they built here.",
 );
 
 export default function ArchitectsIndexPage() {
-  const architects = architectIndex();
-  const counts = referenceCatalogCounts();
-
+  const { tiles, rest } = browseArchitects();
   return (
-    <div className="frame ref-page">
-      <h1>Architects</h1>
-      <p className="ref-lead">
-        {architects.length.toLocaleString("en-US")} architects with catalogued work across{" "}
-        {counts.buildings.toLocaleString("en-US")} published buildings. Grouping uses reviewed name aliases only.
-      </p>
-      <ul className="ref-index-list">
-        {architects.map((item) => (
-          <li key={item.key}>
-            <Link href={`/architects/${item.slug}`}>
-              <span>{item.name}</span>
-              <span className="ref-index-count">{item.count.toLocaleString("en-US")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <BrowsePage title="Who designed it?" current="/architects">
+      <BrowseTiles tiles={tiles} />
+      <NameList title="Everyone else, A to Z" placeholder="Find an architect" links={rest} />
+    </BrowsePage>
   );
 }

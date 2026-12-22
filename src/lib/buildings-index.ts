@@ -1,4 +1,4 @@
-import { designationNames, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
+import { designationNames, fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
   atlasKeyFromSlug,
   atlasSlugFromKey,
@@ -89,10 +89,12 @@ function buildingsForArchitect(slug: string) {
 
 function matchesFilters(row: BuildingsIndexRow, record: Building, filters: BuildingsIndexFilters) {
   const query = filters.q;
-  if (query && !normalize(record.canonical_name).includes(query) &&
-    !(record.addresses ?? []).some(address => normalize(address.text).includes(query)) &&
-    !(record.aliases ?? []).some((alias) => normalize(alias.name).includes(query))) {
-    return false;
+  if (query) {
+    // Every word has to turn up somewhere in the names and addresses, in any order.
+    const text = [
+      record.canonical_name, ...(record.aliases ?? []).map(alias => alias.name), ...(record.addresses ?? []).map(address => address.text),
+    ].map(normalize).join(" ");
+    if (!query.split(" ").every(word => text.includes(word))) return false;
   }
   if (filters.borough && filters.borough !== row.borough) return false;
   if (filters.era && filters.era !== record.era) return false;
@@ -146,6 +148,8 @@ export function sortBuildingsIndexRows(rows: BuildingsIndexRow[], sort: Building
         return compareStrings(a.landmark, b.landmark) || names.compare(a.name, b.name);
       case "photos":
         return (a.photos - b.photos) * dir || names.compare(a.name, b.name);
+      case "famous":
+        return (fameOf(a.id) - fameOf(b.id)) * dir || names.compare(a.name, b.name);
       case "name":
       default:
         return names.compare(a.name, b.name) * dir || a.id.localeCompare(b.id) * dir;
@@ -249,8 +253,8 @@ export function readBuildingsIndexParams(params: Record<string, string | string[
     return typeof value === "string" ? value.trim().slice(0, 120) : "";
   };
   const sort = read("sort") as BuildingsIndexSort;
-  const validSort = buildingsSortOptions.some((option) => option.value === sort) ? sort : "name";
-  const order: "asc" | "desc" = read("order") === "desc" ? "desc" : "asc";
+  const validSort = buildingsSortOptions.some((option) => option.value === sort) ? sort : "famous";
+  const order: "asc" | "desc" = read("order") === "desc" || (validSort === "famous" && read("order") !== "asc") ? "desc" : "asc";
   const pageRaw = Number.parseInt(read("page"), 10);
   const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const filters: BuildingsIndexFilters = {

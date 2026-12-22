@@ -7,8 +7,8 @@ SkyInfoLine is a sourced architectural catalog of New York City. Live at https:/
 - The local site needs no Sanity, hosted database, keys, or external image service.
 
 ## Layout
-- **Routes:** `/` is the atlas map home. `/buildings` is the filterable buildings index; `/buildings/[id]` is the building reference page. `/architects`, `/styles`, and `/eras` (plus `[slug]` detail pages) are reference indexes. `/explore` (list/map search) and `/lower-manhattan-3d` remain available; `/skyline`, `/sources`, and legal pages are unchanged.
-- `src/app/` holds the App Router pages; `src/components/` holds map, reference, and legacy explore UI.
+- **Routes:** `/` is the map home (3D map, time slider, building card). `/styles`, `/architects`, `/eras` (plus `[slug]` pages) and `/buildings` are the Browse section; `/buildings/[id]` is the building reference page. `/explore` (list/map search) and `/lower-manhattan-3d` remain available; `/skyline`, `/sources`, and legal pages are unchanged.
+- `src/app/` holds the App Router pages; `src/components/` holds map, reference, and legacy explore UI. The playful look lives in `src/components/play/` and `src/app/playful.css` (loaded after `globals.css`); new pages should build on those. `scripts/play-map-e2e.mjs` clicks through Map and Browse in a real browser.
 - `src/lib/` reads the catalog, atlas data, search, and presentation helpers.
 - `catalog/` contains inputs from the versioned catalog research release.
 
