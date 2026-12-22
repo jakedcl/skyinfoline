@@ -214,13 +214,13 @@ Notes: promoted buildings are not in `catalog/*.jsonl` until the next `npm run d
 
 ## The monthly refresh
 
-`.github/workflows/monthly-data-refresh.yml` runs on the 3rd of each month (and on demand from the Actions tab): it loads every source (the LPC, footprints, PLUTO, National Register and Wikidata sources), rebuilds normalized names and official facts, trims old change history (`raw.prune_changes(12)`) and runs `db:check`. A load that fails its checks is refused and the previous data stays. It needs the repository secret `INGEST_DATABASE_URL`, a login that is a member of `catalog_ingest`; without it the job does nothing. `SOCRATA_APP_TOKEN` (free, optional) raises NYC Open Data's rate limit.
+`.github/workflows/monthly-data-refresh.yml` runs on the 3rd of each month (and on demand from the Actions tab): it loads every source (the LPC, footprints, PLUTO, National Register and Wikidata sources), rebuilds normalized names and official facts, trims old change history (`raw.prune_changes(12)`) and runs `db:check`. A load that fails its checks is refused and the previous data stays. The workflow requires both `INGEST_DATABASE_URL` and `VERCEL_DEPLOY_HOOK` before loading data. After checks pass it requests a production rebuild. See the [publishing setup](../README.md#how-data-reaches-the-site). `SOCRATA_APP_TOKEN` (free, optional) raises NYC Open Data's rate limit.
 
 To set it up (Jake, once, after the migrations are on `main`): in the Neon console, on the `main` branch, create a role (for example `ingest_bot`), then in the SQL editor run `grant catalog_ingest to ingest_bot;`. Copy its pooled connection string into GitHub → Settings → Secrets and variables → Actions → New repository secret `INGEST_DATABASE_URL`. Never paste it into chat or a file in the repo.
 
 ## How the site gets its data
 
-`npm run build` first runs `scripts/pull-catalog.mjs`. If `CATALOG_DATABASE_URL` (a read-only login, member of `catalog_reader` or created read-only) is set, it pulls a snapshot of the catalog from Neon into `.catalog/` (git-ignored) and the site builds from that. If it is not set, the site builds from the committed `catalog/` files. The running site never connects to the database. Set the variable in Vercel (Preview now; Production at Phase 3 of `docs/ROADMAP.md`). Locally you do not need it.
+`npm run build` first runs `scripts/pull-catalog.mjs`. If `CATALOG_DATABASE_URL` (a read-only login, member of `catalog_reader` or created read-only) is set, it pulls a snapshot of the catalog from Neon into `.catalog/` (git-ignored) and the site builds from that. Without it, local builds use the committed `catalog/` files and Vercel production builds fail. The running site never connects to the database. Set the variable in Vercel for Preview and Production. Locally you do not need it.
 
 ## Roles (who may do what)
 

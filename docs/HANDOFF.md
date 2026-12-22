@@ -1,6 +1,6 @@
 # Handoff: continuing SkyInfoLine without Claude
 
-Written Dec 14, 2026, for Jake and for any AI agent or developer who picks this up. Read this first, then `AGENTS.md`, `docs/DATABASE.md` and `docs/GUIDE.md`. Everything is in the repository `jakedcl/skyinfoline`; nothing important lives only in a chat.
+Historical snapshot from Dec 14, 2026. Start with the [current README](../README.md), then read `AGENTS.md`, `docs/DATABASE.md` and `docs/GUIDE.md`. Everything is in the repository `jakedcl/skyinfoline`; nothing important lives only in a chat.
 
 ## What this is
 
@@ -38,17 +38,9 @@ SkyInfoLine is a public, non-commercial catalog of New York City buildings, live
 | R2 upload keys | Jake's Cloudflare "jakedcl" account, bucket-scoped token; keep in env vars `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET` |
 | Socrata app token (optional, free) | GitHub secret `SOCRATA_APP_TOKEN` |
 
-## The one thing Jake still has to do (10 minutes): turn on the monthly refresh
+## Monthly refresh and publication
 
-The workflow `.github/workflows/monthly-data-refresh.yml` reloads the public datasets on the 3rd of each month, but does nothing until it has a login.
-
-1. In the Neon SQL editor (project `gentle-moon-60630290`, branch `main`, database `neondb`) run, with your own password of 24+ letters and digits:
-   `create role ingest_bot login password 'YOUR_PASSWORD'; grant catalog_ingest to ingest_bot;`
-   Use SQL, not the console's "Add role" button (that grants more power than needed).
-2. The connection string is `postgresql://ingest_bot:YOUR_PASSWORD@ep-floral-cake-aqxokypx-pooler.c-8.us-east-1.aws.neon.tech/neondb?sslmode=require`. Save it at https://github.com/jakedcl/skyinfoline/settings/secrets/actions/new as `INGEST_DATABASE_URL`.
-3. Run it once: https://github.com/jakedcl/skyinfoline/actions/workflows/monthly-data-refresh.yml, "Run workflow". The run's summary shows what changed. The first real run also confirms the ingest login can read the city tables (untested on `main`).
-
-Known gap: the refresh updates the database but does not redeploy the site, so new data and "last refreshed" dates only appear after the next merge or manual redeploy. To close it: create a Vercel Deploy Hook (project settings, Git, Deploy Hooks), save its URL as the GitHub secret `VERCEL_DEPLOY_HOOK`, and add a last step to the workflow: `curl -X POST "$VERCEL_DEPLOY_HOOK"`.
+Follow the [current publishing setup](../README.md#how-data-reaches-the-site). The workflow checks both required secrets before loading any data. A successful request to the deploy hook queues a build. Check Vercel for the final result.
 
 ## Everyday operations
 

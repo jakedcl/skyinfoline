@@ -1,22 +1,33 @@
 # SkyInfoLine
 
-Searchable field guide to New York City buildings, from Dutch New Amsterdam to current proposals. The site uses catalog research release 0.3 with source links and stable building IDs.
+Searchable field guide to New York City buildings, from Dutch New Amsterdam to current proposals. The catalog combines architectural research with NYC public records. Buildings have stable IDs and source links.
 
 ## Site
 
 - **`/`** — Map home: 3D atlas, filters, selection panel, and search (⌘K).
-- **`/buildings`** — Buildings index (table/cards, filters, sort).
+- **`/buildings`** — Building cards with filters and sorting.
 - **`/buildings/[id]`** — Building reference page (infobox, photos, sourced facts, peers).
 - **`/architects`**, **`/styles`**, **`/eras`** — Reference indexes; **`/[slug]`** pages list linked buildings.
 - **`/explore`** — Earlier list/map explore UI (still supported).
 - **`/lower-manhattan-3d`** — Lower Manhattan 3D district view.
 - **`/sources`**, **`/skyline`**, accessibility and privacy pages.
 
-Header navigation covers Map, Buildings, Architects, Styles, and Eras.
+The main tabs are Map and Browse. Browse opens Styles and links to Architects, Eras and All buildings. The footer links to building types, the historic skyline and the Lower Manhattan view.
+
+## How data reaches the site
+
+Neon Postgres stores the catalog, public records and review history. Photo files live in Cloudflare R2. Vercel runs `scripts/pull-catalog.mjs` before building and serves that snapshot until the next deployment. Local builds without `CATALOG_DATABASE_URL` use the checked-in export, which can lag behind Neon and omits the supplemental public records. Make catalog edits through the [database functions](docs/DATABASE.md).
+
+The [monthly refresh](.github/workflows/monthly-data-refresh.yml) runs on the third of each month or manually from main. It requires two GitHub Actions secrets.
+
+- `INGEST_DATABASE_URL` uses a dedicated login with the limited `catalog_ingest` role.
+- `VERCEL_DEPLOY_HOOK` points to a Vercel deploy hook for main. The workflow requests a rebuild only after the data checks pass. Check the resulting deployment in Vercel and the dates on [/sources](https://skyinfoline.dcldev.com/sources) to confirm publication.
+
+Production builds require a read-only `CATALOG_DATABASE_URL`. Keep credentials in the hosting services’ secret settings.
 
 ## Development
 
-Use Node 22 and run:
+Use Node 22 or 24.
 
 ```sh
 npm ci
@@ -25,6 +36,6 @@ npm run dev
 
 Open http://localhost:3000 for the map home, or try `/buildings` and a building page such as `/buildings/nyc-…`. Search for “Jenga Building,” “30 Rock,” or “Ghostbusters Firehouse.” The map uses OpenFreeMap for its basemap and the catalog for locations. See [catalog inputs](catalog/README.md) for provenance.
 
-Run `npm run check` for lint, type checks, and a production build.
+Run `npm run check` for lint, type checks, atlas tests and a production build.
 
 The site is live at https://skyinfoline.dcldev.com. Pushes to `main` deploy it through Vercel, and other branches get preview deployments. See [AGENTS.md](AGENTS.md).
