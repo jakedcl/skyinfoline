@@ -321,3 +321,19 @@ describe("atlas interaction regressions", () => {
     }
   });
 });
+
+describe("public records on building pages", () => {
+  it("keeps LPC dates separate from measurements shared by a whole tax lot", async () => {
+    const { publicRecordRows } = await import("./official-facts");
+    const rows = publicRecordRows([
+      { field: "construction_date", source: "lpc_buildings", scope: "building", value: { text: "1890–1892" } },
+      { field: "building_area_sqft", source: "pluto", scope: "lot", value: 12500 },
+      { field: "buildings_on_lot", source: "pluto", scope: "lot", value: 3 },
+    ], { hasOwnFloors: false });
+    assert.deepEqual(rows, [
+      { label: "Construction date (LPC)", text: "1890–1892" },
+      { label: "Building floor area", text: "12,500 sq ft", note: "tax lot record" },
+      { label: "Buildings on the lot", text: "3", note: "tax lot record" },
+    ]);
+  });
+});
