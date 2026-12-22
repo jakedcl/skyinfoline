@@ -10,6 +10,18 @@ const byBuilding: Record<string, OfficialFact[]> = existsSync(file) ? JSON.parse
 
 export const officialFactsFor = (id: string): OfficialFact[] => byBuilding[id] ?? [];
 
+// LPC also puts designation categories in its district field. Fall back
+// to PLUTO when LPC supplies a category instead of a district name.
+export function historicDistrict(facts: OfficialFact[]) {
+  for (const field of ["lpc_historic_district", "historic_district"]) {
+    const value = facts.find((fact) => fact.field === field)?.value;
+    if (typeof value === "string" && value.trim() && !/^(individual|scenic|interior) landmark$/i.test(value.trim())) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
 const LAND_USE: Record<string, string> = {
   "01": "One and two family residential", "02": "Multi-family walk-up residential", "03": "Multi-family elevator residential",
   "04": "Mixed residential and commercial", "05": "Commercial and office", "06": "Industrial and manufacturing",
@@ -31,7 +43,7 @@ export function publicRecordRows(facts: OfficialFact[], opts: { hasOwnFloors: bo
   }
   const nr = first("nrhp_listing") as { listed?: string; url?: string; ref_number?: string } | undefined;
   if (nr) rows.push({ label: "National Register of Historic Places", text: `Listed${nr.listed ? ` ${nr.listed.slice(0, 4)}` : ""}${nr.ref_number ? `, reference ${nr.ref_number}` : ""}`, href: nr.url });
-  const district = first("lpc_historic_district") ?? first("historic_district");
+  const district = historicDistrict(facts);
   if (typeof district === "string") rows.push({ label: "Historic district", text: district });
   const style = first("style"); if (typeof style === "string") rows.push({ label: "Style (as recorded by LPC)", text: style });
   const material = first("primary_material"); if (typeof material === "string") rows.push({ label: "Primary material (LPC)", text: material });

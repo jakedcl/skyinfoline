@@ -1,4 +1,5 @@
-import { designationNames, fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
+import { typeGroup, typeGroups } from "./building-types";
+import { designationsFor, designationNames, fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
   atlasKeyFromSlug,
   atlasSlugFromKey,
@@ -15,7 +16,7 @@ import { boroughs, eraNames, statusGroupNames, statusGroups } from "./presentati
 import { normalize } from "./search-text";
 import { keyOf } from "./vocab-normalize";
 import type { Building } from "./types";
-import { officialFactsFor } from "./official-facts";
+import { historicDistrict, officialFactsFor } from "./official-facts";
 
 import type { BuildingsIndexFilters, BuildingsIndexSort } from "./buildings-index-url";
 import {
@@ -39,6 +40,8 @@ export type BuildingsIndexRow = {
   photos: number;
   borough: string;
   mapped: boolean;
+  type: string | null;
+  district: string | null;
 };
 
 const names = new Intl.Collator("en-US", { numeric: true });
@@ -56,6 +59,8 @@ function rowFromBuilding(record: Building, mapped: boolean): BuildingsIndexRow {
   return {
     id: record.id,
     mapped,
+    type: typeGroup(record.architecture?.building_type),
+    district: historicDistrict(officialFactsFor(record.id)),
     name: record.canonical_name,
     completed: completionLabel(record),
     completedYear: completionYear(record),
@@ -66,17 +71,6 @@ function rowFromBuilding(record: Building, mapped: boolean): BuildingsIndexRow {
     photos: getBuildingPhotos(record.id).length,
     borough: record.borough,
   };
-}
-
-function designationsFor(id: string) {
-  const facts = officialFactsFor(id);
-  const found = new Set<string>();
-  for (const fact of facts) {
-    if (fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District") found.add("landmark");
-    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") found.add("district");
-    if (fact.field === "nrhp_listing") found.add("nrhp");
-  }
-  return found;
 }
 
 let architectIds: Map<string, Set<string>> | undefined;
@@ -96,6 +90,8 @@ function matchesFilters(row: BuildingsIndexRow, record: Building, filters: Build
     ].map(normalize).join(" ");
     if (!query.split(" ").every(word => text.includes(word))) return false;
   }
+  if (filters.type && filters.type !== row.type) return false;
+  if (filters.district && filters.district !== row.district) return false;
   if (filters.borough && filters.borough !== row.borough) return false;
   if (filters.era && filters.era !== record.era) return false;
 
@@ -165,6 +161,8 @@ export function buildingsIndexPath(filters: Parameters<typeof buildIndexPath>[0]
 export function mapHomePathFromBuildingsFilters(filters: BuildingsIndexFilters) {
   const params: Record<string, string> = {};
   if (filters.q) params.q = filters.q;
+  if (filters.type) params.type = filters.type;
+  if (filters.district) params.district = filters.district;
   if (filters.borough) params.borough = filters.borough;
   if (filters.era) params.era = filters.era;
   if (filters.status) params.status = filters.status;
@@ -175,6 +173,16 @@ export function mapHomePathFromBuildingsFilters(filters: BuildingsIndexFilters) 
   if (filters.photo === "yes") params.photo = "1";
   if (filters.photo === "no") params.photo = "0";
   return mapHomePath(params);
+}
+
+function categoryOptions(active: BuildingsIndexFilters, key: "type" | "district") {
+  const counts = new Map<string, number>();
+  for (const row of filterBuildingsIndexRows({ ...active, [key]: "" })) {
+    const name = row[key];
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  if (active[key] && !counts.has(active[key])) counts.set(active[key], 0);
+  return Array.from(counts, ([name, count]) => ({ name, count })).sort((a, b) => names.compare(a.name, b.name));
 }
 
 export function buildingsFilterFacets(active: BuildingsIndexFilters) {
@@ -216,6 +224,8 @@ export function buildingsFilterFacets(active: BuildingsIndexFilters) {
 
   return {
     total: boroughRows.length,
+    type: categoryOptions(active, "type"),
+    district: categoryOptions(active, "district"),
     boroughs: boroughs.map((name) => ({ name, count: boroughCounts.get(name) ?? 0 })).filter((item) => item.count > 0),
     eras: Object.entries(eraNames).map(([key, name]) => ({ key, name, count: eraCounts.get(key) ?? 0 })).filter((item) => item.count > 0),
     statuses: Object.entries(statusGroupNames).map(([key, name]) => ({ key, name, count: statusCounts.get(key) ?? 0 })).filter((item) => item.count > 0),
@@ -259,6 +269,8 @@ export function readBuildingsIndexParams(params: Record<string, string | string[
   const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
   const filters: BuildingsIndexFilters = {
     q: read("q"),
+    type: typeGroups.includes(read("type")) ? read("type") : "",
+    district: read("district"),
     borough: boroughs.some((b) => b === read("borough")) ? read("borough") : "",
     status: Object.hasOwn(statusGroupNames, read("status")) ? read("status") : "",
     era: Object.hasOwn(eraNames, read("era")) ? read("era") : "",

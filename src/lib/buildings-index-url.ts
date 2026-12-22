@@ -10,6 +10,8 @@ export type BuildingsIndexSort =
 
 export type BuildingsIndexFilters = {
   q: string;
+  type: string;
+  district: string;
   borough: string;
   status: string;
   era: string;

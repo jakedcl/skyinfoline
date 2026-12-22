@@ -28,6 +28,8 @@ function filterLabel(filters: AtlasFilters) {
     filters.arch && (architects.find((row) => row.key === filters.arch)?.name ?? filters.arch),
     filters.era && eraNames[filters.era],
     filters.borough,
+    filters.type,
+    filters.district,
     filters.landmark && "Landmarks",
     filters.designation === "district" && "Historic districts",
     filters.designation === "nrhp" && "National Register",

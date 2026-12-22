@@ -10,6 +10,7 @@ const SECTIONS = [
   { href: "/styles", label: "Styles" },
   { href: "/architects", label: "Architects" },
   { href: "/eras", label: "Eras" },
+  { href: "/types", label: "Building types" },
   { href: "/buildings", label: "All buildings" },
 ] as const;
 

@@ -8,11 +8,12 @@ Searchable field guide to New York City buildings, from Dutch New Amsterdam to c
 - **`/buildings`** — Building cards with filters and sorting.
 - **`/buildings/[id]`** — Building reference page (infobox, photos, sourced facts, peers).
 - **`/architects`**, **`/styles`**, **`/eras`** — Reference indexes; **`/[slug]`** pages list linked buildings.
+- **`/types`** — Building type collections with links to the filtered index and map.
 - **`/explore`** — Earlier list/map explore UI (still supported).
 - **`/lower-manhattan-3d`** — Lower Manhattan 3D district view.
 - **`/sources`**, **`/skyline`**, accessibility and privacy pages.
 
-The main tabs are Map and Browse. Browse opens Styles and links to Architects, Eras and All buildings. The footer links to building types, the historic skyline and the Lower Manhattan view.
+The main tabs are Map and Browse. Browse opens Styles and links to Architects, Eras, Building types and All buildings. The footer links to building types, the historic skyline and the Lower Manhattan view.
 
 ## How data reaches the site
 

@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
+  designationsFor, fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
 import { BROOKLYN_TOWER } from "./tower-shapes";
-import { officialFactsFor } from "./official-facts";
+import { historicDistrict, officialFactsFor } from "./official-facts";
 import { statusGroups } from "./presentation";
 import { normalize, normalizeAddress } from "./search-text";
 import type { Building } from "./types";
@@ -28,6 +28,7 @@ export type AtlasPoint = {
   architectKeys: string[];
   landmark: boolean;
   designationDistrict: boolean;
+  district?: string;
   designationNrhp: boolean;
   /** Buildings index status group: standing | lost | projects | other. */
   statusGroup: keyof typeof statusGroups | "other";
@@ -138,22 +139,6 @@ function roofHeightFeet(record: Building): number {
 export function estimatedMapYear(year: unknown, status: string, historic: boolean) {
   if (historic || status !== "standing" || typeof year !== "number" || !Number.isInteger(year)) return null;
   return year >= 2000 && year <= new Date().getFullYear() ? `c. ${year}` : null;
-}
-
-function isLandmark(id: string) {
-  return officialFactsFor(id).some((fact) =>
-    fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District",
-  );
-}
-
-function designationFlags(id: string) {
-  let district = false;
-  let nrhp = false;
-  for (const fact of officialFactsFor(id)) {
-    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") district = true;
-    if (fact.field === "nrhp_listing") nrhp = true;
-  }
-  return { district, nrhp };
 }
 
 function statusGroupFor(record: Building): keyof typeof statusGroups | "other" {
@@ -458,14 +443,15 @@ export function buildAtlas() {
   };
 
   const points: AtlasPoint[] = located.map(({ record, lng, lat }) => {
-    const designations = designationFlags(record.id);
+    const designations = designationsFor(record.id);
     const summary = summarize(record);
-    const landmark = isLandmark(record.id);
-    const cityYear = officialFactsFor(record.id).find((fact) => fact.field === "construction_year")?.value;
+    const landmark = designations.has("landmark");
+    const facts = officialFactsFor(record.id);
+    const cityYear = facts.find((fact) => fact.field === "construction_year")?.value;
     // SHoP lists completion in 2022 at https://www.shoparc.com/projects/9-dekalb/
     const knownYear = summary.year ?? (record.id === BROOKLYN_TOWER ? "2022" : null);
     const estimate = knownYear ? null : estimatedMapYear(
-      cityYear, summary.status, landmark || designations.district || designations.nrhp,
+      cityYear, summary.status, designations.size > 0 || facts.some((fact) => fact.field === "lpc_historic_district"),
     );
     const photos = getBuildingPhotos(record.id);
     return {
@@ -482,8 +468,9 @@ export function buildAtlas() {
       architectKey: primaryArchitectKey(record),
       architectKeys: [],
       landmark,
-      designationDistrict: designations.district,
-      designationNrhp: designations.nrhp,
+      designationDistrict: designations.has("district"),
+      district: historicDistrict(facts) ?? undefined,
+      designationNrhp: designations.has("nrhp"),
       statusGroup: statusGroupFor(record),
       searchParts: searchPartsFor(record),
       name: summary.name,

@@ -364,3 +364,32 @@ describe("tower map identities", () => {
     assert.equal(estimatedMapYear(undefined, "standing", false), null);
   });
 });
+
+describe("Browse categories", () => {
+  it("ignores landmark categories and uses a named tax-lot district when available", async () => {
+    const { historicDistrict } = await import("./official-facts");
+    const lpc = { source: "lpc_buildings", field: "lpc_historic_district", scope: "building", value: "Individual Landmark" };
+    const lot = { source: "pluto", field: "historic_district", scope: "lot", value: "Ladies' Mile Historic District" };
+    assert.equal(historicDistrict([lpc]), null);
+    assert.equal(historicDistrict([{ ...lpc, value: "Scenic Landmark" }]), null);
+    assert.equal(historicDistrict([lpc, lot]), lot.value);
+    assert.equal(historicDistrict([lot, { ...lpc, value: "SoHo-Cast Iron Historic District" }]), "SoHo-Cast Iron Historic District");
+  });
+
+  it("carries building type and district from the directory to the map and back", async () => {
+    const { parseAtlasFilters, pointMatchesFilters, writeAtlasFilters } = await import("./atlas-filters");
+    const { readBuildingsIndexParams, mapHomePathFromBuildingsFilters } = await import("./buildings-index");
+    const district = "Upper West Side / Central Park West Historic District";
+    const { filters } = readBuildingsIndexParams({ type: "Houses", district });
+    const url = new URL(mapHomePathFromBuildingsFilters(filters), "https://example.org");
+    const parsed = parseAtlasFilters(url.searchParams);
+    const point = { ...buildAtlas().points.points[0], district, type: "Row House" };
+    assert.ok(pointMatchesFilters(point, parsed));
+    assert.ok(!pointMatchesFilters({ ...point, type: "School" }, parsed));
+    assert.ok(!pointMatchesFilters({ ...point, district: undefined }, parsed));
+    const params = new URLSearchParams();
+    writeAtlasFilters(params, parsed);
+    assert.equal(params.get("type"), "Houses");
+    assert.equal(params.get("district"), district);
+  });
+});

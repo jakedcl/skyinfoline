@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/architects",
     "/styles",
     "/eras",
+    "/types",
     "/lower-manhattan-3d",
     "/skyline",
     "/sources",
