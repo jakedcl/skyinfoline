@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ReferenceBuildingPhotoCard } from "@/components/atlas-reference/reference-building-card";
+import { CollectionPage, SideLinks } from "@/components/play/browse";
 import {
   architectIndex,
   architectPath,
@@ -11,6 +10,7 @@ import {
   similarNamedArchitects,
   yearRangeForBuildingIds,
 } from "@/lib/atlas-reference";
+import { heroPhoto } from "@/lib/browse";
 import { pageMetadata } from "@/lib/site-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -42,62 +42,25 @@ export default async function ArchitectPage({ params }: Props) {
   const back = architectPath(slug);
 
   return (
-    <div className="frame ref-page">
-      <nav className="ref-breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/architects">Architects</Link>
-      </nav>
-      <h1>{architect.name}</h1>
-      <p className="ref-lead">
-        <strong>{architect.buildingIds.length.toLocaleString("en-US")}</strong>
-        {architect.buildingIds.length === 1 ? " building" : " buildings"}
-        {range ? ` · completed ${range}` : ""}
-      </p>
-      <p>
-        <Link className="text-link" href={mapHomePathForArchitect(architect.key)}>
-          Show on the 3D map
-        </Link>
-      </p>
-
+    <CollectionPage
+      section="/architects"
+      sectionLabel="architects"
+      name={architect.name}
+      range={range}
+      cards={cards}
+      hero={heroPhoto(architect.buildingIds)}
+      mapHref={mapHomePathForArchitect(architect.key)}
+      back={back}
+    >
+      <SideLinks label="Similar names" links={similar.map((item) => ({ href: architectPath(item.slug), name: item.name }))} />
       {spellings.length > 0 && (
-        <section className="ref-panel" aria-labelledby="spellings-title">
-          <h2 id="spellings-title" className="ref-section-title">Recorded spellings</h2>
-          <ul className="ref-spelling-list">
-            {spellings.map((row) => (
-              <li key={row.spelling}>
-                <span>{row.spelling}</span>
-                <span>{row.count.toLocaleString("en-US")}</span>
-              </li>
-            ))}
+        <details className="br-more">
+          <summary>How records spell this name</summary>
+          <ul className="br-spellings">
+            {spellings.map((row) => <li key={row.spelling}>{row.spelling} <small>{row.count.toLocaleString("en-US")}</small></li>)}
           </ul>
-        </section>
+        </details>
       )}
-
-      {similar.length > 0 && (
-        <section className="ref-panel" aria-labelledby="similar-arch-title">
-          <h2 id="similar-arch-title" className="ref-section-title">Similarly named architects</h2>
-          <ul className="ref-related-links">
-            {similar.map((item) => (
-              <li key={item.slug}>
-                <Link href={`/architects/${item.slug}`}>
-                  {item.name}
-                  <span>{item.count.toLocaleString("en-US")}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-labelledby="buildings-title">
-        <h2 id="buildings-title" className="ref-section-title">Buildings</h2>
-        <ul className="ref-photo-grid">
-          {cards.map((building) => (
-            <li key={building.id}>
-              <ReferenceBuildingPhotoCard building={building} back={back} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    </CollectionPage>
   );
 }

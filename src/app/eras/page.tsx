@@ -1,34 +1,23 @@
-import Link from "next/link";
-import { eraIndex, referenceCatalogCounts } from "@/lib/atlas-reference";
+import { BrowsePage, BrowseTiles } from "@/components/play/browse";
+import { browseEras } from "@/lib/browse";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
   "/eras",
   "Eras",
-  "Buildings grouped by catalog era across New York City history.",
+  "Travel through New York City's history, from Dutch farmhouses to supertall towers.",
 );
 
 export default function ErasIndexPage() {
-  const eras = eraIndex();
-  const counts = referenceCatalogCounts();
-
+  const tiles = browseEras();
+  const sorted = tiles.reduce((sum, tile) => sum + tile.count, 0);
   return (
-    <div className="frame ref-page">
-      <h1>Eras</h1>
-      <p className="ref-lead">
-        {eras.length.toLocaleString("en-US")} catalog eras covering{" "}
-        {counts.buildings.toLocaleString("en-US")} published buildings.
-      </p>
-      <ul className="ref-index-list">
-        {eras.map((item) => (
-          <li key={item.key}>
-            <Link href={`/eras/${item.key}`}>
-              <span>{item.name}</span>
-              <span className="ref-index-count">{item.count.toLocaleString("en-US")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <BrowsePage
+      title="Pick a time"
+      lead={`${sorted.toLocaleString("en-US")} buildings are sorted into eras so far. For the whole city, use the time slider on the map.`}
+      current="/eras"
+    >
+      <BrowseTiles tiles={tiles} />
+    </BrowsePage>
   );
 }

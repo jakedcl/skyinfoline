@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { Search } from "lucide-react";
+import type { MapTarget } from "@/components/atlas-search-provider";
 import type { AtlasSearchPublicPayload } from "@/lib/atlas";
 import { EMPTY_ATLAS_FILTERS } from "@/lib/atlas-filters";
 import { atlasHomePath } from "@/lib/atlas-selection-url";
 import { searchAtlasIndex, type AtlasSearchHit } from "@/lib/atlas-search";
-import { buildingPath, explorePath } from "@/lib/presentation";
 
 type Props = {
   open: boolean;
   onClose: () => void;
+  mapTarget: RefObject<MapTarget | null>;
 };
 
 let indexCache: AtlasSearchPublicPayload | null = null;
@@ -38,7 +40,8 @@ function hitKey(hit: AtlasSearchHit) {
   return `${hit.group[0]}:${hit.key}`;
 }
 
-export function SearchPalette({ open, onClose }: Props) {
+export function SearchPalette({ open, onClose, mapTarget }: Props) {
+  const router = useRouter();
   const titleId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -79,26 +82,17 @@ export function SearchPalette({ open, onClose }: Props) {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   }, [highlight, query, index]);
 
-  const navigateTo = useCallback((hit: AtlasSearchHit) => {
+  const navigateTo = (hit: AtlasSearchHit) => {
     onClose();
-    if (hit.group === "buildings") {
-      window.location.assign(buildingPath(hit.id, window.location.pathname + window.location.search));
-      return;
-    }
-    if (hit.group === "architects") {
-      if (hit.key.startsWith("raw:") && hit.buildingIds[0]) {
-        window.location.assign(atlasHomePath({ sel: hit.buildingIds[0] }));
-        return;
-      }
-      window.location.assign(atlasHomePath({
-        filters: { ...EMPTY_ATLAS_FILTERS, arch: hit.key },
-      }));
-      return;
-    }
-    window.location.assign(atlasHomePath({
-      filters: { ...EMPTY_ATLAS_FILTERS, style: hit.key },
-    }));
-  }, [onClose]);
+    const target = mapTarget.current;
+    const openBuilding = (id: string) => (target ? target.building(id) : router.push(atlasHomePath({ sel: id })));
+    if (hit.group === "buildings") return openBuilding(hit.id);
+    // A raw architect name is not a filter of its own; it only leads to its building.
+    if (hit.group === "architects" && hit.key.startsWith("raw:") && hit.buildingIds[0]) return openBuilding(hit.buildingIds[0]);
+    const filters = { ...EMPTY_ATLAS_FILTERS, ...(hit.group === "architects" ? { arch: hit.key } : { style: hit.key }) };
+    if (target) target.filter(filters, hit.name);
+    else router.push(atlasHomePath({ filters }));
+  };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -126,8 +120,8 @@ export function SearchPalette({ open, onClose }: Props) {
 
   const shellClass = ["atlas-search-shell", narrow ? "is-phone" : ""].filter(Boolean).join(" ");
   const buildingsSeeAll = trimmedQuery
-    ? explorePath({ q: trimmedQuery, match: "words" })
-    : "/explore";
+    ? `/buildings?${new URLSearchParams({ q: trimmedQuery })}`
+    : "/buildings";
 
   return (
     <div className={shellClass} role="presentation" onMouseDown={(event) => {
@@ -146,7 +140,7 @@ export function SearchPalette({ open, onClose }: Props) {
           <input
             ref={inputRef}
             type="search"
-            placeholder="Search buildings, architects, styles"
+            placeholder="Building, architect or style"
             autoComplete="off"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -160,11 +154,18 @@ export function SearchPalette({ open, onClose }: Props) {
 
         <div ref={listRef} className="atlas-search-results" role="listbox" aria-label="Search results">
           {!trimmedQuery && (
-            <p className="atlas-search-hint">Type to search by word beginnings — for example, <strong>post</strong> matches Post Office and Postmodern, not Apostle.</p>
+            <div className="atlas-search-hint">
+              <p>Try one of these</p>
+              <div className="atlas-search-ideas">
+                {["Woolworth", "Art Deco", "Cass Gilbert", "Library"].map((idea) => (
+                  <button key={idea} type="button" onClick={() => { setQuery(idea); inputRef.current?.focus(); }}>{idea}</button>
+                ))}
+              </div>
+            </div>
           )}
-          {!index && <p className="atlas-search-hint" role="status">{failed ? "Search unavailable. Reopen to retry." : "Loading catalog…" }</p>}
+          {!index && <p className="atlas-search-hint" role="status">{failed ? "Search unavailable. Reopen to retry." : "Loading…" }</p>}
           {index && trimmedQuery && flat.length === 0 && (
-            <p className="atlas-search-empty" role="status">No matches.</p>
+            <p className="atlas-search-empty" role="status">Nothing found. Try fewer letters.</p>
           )}
 
           {results.architects.total > 0 && (
@@ -215,7 +216,7 @@ export function SearchPalette({ open, onClose }: Props) {
               </ul>
               {results.buildings.total > results.buildings.items.length && (
                 <Link className="atlas-search-see-all" href={buildingsSeeAll} onClick={onClose}>
-                  See all {results.buildings.total} buildings
+                  See more buildings
                 </Link>
               )}
             </section>
@@ -249,7 +250,7 @@ export function SearchPalette({ open, onClose }: Props) {
 
         {!narrow && (
           <footer className="atlas-search-footer">
-            <Link href="/explore" onClick={onClose}>Browse all buildings</Link>
+            <Link href="/buildings" onClick={onClose}>See all buildings</Link>
           </footer>
         )}
       </div>

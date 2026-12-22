@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
+  fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
 import { officialFactsFor } from "./official-facts";
 import { statusGroups } from "./presentation";
@@ -40,6 +40,8 @@ export type AtlasPoint = {
   type: string | null;
   alias: string | null;
   photoUrl: string | null;
+  /** How well known the building is (Wikipedia coverage, tier, landmark status, height). Ranks map picks. */
+  fame: number;
 };
 
 export type AtlasCounts = {
@@ -476,6 +478,7 @@ export function buildAtlas() {
       type: summary.type,
       alias: summary.alias,
       photoUrl: photos[0]?.path ?? null,
+      fame: Math.round(fameOf(record.id) * 10) / 10,
     };
   });
 

@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ReferenceBuildingPhotoCard } from "@/components/atlas-reference/reference-building-card";
-import { StyleYearAxis } from "@/components/atlas-reference/style-year-axis";
+import { CollectionPage, SideLinks } from "@/components/play/browse";
 import {
   mapHomePathForStyle,
   referenceBuildingCards,
@@ -9,9 +7,9 @@ import {
   resolveStyle,
   styleIndex,
   stylePath,
-  styleYearAxis,
   yearRangeForBuildingIds,
 } from "@/lib/atlas-reference";
+import { heroPhoto, styleHint } from "@/lib/browse";
 import { pageMetadata } from "@/lib/site-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -38,54 +36,25 @@ export default async function StylePage({ params }: Props) {
 
   const cards = referenceBuildingCards(style.buildingIds);
   const range = yearRangeForBuildingIds(style.buildingIds);
-  const axis = styleYearAxis(style.key, style.buildingIds);
   const related = relatedStyleLinks(style.key);
   const back = stylePath(slug);
 
   return (
-    <div className="frame ref-page">
-      <nav className="ref-breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/styles">Styles</Link>
-      </nav>
-      <h1>{style.name}</h1>
-      <p className="ref-lead">
-        <strong>{style.buildingIds.length.toLocaleString("en-US")}</strong>
-        {style.buildingIds.length === 1 ? " building" : " buildings"}
-        {range ? ` · completed ${range}` : ""}
-      </p>
-      <p>
-        <Link className="text-link" href={mapHomePathForStyle(style.name)}>
-          Show on the 3D map
-        </Link>
-      </p>
-
-      {(related.prev || related.next) && (
-        <nav className="ref-related-nav" aria-label="Adjacent styles">
-          {related.prev ? (
-            <Link href={`/styles/${related.prev.slug}`}>← {related.prev.name}</Link>
-          ) : (
-            <span />
-          )}
-          {related.next ? (
-            <Link href={`/styles/${related.next.slug}`}>{related.next.name} →</Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )}
-
-      <StyleYearAxis items={axis.items} minYear={axis.minYear} maxYear={axis.maxYear} back={back} />
-
-      <section aria-labelledby="style-buildings-title">
-        <h2 id="style-buildings-title" className="ref-section-title">Buildings</h2>
-        <ul className="ref-photo-grid">
-          {cards.map((building) => (
-            <li key={building.id}>
-              <ReferenceBuildingPhotoCard building={building} back={back} />
-            </li>
-          ))}
-        </ul>
-      </section>
-    </div>
+    <CollectionPage
+      section="/styles"
+      sectionLabel="styles"
+      name={style.name}
+      hint={styleHint(style.name)}
+      range={range}
+      cards={cards}
+      hero={heroPhoto(style.buildingIds, style.name)}
+      mapHref={mapHomePathForStyle(style.name)}
+      back={back}
+    >
+      <SideLinks
+        label="Try another"
+        links={[related.prev, related.next].filter((item) => item !== null).map((item) => ({ href: stylePath(item.slug), name: item.name }))}
+      />
+    </CollectionPage>
   );
 }

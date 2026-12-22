@@ -1,4 +1,5 @@
 export type BuildingsIndexSort =
+  | "famous"
   | "name"
   | "completed"
   | "height"
@@ -19,6 +20,7 @@ export type BuildingsIndexFilters = {
 };
 
 export const buildingsSortOptions: { value: BuildingsIndexSort; label: string }[] = [
+  { value: "famous", label: "Best known" },
   { value: "name", label: "Name" },
   { value: "completed", label: "Completed" },
   { value: "height", label: "Height" },
@@ -28,7 +30,7 @@ export const buildingsSortOptions: { value: BuildingsIndexSort; label: string }[
   { value: "photos", label: "Photo count" },
 ];
 
-export const BUILDINGS_INDEX_PAGE_SIZE = 50;
+export const BUILDINGS_INDEX_PAGE_SIZE = 48;
 
 export type BuildingsIndexPathInput = BuildingsIndexFilters & {
   sort?: string;

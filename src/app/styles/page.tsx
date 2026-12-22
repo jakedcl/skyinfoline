@@ -1,34 +1,20 @@
-import Link from "next/link";
-import { referenceCatalogCounts, styleIndex } from "@/lib/atlas-reference";
+import { BrowsePage, BrowseTiles } from "@/components/play/browse";
+import { NameList } from "@/components/play/name-list";
+import { browseStyles } from "@/lib/browse";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
   "/styles",
   "Architectural styles",
-  "Buildings grouped by architectural style in the published catalog.",
+  "Pick a look, from Art Deco to brownstones, and see where it stands in New York City.",
 );
 
 export default function StylesIndexPage() {
-  const styles = styleIndex();
-  const counts = referenceCatalogCounts();
-
+  const { tiles, rest } = browseStyles();
   return (
-    <div className="frame ref-page">
-      <h1>Styles</h1>
-      <p className="ref-lead">
-        {styles.length.toLocaleString("en-US")} style groupings across{" "}
-        {counts.buildings.toLocaleString("en-US")} published buildings. A building may appear under more than one style.
-      </p>
-      <ul className="ref-index-list">
-        {styles.map((item) => (
-          <li key={item.key}>
-            <Link href={`/styles/${item.slug}`}>
-              <span>{item.name}</span>
-              <span className="ref-index-count">{item.count.toLocaleString("en-US")}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <BrowsePage title="What's your style?" current="/styles">
+      <BrowseTiles tiles={tiles} />
+      <NameList title="More styles" placeholder="Find a style" links={rest} />
+    </BrowsePage>
   );
 }

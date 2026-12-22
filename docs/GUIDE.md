@@ -4,7 +4,7 @@ Plain-language version, for Jake. Details are in `docs/DATABASE.md`; the plan is
 
 ## The short version
 
-- **Public site:** Map home at `/`; reference sections for **Buildings**, **Architects**, **Styles**, and **Eras** (building pages at `/buildings/[id]`). The older **`/explore`** list/map UI and **`/lower-manhattan-3d`** page are still there. Header nav links the five main sections.
+- **Public site:** two main tabs. **Map** (`/`) is a 3D city colored by age, with a time slider, search and a Surprise me button. **Browse** has photo tiles for **Styles**, **Architects**, **Eras** and **All buildings** (building pages at `/buildings/[id]`). The older **`/explore`** list/map UI and **`/lower-manhattan-3d`** page are still there.
 - **The Neon database is the source of truth.** The site builds from a snapshot of it; the running site never queries the database.
 - **Every building in the catalog gets a page.** Some pages are rich (photos, story, sourced facts) and some are sparse. Filters decide what shows where. The only real line is whether a building is in the catalog at all; ranking and promoting buildings into it is on hold.
 - **Public data is loaded systematically** ("approve the rules, not the rows"): NYC footprints and tax lots for the whole city, landmark records, the National Register and Wikidata. Each fact keeps its source. Where the city's data disagrees with ours, it is flagged as a conflict, never overwritten.
