@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs before `next build` (npm "prebuild"). Chooses where the site's data comes from:
 //   - CATALOG_DATABASE_URL set: pull a snapshot from the database into .catalog/ and build from that.
-//   - not set: build from the committed files in catalog/ (local development, forks, production until Phase 3).
+//   - not set: build from the committed files in catalog/ (local development, forks, offline builds).
 // The site itself only ever reads files, so a running site never needs the database.
 // CATALOG_DATABASE_URL must be a read-only login (member of catalog_reader). Never commit it.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +16,7 @@ rmSync(out, { recursive: true, force: true });
 
 const url = process.env.CATALOG_DATABASE_URL;
 if (!url) {
+  if (process.env.VERCEL_ENV === "production") throw new Error("Production requires CATALOG_DATABASE_URL.");
   console.log("[catalog] CATALOG_DATABASE_URL not set: building from the committed files in catalog/");
   process.exit(0);
 }
@@ -45,15 +46,32 @@ try {
 } catch (error) {
   console.warn("[catalog] could not read source freshness:", error.message);
 }
-// Public-record facts shown on building pages. Optional: the build carries on without them.
-try {
-  const { rows } = await connect(url).sql(`select building_id, field, source, scope, value from catalog.official_facts
-    where field in ('lpc_designation','designation_report_url','nrhp_listing','lpc_historic_district','historic_district','style','primary_material','original_use','architect_as_recorded','floors','land_use','building_class','zoning','lot_area_sqft','residential_units','wikidata_qid','wikidata_sitelinks','roof_height_ft','wikidata_label')
-    order by building_id, field, source`);
-  const grouped = {};
-  for (const r of rows) (grouped[r.building_id] ??= []).push({ field: r.field, source: r.source, scope: r.scope, value: r.value });
-  writeFileSync(join(out, "official-facts.json"), JSON.stringify(grouped));
-} catch (error) {
-  console.warn("[catalog] could not read official facts:", error.message);
+// Public records feed both the building pages and Browse filters. Fetch bounded
+// pages so a growing catalog cannot silently lose all its public records.
+const fields = [
+  "lpc_designation", "designation_report_url", "nrhp_listing", "lpc_historic_district", "historic_district",
+  "style", "primary_material", "original_use", "architect_as_recorded", "construction_date", "construction_year",
+  "floors", "land_use", "building_class", "zoning", "lot_area_sqft", "building_area_sqft",
+  "buildings_on_lot", "residential_units", "wikidata_qid", "wikidata_sitelinks", "roof_height_ft", "wikidata_label",
+];
+const { sql } = connect(url);
+const grouped = {};
+let cursor = "";
+while (true) {
+  const { rows } = await sql(`
+    with page as (
+      select id from catalog.buildings where id > $1 order by id limit 400
+    )
+    select page.id, fact.field, fact.source, fact.scope, fact.value
+    from page left join catalog.official_facts fact
+      on fact.building_id = page.id and fact.field in (select jsonb_array_elements_text($2::jsonb))
+    order by page.id, fact.field, fact.source`, [cursor, JSON.stringify(fields)]);
+  if (!rows.length) break;
+  for (const { id, ...fact } of rows) {
+    if (fact.field) (grouped[id] ??= []).push(fact);
+  }
+  cursor = rows.at(-1).id;
 }
+if (!Object.keys(grouped).length) throw new Error("No public records returned for the catalog.");
+writeFileSync(join(out, "official-facts.json"), JSON.stringify(grouped));
 console.log(`[catalog] built from the database: ${lines("buildings.jsonl")} buildings, ${lines("building-photos.jsonl")} photos`);

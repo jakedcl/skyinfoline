@@ -18,6 +18,8 @@ export function BuildingsFilterTokens({
 }) {
   const tokens: Token[] = [];
   if (filters.q) tokens.push({ key: "q", label: `Search: ${filters.q}` });
+  if (filters.type) tokens.push({ key: "type", label: filters.type });
+  if (filters.district) tokens.push({ key: "district", label: filters.district });
   if (filters.borough) tokens.push({ key: "borough", label: filters.borough });
   if (filters.status) tokens.push({ key: "status", label: statusGroupNames[filters.status as keyof typeof statusGroupNames] });
   if (filters.era) tokens.push({ key: "era", label: eraNames[filters.era] ?? filters.era });

@@ -6,6 +6,7 @@ import { Dices, Minus, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
+import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
 import { TimeBar } from "@/components/play/time-bar";
 import { MainTabs, Wordmark } from "@/components/site-header";
 import type { AtlasPoint } from "@/lib/atlas";
@@ -114,7 +115,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const callout = useRef<HTMLButtonElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const rasterRef = useRef<RasterMap | null>(null);
-  const hoveredRef = useRef<string | null>(null);
+  const hoveredRef = useRef<{ bid: string; id: string } | null>(null);
   /** Left out of the address until the map has moved. */
   const cameraRef = useRef<string | undefined>(undefined);
   const visitedRef = useRef(new Set<string>(initialSel ? [initialSel] : []));
@@ -318,16 +319,17 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       (window as typeof window & { __playMap?: MapLibreMap }).__playMap = map;
 
       const canHover = window.matchMedia("(hover: hover)").matches;
-      const setHovered = (bid: string | null) => {
-        if (hoveredRef.current === bid) return;
+      const setHovered = (bid: string | null, id = "") => {
+        const previous = hoveredRef.current;
+        if (previous?.bid === bid && previous.id === id) return;
         const target = (id: string) => ({ source: NYC_BUILDINGS_SOURCE, sourceLayer: NYC_BUILDINGS_SOURCE_LAYER, id });
-        if (hoveredRef.current) map.setFeatureState(target(hoveredRef.current), { hovered: false });
-        if (bid) map.setFeatureState(target(bid), { hovered: true });
-        hoveredRef.current = bid;
+        if (previous) map.removeFeatureState(target(previous.bid), "hoveredId");
+        if (bid) map.setFeatureState(target(bid), { hoveredId: id });
+        hoveredRef.current = bid ? { bid, id } : null;
       };
       const catalogIdAt = (event: MapLayerMouseEvent) => {
         const feature = event.features?.[0];
-        const id = feature?.properties?.cid ?? feature?.properties?.id;
+        const id = mapFeatureId(feature?.properties ?? {});
         return typeof id === "string" && live.current.byId.has(id) ? { id, bid: feature?.properties?.bid as string | undefined } : null;
       };
       const layers = [BUILDINGS_LAYER, DOTS_LAYER, LONE_DOTS_LAYER];
@@ -341,7 +343,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           const hit = catalogIdAt(event);
           map.getCanvas().style.cursor = hit ? "pointer" : "";
           setHoverId(hit?.id ?? null);
-          setHovered(hit?.bid ?? null);
+          setHovered(hit?.bid ?? null, hit?.id);
         });
         map.on("mouseleave", layers, () => {
           map.getCanvas().style.cursor = "";
@@ -367,8 +369,8 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         if (!unknown.length) return;
         const found = new Set(map.querySourceFeatures(NYC_BUILDINGS_SOURCE, {
           sourceLayer: NYC_BUILDINGS_SOURCE_LAYER,
-          filter: ["in", ["get", "cid"], ["literal", unknown]],
-        }).map((feature) => String(feature.properties.cid)));
+          filter: ["in", catalogIdExpression, ["literal", unknown]],
+        }).map((feature) => mapFeatureId(feature.properties)));
         const before = without.size;
         for (const id of unknown) {
           checked.add(id);

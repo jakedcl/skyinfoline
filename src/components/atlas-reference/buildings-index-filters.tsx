@@ -32,6 +32,17 @@ export function BuildingsIndexFiltersForm({
           ))}
         </select>
       </label>
+      {(["type", "district"] as const).map((key) => facets[key].length > 0 && (
+        <label key={key}>
+          <span>{key === "type" ? "Building type" : "Historic district"}</span>
+          <select name={key} defaultValue={filters[key]}>
+            <option value="">All</option>
+            {facets[key].map(({ name, count }) => (
+              <option key={name} value={name}>{name} ({count.toLocaleString("en-US")})</option>
+            ))}
+          </select>
+        </label>
+      ))}
       <label>
         <span>Status</span>
         <select name="status" defaultValue={filters.status}>
@@ -101,6 +112,8 @@ export function BuildingsIndexFiltersForm({
           className="ref-clear-filters"
           href={buildingsIndexPath({
             q: "",
+            type: "",
+            district: "",
             borough: "",
             status: "",
             era: "",

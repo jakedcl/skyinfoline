@@ -2,7 +2,7 @@
 
 import { warmAtlasHome } from "@/lib/atlas-home-warmup";
 
-warmAtlasHome();
+if (typeof window !== "undefined") warmAtlasHome();
 
 export function AtlasHomePreload() {
   return null;

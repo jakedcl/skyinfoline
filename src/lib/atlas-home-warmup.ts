@@ -24,7 +24,6 @@ export function loadBasemapStyle() {
 
 /** Start map engine, catalog points, and basemap JSON as soon as the home page loads. */
 export function warmAtlasHome() {
-  loadAtlasPointsPayload();
-  void loadMapLibre();
-  void loadBasemapStyle();
+  // PlayMap handles failures when it consumes these cached requests.
+  void Promise.allSettled([loadAtlasPointsPayload(), loadMapLibre(), loadBasemapStyle()]);
 }

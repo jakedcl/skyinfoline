@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
+  designationsFor, fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
-import { officialFactsFor } from "./official-facts";
+import { BROOKLYN_TOWER } from "./tower-shapes";
+import { historicDistrict, officialFactsFor } from "./official-facts";
 import { statusGroups } from "./presentation";
 import { normalize, normalizeAddress } from "./search-text";
 import type { Building } from "./types";
@@ -27,6 +28,7 @@ export type AtlasPoint = {
   architectKeys: string[];
   landmark: boolean;
   designationDistrict: boolean;
+  district?: string;
   designationNrhp: boolean;
   /** Buildings index status group: standing | lost | projects | other. */
   statusGroup: keyof typeof statusGroups | "other";
@@ -37,6 +39,7 @@ export type AtlasPoint = {
   tier: string;
   address: string | null;
   year: string | null;
+  cityYearEstimate?: boolean;
   type: string | null;
   alias: string | null;
   photoUrl: string | null;
@@ -131,20 +134,11 @@ function roofHeightFeet(record: Building): number {
   return roof?.value ?? 0;
 }
 
-function isLandmark(id: string) {
-  return officialFactsFor(id).some((fact) =>
-    fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District",
-  );
-}
-
-function designationFlags(id: string) {
-  let district = false;
-  let nrhp = false;
-  for (const fact of officialFactsFor(id)) {
-    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") district = true;
-    if (fact.field === "nrhp_listing") nrhp = true;
-  }
-  return { district, nrhp };
+// NYC footprint years can reflect renovations. Only use recent estimates for
+// standing buildings without a catalog date or historic designation.
+export function estimatedMapYear(year: unknown, status: string, historic: boolean) {
+  if (historic || status !== "standing" || typeof year !== "number" || !Number.isInteger(year)) return null;
+  return year >= 2000 && year <= new Date().getFullYear() ? `c. ${year}` : null;
 }
 
 function statusGroupFor(record: Building): keyof typeof statusGroups | "other" {
@@ -449,8 +443,16 @@ export function buildAtlas() {
   };
 
   const points: AtlasPoint[] = located.map(({ record, lng, lat }) => {
-    const designations = designationFlags(record.id);
+    const designations = designationsFor(record.id);
     const summary = summarize(record);
+    const landmark = designations.has("landmark");
+    const facts = officialFactsFor(record.id);
+    const cityYear = facts.find((fact) => fact.field === "construction_year")?.value;
+    // SHoP lists completion in 2022 at https://www.shoparc.com/projects/9-dekalb/
+    const knownYear = summary.year ?? (record.id === BROOKLYN_TOWER ? "2022" : null);
+    const estimate = knownYear ? null : estimatedMapYear(
+      cityYear, summary.status, designations.size > 0 || facts.some((fact) => fact.field === "lpc_historic_district"),
+    );
     const photos = getBuildingPhotos(record.id);
     return {
       id: record.id,
@@ -465,16 +467,18 @@ export function buildAtlas() {
       primaryStyleKey: primaryStyleKeyFor(record),
       architectKey: primaryArchitectKey(record),
       architectKeys: [],
-      landmark: isLandmark(record.id),
-      designationDistrict: designations.district,
-      designationNrhp: designations.nrhp,
+      landmark,
+      designationDistrict: designations.has("district"),
+      district: historicDistrict(facts) ?? undefined,
+      designationNrhp: designations.has("nrhp"),
       statusGroup: statusGroupFor(record),
       searchParts: searchPartsFor(record),
       name: summary.name,
       status: summary.status,
       tier: record.significance.tier,
       address: summary.address,
-      year: summary.year,
+      year: knownYear ?? estimate,
+      cityYearEstimate: estimate ? true : undefined,
       type: summary.type,
       alias: summary.alias,
       photoUrl: photos[0]?.path ?? null,

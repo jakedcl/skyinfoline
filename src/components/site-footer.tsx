@@ -6,6 +6,9 @@ export function SiteFooter() {
       <div className="site-footer-inner">
         <p>An independent, sourced guide to New York City&apos;s buildings.</p>
         <nav aria-label="Site information">
+          <Link href="/explore">Explore by type</Link>
+          <Link href="/skyline">Historic skyline</Link>
+          <Link href="/lower-manhattan-3d">Lower Manhattan in 3D</Link>
           <Link href="/sources">Sources</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/accessibility">Accessibility</Link>

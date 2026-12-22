@@ -1,5 +1,6 @@
 import { architectIndex, eraIndex, resolveArchitect, resolveEra, resolveStyle, styleIndex, yearRangeForBuildingIds } from "./atlas-reference";
-import { fameOf, getBuilding, getBuildingPhotos } from "./catalog";
+import { typeGroup } from "./building-types";
+import { fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 
 export type BrowseTile = {
   href: string;
@@ -124,4 +125,24 @@ export function browseEras(): BrowseTile[] {
 
 export function heroPhoto(ids: string[], styleName?: string) {
   return tilePhoto(byFame(ids), new Set(), styleName && STYLE_GUIDE[styleName]?.example);
+}
+
+
+export function browseTypes(): BrowseTile[] {
+  const groups = new Map<string, string[]>();
+  for (const building of publicBuildings) {
+    const name = typeGroup(building.architecture?.building_type);
+    if (!name) continue;
+    const ids = groups.get(name) ?? [];
+    ids.push(building.id);
+    groups.set(name, ids);
+  }
+  const used = new Set<string>();
+  return Array.from(groups, ([name, ids]) => ({
+    href: `/buildings?${new URLSearchParams({ type: name })}`,
+    name,
+    count: ids.length,
+    hint: null,
+    photo: tilePhoto(byFame(ids), used),
+  })).sort(byCount);
 }

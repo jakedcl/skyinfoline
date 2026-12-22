@@ -81,7 +81,7 @@ export default function SourcesPage() {
 
       <section aria-labelledby="sources-datasets">
         <h2 id="sources-datasets">City and public datasets we load</h2>
-        <p>These large public datasets give the catalog its outlines, landmark status and basic facts. We refresh them monthly. Each dataset’s own publisher sets how often its data changes, shown below where the dataset page says. We keep no owner names, sales or mortgage records.</p>
+        <p>These large public datasets give the catalog its outlines, landmark status and basic facts. Each dataset’s own publisher sets how often its data changes, shown below where the dataset page says. We keep no owner names, sales or mortgage records.</p>
         <ul className="source-list dataset-list">
           {dataSources.map((dataset) => {
             const fresh = freshness.get(dataset.key);
@@ -90,7 +90,7 @@ export default function SourcesPage() {
               <a href={dataset.href}>{dataset.name}</a>
               <span className="source-meta">{dataset.owner}</span>
               <span>{dataset.use}</span>
-              <span className="source-meta">Terms: {dataset.terms}{dataset.coverage && <> {dataset.coverage}</>}{dataset.publisherUpdates && <> Publisher updates: {dataset.publisherUpdates.toLowerCase()}.</>} Refreshed monthly by us.</span>
+              <span className="source-meta">Terms: {dataset.terms}{dataset.coverage && <> {dataset.coverage}</>}{dataset.publisherUpdates && <> Publisher updates: {dataset.publisherUpdates.toLowerCase()}.</>}</span>
               {fresh && <span className="source-meta">Last refreshed {day(fresh.refreshed_at)}{fresh.source_updated_at && <>; the publisher’s data was last changed {day(fresh.source_updated_at)}</>}. <a href={dataset.href}>Check the source</a>.</span>}
             </li>
             );

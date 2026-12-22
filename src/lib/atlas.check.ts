@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildAtlas, distanceMeters } from "./atlas";
+import { BROOKLYN_TOWER, mapFeatureId } from "./tower-shapes";
+import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
 import { polygonPartContainingPoint } from "./atlas-map-footprints";
 import { pointInPolygon } from "./geo";
 import type { MultiPolygon, Polygon } from "geojson";
@@ -319,5 +320,76 @@ describe("atlas interaction regressions", () => {
     for (const option of styleFacetOptions(points, { ...base, styleRec: "other" }, {})) {
       assert.equal(option.count, matching.filter(point => point.styleKeys.includes(option.value)).length);
     }
+  });
+});
+
+describe("public records on building pages", () => {
+  it("keeps LPC dates separate from measurements shared by a whole tax lot", async () => {
+    const { publicRecordRows } = await import("./official-facts");
+    const rows = publicRecordRows([
+      { field: "construction_date", source: "lpc_buildings", scope: "building", value: { text: "1890–1892" } },
+      { field: "building_area_sqft", source: "pluto", scope: "lot", value: 12500 },
+      { field: "buildings_on_lot", source: "pluto", scope: "lot", value: 3 },
+    ], { hasOwnFloors: false });
+    assert.deepEqual(rows, [
+      { label: "Construction date (LPC)", text: "1890–1892" },
+      { label: "Building floor area", text: "12,500 sq ft", note: "tax lot record" },
+      { label: "Buildings on the lot", text: "3", note: "tax lot record" },
+    ]);
+  });
+});
+
+describe("tower map identities", () => {
+  it("separates the bank from the high-rise on the same tile feature", () => {
+    const bank = { bid: "way:1229206093", cid: "nyc-7048a145-c268-583b-8711-80b84ec2e2ad" };
+    assert.equal(mapFeatureId({ ...bank, h: 33.3 }), bank.cid);
+    assert.equal(mapFeatureId({ ...bank, h: 324 }), BROOKLYN_TOWER);
+    const points = buildAtlas().points.points;
+    for (const [bid, name, year] of [
+      ["way:1229206093", "The Brooklyn Tower, 9 DeKalb", "2022"],
+      ["bin:1025451", "Hearst Tower", "2006"],
+      ["way:261504064", "111 West 57th Street, new tower", "2022"],
+    ]) {
+      const point = points.find((item) => item.id === mapFeatureId({ bid, h: 324 }));
+      assert.equal(point?.name, name);
+      assert.equal(point?.year, year);
+    }
+  });
+
+  it("restricts footprint estimates to modern standing buildings outside historic designations", () => {
+    assert.equal(estimatedMapYear(2016, "standing", false), "c. 2016");
+    assert.equal(estimatedMapYear(2016, "standing", true), null);
+    assert.equal(estimatedMapYear(1900, "standing", false), null);
+    assert.equal(estimatedMapYear(2025, "planned_approved", false), null);
+    assert.equal(estimatedMapYear(undefined, "standing", false), null);
+  });
+});
+
+describe("Browse categories", () => {
+  it("ignores landmark categories and uses a named tax-lot district when available", async () => {
+    const { historicDistrict } = await import("./official-facts");
+    const lpc = { source: "lpc_buildings", field: "lpc_historic_district", scope: "building", value: "Individual Landmark" };
+    const lot = { source: "pluto", field: "historic_district", scope: "lot", value: "Ladies' Mile Historic District" };
+    assert.equal(historicDistrict([lpc]), null);
+    assert.equal(historicDistrict([{ ...lpc, value: "Scenic Landmark" }]), null);
+    assert.equal(historicDistrict([lpc, lot]), lot.value);
+    assert.equal(historicDistrict([lot, { ...lpc, value: "SoHo-Cast Iron Historic District" }]), "SoHo-Cast Iron Historic District");
+  });
+
+  it("carries building type and district from the directory to the map and back", async () => {
+    const { parseAtlasFilters, pointMatchesFilters, writeAtlasFilters } = await import("./atlas-filters");
+    const { readBuildingsIndexParams, mapHomePathFromBuildingsFilters } = await import("./buildings-index");
+    const district = "Upper West Side / Central Park West Historic District";
+    const { filters } = readBuildingsIndexParams({ type: "Houses", district });
+    const url = new URL(mapHomePathFromBuildingsFilters(filters), "https://example.org");
+    const parsed = parseAtlasFilters(url.searchParams);
+    const point = { ...buildAtlas().points.points[0], district, type: "Row House" };
+    assert.ok(pointMatchesFilters(point, parsed));
+    assert.ok(!pointMatchesFilters({ ...point, type: "School" }, parsed));
+    assert.ok(!pointMatchesFilters({ ...point, district: undefined }, parsed));
+    const params = new URLSearchParams();
+    writeAtlasFilters(params, parsed);
+    assert.equal(params.get("type"), "Houses");
+    assert.equal(params.get("district"), district);
   });
 });

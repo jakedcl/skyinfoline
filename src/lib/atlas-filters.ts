@@ -1,9 +1,12 @@
+import { typeGroup, typeGroups } from "./building-types";
 import type { AtlasPoint } from "./atlas";
 import { boroughs, eraNames, statusGroups } from "./presentation";
 import { normalize } from "./search-text";
 
 export type AtlasFilters = {
   borough: string;
+  type: string;
+  district: string;
   era: string;
   /** Facet style key (spaces), matches `point.styleKeys`. */
   style: string;
@@ -25,6 +28,8 @@ export type AtlasFilters = {
 
 export const EMPTY_ATLAS_FILTERS: AtlasFilters = {
   borough: "",
+  type: "",
+  district: "",
   era: "",
   style: "",
   styleRec: "",
@@ -78,7 +83,7 @@ function readDesignationParam(params: URLSearchParams) {
 
 export function filtersActive(filters: AtlasFilters) {
   return Boolean(
-    filters.borough ||
+    filters.borough || filters.type || filters.district ||
       filters.era ||
       filters.style ||
       filters.styleRec ||
@@ -94,6 +99,7 @@ export function filtersActive(filters: AtlasFilters) {
 }
 
 export function parseAtlasFilters(params: URLSearchParams): AtlasFilters {
+  const type = params.get("type") ?? "";
   const borough = params.get("borough") ?? "";
   const era = params.get("era") ?? "";
   const style = params.get("style") ?? params.get("styleKey") ?? "";
@@ -101,6 +107,8 @@ export function parseAtlasFilters(params: URLSearchParams): AtlasFilters {
   const rawDesignation = params.get("designation") ?? "";
   const landmark = params.get("lm") === "1" || rawDesignation === "landmark";
   return {
+    type: typeGroups.includes(type) ? type : "",
+    district: (params.get("district") ?? "").trim().slice(0, 120),
     borough: boroughs.includes(borough as (typeof boroughs)[number]) ? borough : "",
     era: Object.hasOwn(eraNames, era) ? era : "",
     style: style.trim().slice(0, 120),
@@ -118,11 +126,13 @@ export function parseAtlasFilters(params: URLSearchParams): AtlasFilters {
 
 export function writeAtlasFilters(params: URLSearchParams, filters: AtlasFilters) {
   for (const key of [
-    "borough", "era", "style", "styleRec", "styleSlug", "arch", "lm", "photo",
+    "type", "district", "borough", "era", "style", "styleRec", "styleSlug", "arch", "lm", "photo",
     "architect", "q", "status", "designation",
   ]) {
     params.delete(key);
   }
+  if (filters.type) params.set("type", filters.type);
+  if (filters.district) params.set("district", filters.district);
   if (filters.borough) params.set("borough", filters.borough);
   if (filters.era) params.set("era", filters.era);
   if (filters.style) params.set("style", filters.style);
@@ -141,11 +151,14 @@ function pointMatchesQ(point: AtlasPoint, q: string) {
   if (!q) return true;
   const query = normalize(q);
   if (!query) return true;
-  return point.searchParts.some((part) => part.includes(query));
+  const text = point.searchParts.join(" ");
+  return query.split(" ").every((word) => text.includes(word));
 }
 
 export function pointMatchesFilters(point: AtlasPoint, filters: AtlasFilters) {
   if (!pointMatchesQ(point, filters.q)) return false;
+  if (filters.type && typeGroup(point.type) !== filters.type) return false;
+  if (filters.district && point.district !== filters.district) return false;
   if (filters.borough && point.borough !== filters.borough) return false;
   if (filters.era && point.era !== filters.era) return false;
   if (filters.status && point.statusGroup !== filters.status) return false;

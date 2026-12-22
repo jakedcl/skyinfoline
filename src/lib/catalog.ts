@@ -1,7 +1,8 @@
+import { towerPoint } from "./tower-shapes";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { typeGroup, typeGroups } from "./building-types";
-import { commonNameFor, officialFactsFor } from "./official-facts";
+import { commonNameFor, historicDistrict, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
 import { fuzzyMatch, normalize, normalizeAddress, wordStartMatch } from "./search-text";
 import type {
@@ -175,12 +176,12 @@ export const designationNames: Record<string, string> = {
 };
 
 // Which official designations a building carries, from public-record facts (empty in local builds without them).
-function designationsFor(id: string) {
+export function designationsFor(id: string) {
   const facts = officialFactsFor(id);
   const found = new Set<string>();
+  if (historicDistrict(facts)) found.add("district");
   for (const fact of facts) {
     if (fact.field === "lpc_designation" && (fact.value as { type?: string })?.type !== "Historic District") found.add("landmark");
-    if (fact.field === "lpc_historic_district" || fact.field === "historic_district") found.add("district");
     if (fact.field === "nrhp_listing") found.add("nrhp");
   }
   return found;
@@ -272,7 +273,7 @@ function shapesFor(id: string) {
 export function getLocation(record: Building) {
   const shapes = shapesFor(record.id);
   const isArchived = shapes[0]?.condition === "historic_source";
-  const point = record.spatial?.point ?? (isArchived ? pointFromArchive(shapes[0]) : null);
+  const point = record.spatial?.point ?? towerPoint(record.id) ?? (isArchived ? pointFromArchive(shapes[0]) : null);
   return { point, isArchived, evidence: shapes.flatMap((shape) => shape.evidence) };
 }
 

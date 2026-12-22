@@ -9,7 +9,7 @@ export function Wordmark() {
   return <Link className="site-wordmark" href="/">SkyInfoLine</Link>;
 }
 
-const BROWSE_ROUTES = ["/styles", "/architects", "/eras", "/buildings", "/explore"];
+const BROWSE_ROUTES = ["/styles", "/architects", "/eras", "/types", "/buildings", "/explore"];
 
 /** Map and Browse. Shown in the header, in the map's panel, and along the bottom on phones. */
 export function MainTabs({ className }: { className: string }) {

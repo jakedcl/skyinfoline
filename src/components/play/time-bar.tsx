@@ -44,6 +44,7 @@ export function TimeBar({ year, playing, countLabel, onYear, onPlay }: Props) {
       <div className="pl-ends" aria-hidden="true"><span>{TIME_START}</span><span>Today</span></div>
       <ul className="pl-legend" aria-label="Building colors by age">
         {SHARES.map((era) => <li key={era.label}><span style={{ background: era.color }} aria-hidden="true" />{era.label}</li>)}
+        <li><span style={{ background: "white", border: "1px solid currentColor" }} aria-hidden="true" />Year unknown</li>
       </ul>
     </section>
   );
