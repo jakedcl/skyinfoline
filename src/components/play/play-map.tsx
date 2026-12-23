@@ -9,6 +9,7 @@ import { BuildingCard, type NextStop } from "@/components/play/building-card";
 import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
 import { TimeBar } from "@/components/play/time-bar";
 import { MainTabs, Wordmark } from "@/components/site-header";
+import { placeCallouts, type Roof, type MapSpace } from "@/lib/play-callouts";
 import type { AtlasPoint } from "@/lib/atlas";
 import { parseAtlasCamera, serializeAtlasCamera, type AtlasCamera } from "@/lib/atlas-camera";
 import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
@@ -112,7 +113,6 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   // A new object on every server render; only the first one may start a map.
   const [initialCamera] = useState(camera0);
   const container = useRef<HTMLDivElement>(null);
-  const callout = useRef<HTMLButtonElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const rasterRef = useRef<RasterMap | null>(null);
   const hoveredRef = useRef<{ bid: string; id: string } | null>(null);
@@ -133,10 +133,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [filterName, setFilterName] = useState(filterLabel);
   const [year, setYear] = useState(initialYear ?? TIME_END);
   const [playing, setPlaying] = useState(false);
-  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [hover, setHover] = useState<Roof | null>(null);
+  const [moving, setMoving] = useState(false);
   const [inView, setInView] = useState<AtlasPoint[]>([]);
-  /** Buildings in view with room for a speech bubble over the roof. */
-  const [roomAbove, setRoomAbove] = useState<Set<string>>(new Set());
+  const [layout, setLayout] = useState<{ roofs: Roof[]; space: MapSpace } | null>(null);
   const [back, setBack] = useState("/");
 
   const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
@@ -178,10 +178,21 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         y > (pad.top ?? 0) + 40 && y < clientHeight - (pad.bottom ?? 0);
     });
     setInView(visible);
-    setRoomAbove(new Set(visible.filter((point) => {
-      const { x, y } = roofPosition(map, point);
-      return y > (isPhone() ? 160 : 90) && x > (pad.left ?? 0) + 60 && x < clientWidth - 60;
-    }).map((point) => point.id)));
+    const root = map.getContainer().parentElement;
+    const panel = root?.querySelector(".pl-top")?.getBoundingClientRect();
+    const time = root?.querySelector(".pl-time")?.getBoundingClientRect();
+    const credits = root?.querySelector(".maplibregl-ctrl-attrib")?.getBoundingClientRect();
+    const phone = isPhone();
+    const space = {
+      phone,
+      left: phone ? 12 : (panel?.right ?? 396) + 20,
+      right: clientWidth - (phone ? 12 : 90),
+      top: phone ? (panel?.bottom ?? 80) + 16 : 16,
+      bottom: Math.min(time?.top ?? clientHeight, credits?.height ? credits.top : clientHeight) - 18,
+    };
+    const roofs = visible.map(point => ({ point, ...roofPosition(map, point) }));
+    roofs.sort((a, b) => b.point.fame - a.point.fame + (b.point.roofFt - a.point.roofFt) / 100);
+    setLayout({ roofs, space });
   }, []);
 
   const flyTo = useCallback((point: AtlasPoint) => {
@@ -201,7 +212,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     if (!point) return;
     visitedRef.current.add(id);
     setPlaying(false);
-    setHoverId(null);
+    setHover(null);
     if (!wasThere(point, live.current.year)) {
       live.current.year = TIME_END;
       setYear(TIME_END);
@@ -342,17 +353,22 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           if (map.isMoving()) return;
           const hit = catalogIdAt(event);
           map.getCanvas().style.cursor = hit ? "pointer" : "";
-          setHoverId(hit?.id ?? null);
+          const point = hit && live.current.byId.get(hit.id);
+          if (point && wasThere(point, live.current.year)) {
+            const roof = roofPosition(map, point);
+            setHover(previous => previous?.point === point ? previous : { point, ...roof });
+          } else setHover(null);
           setHovered(hit?.bid ?? null, hit?.id);
         });
         map.on("mouseleave", layers, () => {
           map.getCanvas().style.cursor = "";
-          setHoverId(null);
+          setHover(null);
           setHovered(null);
         });
       }
-      map.on("movestart", () => { setHoverId(null); setHovered(null); });
+      map.on("movestart", () => { setMoving(true); setHover(null); setHovered(null); });
       map.on("moveend", () => {
+        setMoving(false);
         const center = map.getCenter();
         cameraRef.current = serializeAtlasCamera({
           lng: center.lng, lat: center.lat, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(),
@@ -386,12 +402,15 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         if (process.env.NODE_ENV !== "production") console.warn("[map]", event.error?.message);
       });
 
-      const observer = new ResizeObserver(() => {
-        map.resize();
-        map.setPadding(viewPadding(Boolean(live.current.selectedId)));
+      const observer = new ResizeObserver(entries => {
+        if (entries.some(entry => entry.target === element)) {
+          map.resize();
+          map.setPadding(viewPadding(Boolean(live.current.selectedId)));
+        }
         refreshView();
       });
       observer.observe(element);
+      element.parentElement?.querySelectorAll(".pl-top, .pl-time, .maplibregl-ctrl-attrib").forEach(panel => observer.observe(panel));
       dispose = () => {
         observer.disconnect();
         map.remove();
@@ -515,34 +534,13 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     [present],
   );
 
-  // The speech bubble: what you point at, else what just went up, else the best-known building in view.
-  const spotlight = useMemo(() => {
-    if (selected) return null;
-    const hovered = hoverId ? byId.get(hoverId) : null;
-    if (hovered) return hovered;
-    const pool = present.filter((point) => roomAbove.has(point.id) &&
-      (year >= TIME_END || (mapYear(point) ?? 0) > year - NEW_FOR_YEARS));
-    return pool.reduce<AtlasPoint | null>((best, point) => (
-      !best || point.fame + point.roofFt / 100 > best.fame + best.roofFt / 100 ? point : best
-    ), null);
-  }, [byId, hoverId, present, roomAbove, selected, year]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const bubble = callout.current;
-    if (!map || !bubble || !spotlight) return;
-    const place = () => {
-      const { x, y } = roofPosition(map, spotlight);
-      const half = bubble.offsetWidth / 2;
-      const left = Math.min(Math.max(x, half + 12 + (isPhone() ? 0 : 396)), map.getContainer().clientWidth - half - (isPhone() ? 12 : 88));
-      const top = Math.max(y - 14, bubble.offsetHeight + (isPhone() ? 92 : 16));
-      bubble.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px) translate(-50%, -100%)`;
-      bubble.style.setProperty("--tail", `${Math.round(Math.min(Math.max(x - left, 24 - half), half - 24))}px`);
-    };
-    place();
-    map.on("move", place);
-    return () => { map.off("move", place); };
-  }, [spotlight, status]);
+  const callouts = useMemo(() => {
+    if (!layout || selected || moving || status !== "ready") return [];
+    const historical = year < TIME_END;
+    const ranked = historical ? layout.roofs.filter(({ point }) =>
+      wasThere(point, year) && (mapYear(point) ?? 0) > year - NEW_FOR_YEARS) : layout.roofs;
+    return placeCallouts(ranked, layout.space, hover && wasThere(hover.point, year) ? hover : null, historical);
+  }, [layout, selected, moving, status, hover, year]);
 
   const next = useMemo(
     // Visited stops only change together with the selection.
@@ -559,12 +557,14 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     <div className={`pl-map${selected ? " has-card" : ""}`}>
       <div className="pl-canvas" ref={container} role="region" aria-label="3D map of New York City buildings, colored by age" />
 
-      {spotlight && status === "ready" && (
-        <button type="button" className="pl-callout" ref={callout} onClick={() => pick(spotlight.id)}>
-          <strong>{spotlight.name}</strong>
-          <span>{spotlightLine(spotlight, year)}</span>
+      {callouts.map(({ point, x, y, tail, maxWidth }, index) => (
+        <button key={point.id} type="button" className="pl-callout" onClick={() => pick(point.id)}
+          style={{ left: x, top: y - 12, maxWidth, "--tail": `${tail}px`,
+            animationDelay: hover || running ? "0ms" : `${index * 75}ms` } as React.CSSProperties}>
+          <strong>{point.name}</strong>
+          <span>{spotlightLine(point, year)}</span>
         </button>
-      )}
+      ))}
 
       <div className="pl-top">
         <div className="pl-brand"><Wordmark /></div>

@@ -55,11 +55,27 @@ const param = (page, key) => new URL(page.url()).searchParams.get(key);
 const mapTour = (phone) => async ({ page, check, shot }) => {
   await page.goto(base);
   await mapReady(page);
-  await page.locator(".pl-callout").waitFor();
+  const labels = page.locator(".pl-callout");
+  await labels.first().waitFor();
+  await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll(".pl-callout"))
+    .flatMap(el => el.getAnimations().map(animation => animation.finished))));
+  const count = await labels.count();
+  check("home has a small group of labels", count >= 2 && count <= (phone ? 2 : 5), count);
+  const clear = await labels.evaluateAll(elements => {
+    const boxes = [...document.querySelectorAll(".pl-top, .pl-zoom, .pl-time, .maplibregl-ctrl-attrib")].map(el => el.getBoundingClientRect());
+    return elements.every(el => {
+      const rect = el.getBoundingClientRect();
+      const fits = rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom + 10 <= innerHeight &&
+        boxes.every(b => rect.right <= b.left || rect.left >= b.right || rect.bottom + 10 <= b.top || rect.top >= b.bottom + 10);
+      boxes.push(rect);
+      return fits;
+    });
+  });
+  check("labels clear each other and map controls", clear);
   await shot("1-home");
 
-  const bubble = await page.locator(".pl-callout strong").innerText();
-  await page.locator(".pl-callout").click();
+  const bubble = await labels.first().locator("strong").innerText();
+  await labels.first().click();
   await page.locator(".pl-card h1").waitFor();
   check("bubble opens its building", (await page.locator(".pl-card h1").innerText()) === bubble);
   await still(page);

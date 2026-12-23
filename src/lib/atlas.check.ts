@@ -393,3 +393,19 @@ describe("Browse categories", () => {
     assert.equal(params.get("district"), district);
   });
 });
+
+describe("Homepage building callouts", () => {
+  it("keeps the top landmark, skips crowded and clipped roofs and gives hover priority", async () => {
+    const { placeCallouts } = await import("./play-callouts");
+    const space = { left: 420, right: 1300, top: 16, bottom: 700, phone: false };
+    const points = buildAtlas().points.points;
+    const roofs = [[500, 40], [560, 200], [620, 210], [980, 400], [1000, 760]]
+      .map(([x, y], i) => ({ x, y, point: points[i] }));
+    const names = (hover: typeof roofs[number] | null, historical = false) =>
+      placeCallouts(roofs, space, hover, historical).map(label => label.point.id);
+    assert.deepEqual(names(null), [points[1].id, points[3].id]);
+    assert.deepEqual(names(roofs[2]), [points[2].id, points[3].id]);
+    assert.deepEqual(names(null, true), [points[1].id]);
+    assert.deepEqual(placeCallouts(roofs, { ...space, bottom: 50 }, null, false), []);
+  });
+});
