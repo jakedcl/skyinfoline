@@ -39,4 +39,4 @@ Open http://localhost:3000 for the map home, or try `/buildings` and a building 
 
 Run `npm run check` for lint, type checks, atlas tests and a production build.
 
-The site is live at https://skyinfoline.dcldev.com. Pushes to `main` deploy it through Vercel, and other branches get preview deployments. See [AGENTS.md](AGENTS.md).
+The site is live at https://skyinfoline.dcldev.com. Pushes to `main` deploy it through Vercel, and other branches get preview deployments. See [AGENTS.md](AGENTS.md) and the [architecture map](docs/ARCHITECTURE.md).

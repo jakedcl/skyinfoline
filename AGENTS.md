@@ -11,6 +11,7 @@ SkyInfoLine is a sourced architectural catalog of New York City. Live at https:/
 - `src/app/` holds the App Router pages; `src/components/` holds map, reference, and legacy explore UI. The playful look lives in `src/components/play/` and `src/app/playful.css` (loaded after `globals.css`); new pages should build on those. `scripts/play-map-e2e.mjs` clicks through Map and Browse in a real browser.
 - `src/lib/` reads the catalog, atlas data, search, and presentation helpers.
 - `catalog/` contains inputs from the versioned catalog research release.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps routes, the five maps, data loaders, and scripts to the files that implement them.
 
 ## Commands
 - `npm ci`, `npm run dev`, `npm run check`. Use the Node version in `.nvmrc`.
