@@ -9,8 +9,9 @@ export function loadAtlasPointsPayload() {
     pointsPromise = fetch("/data/points.json").then(async (response) => {
       if (!response.ok) throw new Error("points");
       const payload: AtlasPointsPayload = await response.json();
-      // A cached pre-upgrade response only has the primary architect.
+      // Public JSON omits a null alias and architectKeys when they equal [architectKey].
       for (const point of payload.points) {
+        point.alias ??= null;
         point.architectKeys ??= point.architectKey ? [point.architectKey] : [];
       }
       return payload;

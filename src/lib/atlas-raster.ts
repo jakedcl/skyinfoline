@@ -1,4 +1,5 @@
 import * as L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type { AtlasPoint } from "./atlas";
 import type { AtlasCamera } from "./atlas-camera";
 import { pointMatchesFilters, type AtlasFilters } from "./atlas-filters";
