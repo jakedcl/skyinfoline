@@ -99,12 +99,30 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
 .pl-pick small { font-size: 14px; }
 
 .pl-callout {
-  position: absolute; z-index: 3; left: 0; top: 0; max-width: 250px; padding: 9px 16px; border: var(--edge); border-radius: 18px;
-  background: #fff; color: var(--ink); text-align: center; font: 700 14px/1.3 var(--sans); will-change: transform;
+  position: absolute; z-index: 3; width: max-content; padding: 5px 10px;
+  border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink);
+  text-align: center; font: 700 12px/14px var(--sans); transform: translate(-50%, -100%);
+  transform-origin: calc(50% + var(--tail)) calc(100% + 9px);
 }
-.pl-callout strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 400 18px/1.15 var(--display); }
-.pl-callout::after { content: ""; position: absolute; left: calc(50% + var(--tail, 0px) - 9px); bottom: -10.5px; width: 15px; height: 15px; border: solid var(--ink); border-width: 0 3px 3px 0; background: #fff; transform: rotate(45deg); }
-.pl-callout:hover, .pl-callout:hover::after { background: var(--yellow); }
+.pl-callout strong {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; font: 400 15px/17px var(--display); text-wrap: balance;
+}
+.pl-callout span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-callout::after {
+  content: ""; position: absolute; left: clamp(10px, calc(50% + var(--tail) - 6px), 100% - 22px);
+  bottom: -7px; width: 12px; height: 12px; border: solid var(--ink); border-width: 0 2px 2px 0;
+  background: inherit; transform: rotate(45deg);
+}
+.pl-callout:is(:hover, :focus-visible) { background: var(--yellow); }
+@media (prefers-reduced-motion: no-preference) {
+  .pl-callout { animation: pl-pop 320ms ease-out backwards; }
+  @keyframes pl-pop {
+    from { opacity: 0; transform: translate(-50%, -100%) scale(.6); }
+    65% { opacity: 1; transform: translate(-50%, -100%) scale(1.05); }
+    to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  }
+}
 
 .pl-time {
   position: absolute; z-index: 3; left: 420px; right: 24px; bottom: 24px; padding: 12px 24px 12px 20px;
