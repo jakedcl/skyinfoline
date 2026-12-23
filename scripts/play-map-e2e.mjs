@@ -55,7 +55,7 @@ const param = (page, key) => new URL(page.url()).searchParams.get(key);
 const mapTour = (phone) => async ({ page, check, shot }) => {
   await page.goto(base);
   await mapReady(page);
-  const labels = page.locator(".pl-callout");
+  const labels = page.locator("button.pl-callout");
   await labels.first().waitFor();
   await page.evaluate(() => Promise.all(Array.from(document.querySelectorAll(".pl-callout"))
     .flatMap(el => el.getAnimations().map(animation => animation.finished))));
@@ -75,7 +75,16 @@ const mapTour = (phone) => async ({ page, check, shot }) => {
   await shot("1-home");
 
   const bubble = await labels.first().locator("strong").innerText();
-  await labels.first().click();
+  if (!phone) {
+    const positions = () => labels.evaluateAll(nodes => nodes.map(el => [el.innerText, el.offsetLeft, el.offsetTop]));
+    const before = await positions();
+    const target = await labels.first().boundingBox();
+    await page.mouse.move(780, 490);
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+    check("crossing the skyline preserves every click target", JSON.stringify(before) === JSON.stringify(await positions()));
+    await page.mouse.down();
+    await page.mouse.up();
+  } else await labels.first().click();
   await page.locator(".pl-card h1").waitFor();
   check("bubble opens its building", (await page.locator(".pl-card h1").innerText()) === bubble);
   await still(page);

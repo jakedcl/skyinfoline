@@ -557,14 +557,18 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     <div className={`pl-map${selected ? " has-card" : ""}`}>
       <div className="pl-canvas" ref={container} role="region" aria-label="3D map of New York City buildings, colored by age" />
 
-      {callouts.map(({ point, x, y, tail, maxWidth }, index) => (
-        <button key={point.id} type="button" className="pl-callout" onClick={() => pick(point.id)}
-          style={{ left: x, top: y - 12, maxWidth, "--tail": `${tail}px`,
-            animationDelay: hover || running ? "0ms" : `${index * 75}ms` } as React.CSSProperties}>
-          <strong>{point.name}</strong>
-          <span>{spotlightLine(point, year)}</span>
-        </button>
-      ))}
+      {callouts.map(({ point, x, y, tail, maxWidth, preview }, index) => {
+        const style = { left: x, top: y - 12, maxWidth, "--tail": `${tail}px` } as React.CSSProperties;
+        const content = <><strong>{point.name}</strong><span>{spotlightLine(point, year)}</span></>;
+        return preview ? (
+          <div key={point.id} className="pl-callout pl-preview" style={style} aria-hidden="true">{content}</div>
+        ) : (
+          <button key={point.id} type="button" className="pl-callout" onClick={() => pick(point.id)}
+            style={{ ...style, animationDelay: running ? "0ms" : `${index * 75}ms` }}>
+            {content}
+          </button>
+        );
+      })}
 
       <div className="pl-top">
         <div className="pl-brand"><Wordmark /></div>
