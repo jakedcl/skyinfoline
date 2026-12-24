@@ -312,12 +312,15 @@ export function sourceNumsFor(numbered: NumberedSource[], claims: Evidence[]): n
 
 const notRecorded = "Not yet recorded";
 
-function roofHeightText(building: Building): string | null {
+function heightText(building: Building): string | null {
   const roof = building.measurements?.heights?.find((height) =>
     height.type === "roof" && height.unit === "ft" && height.condition === "observed" &&
     height.reference === "lowest_building_ground" && height.value > 0,
   );
-  return roof ? `${roof.value.toLocaleString("en-US")} ft (mapped roof)` : null;
+  if (roof) return `${roof.value.toLocaleString("en-US")} ft (mapped roof)`;
+  const reported = building.measurements?.heights?.[0];
+  if (reported?.type !== "reported" || reported.unit !== "ft" || !(reported.value > 0)) return null;
+  return `${reported.value.toLocaleString("en-US")} ft (${reported.condition === "planned" ? "planned" : "reported"})`;
 }
 
 function floorText(building: Building): { value: string; checkFact?: CheckFact; paths: string[] } | null {
@@ -494,7 +497,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
     muted: !opened,
   });
 
-  const height = roofHeightText(building);
+  const height = heightText(building);
   if (height) {
     push({
       id: "height",

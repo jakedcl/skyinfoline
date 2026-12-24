@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROOKLYN_TOWER, mapFeatureId } from "./tower-shapes";
+import { createExpression } from "@maplibre/maplibre-gl-style-spec";
+import { BROOKLYN_TOWER, catalogIdExpression, mapFeatureId } from "./tower-shapes";
+import { shapeLinks } from "./shape-links";
 import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
 import {
   CONTEXT_BUILDINGS_LAYER_ID,
@@ -131,6 +133,23 @@ describe("tower map identities", () => {
       assert.equal(point?.name, name);
       assert.equal(point?.year, year);
     }
+  });
+
+  it("links map shapes that have no catalog id to their pages", () => {
+    const ids = Object.values(shapeLinks);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const id of ids) assert.match(id, /^nyc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    assert.equal(mapFeatureId({ bid: "way:457386018" }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
+    assert.equal(mapFeatureId({ bid: "way:457386018", cid: "nyc-kept" }), "nyc-kept");
+    assert.equal(mapFeatureId({ bid: "bin:0" }), null);
+    const compiled = createExpression(catalogIdExpression, "layers");
+    assert.equal(compiled.result, "success");
+    if (compiled.result !== "success") return;
+    const evaluate = (properties: Record<string, unknown>) =>
+      compiled.value.evaluate({ zoom: 14 }, { type: "Polygon", properties } as never);
+    assert.equal(evaluate({ bid: "way:457386018", h: 250 }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
+    assert.equal(evaluate({ bid: "way:1229206093", h: 324 }), BROOKLYN_TOWER);
+    assert.equal(evaluate({ bid: "bin:0", h: 9 }), "");
   });
 
   it("restricts footprint estimates to modern standing buildings outside historic designations", () => {
