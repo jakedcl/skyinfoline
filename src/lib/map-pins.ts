@@ -76,15 +76,6 @@ function dimmableZoomOpacity(stops: [number, number][]): ExpressionSpecification
   return ["interpolate", ["linear"], ["zoom"], ...pairs];
 }
 
-export const CATALOG_PIN_LAYER_IDS = [
-  "pin-halo",
-  "pin-dot",
-  "pin-ring",
-  "lab-iconic",
-  "lab-sig",
-  "lab-local",
-] as const;
-
 export function addCatalogPinLayers(map: MapLibreMap, sourceId = "catalog") {
   const layoutSort = { "circle-sort-key": sortKey };
 

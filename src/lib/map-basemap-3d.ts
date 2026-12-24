@@ -136,20 +136,6 @@ export function withExploreBasemapBuildings(
   };
 }
 
-/** Swap 3D extrusions back to OpenFreeMap after NYC PMTiles fails at runtime. */
-export function replaceContextBuildingsWithOpenFreeMap(map: MapLibreMap) {
-  if (!map.getLayer(CONTEXT_BUILDINGS_LAYER_ID)) return;
-  const layers = map.getStyle().layers ?? [];
-  const index = layers.findIndex((layer) => layer.id === CONTEXT_BUILDINGS_LAYER_ID);
-  if (index < 0) return;
-  const beforeId = layers[index + 1]?.id;
-  map.removeLayer(CONTEXT_BUILDINGS_LAYER_ID);
-  if (map.getSource(NYC_BUILDINGS_SOURCE)) {
-    map.removeSource(NYC_BUILDINGS_SOURCE);
-  }
-  map.addLayer(contextBuildingLayerSpec("openmaptiles") as import("maplibre-gl").LayerSpecification, beforeId);
-}
-
 const exploreMapLight: NonNullable<StyleSpecification["light"]> = {
   anchor: "viewport",
   color: "#fff9f2",

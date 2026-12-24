@@ -1,4 +1,4 @@
-import { atlasDerived, atlasSearch, buildAtlas } from "./atlas";
+import { atlasDerived, atlasSearch } from "./atlas";
 import { getBuilding, getBuildingPhotos } from "./catalog";
 import { officialFactsFor } from "./official-facts";
 import { eraNames, showDate } from "./presentation";
@@ -227,14 +227,6 @@ export function yearRangeForBuildingIds(buildingIds: string[]) {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-export function yearRangeLabel(cards: ReferenceBuildingCard[]) {
-  const years = cards.map((c) => c.yearSort).filter((y): y is number => y != null);
-  if (!years.length) return null;
-  const min = Math.min(...years);
-  const max = Math.max(...years);
-  return min === max ? String(min) : `${min}–${max}`;
-}
-
 /** Verbatim architect strings from catalog people and architect_as_recorded; one count per building per spelling. */
 export function architectRecordedSpellings(_architectKey: string, buildingIds: string[]) {
   const counts = new Map<string, number>();
@@ -277,39 +269,6 @@ export function similarNamedArchitects(displayName: string, architectKey: string
     .sort((a, b) => a.name.localeCompare(b.name, "en-US"));
 }
 
-export type StyleYearAxisItem = ReferenceBuildingCard & {
-  marked: boolean;
-  prevId: string | null;
-  nextId: string | null;
-};
-
-const WOOLWORTH_ID = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
-
-export function styleYearAxis(styleKey: string, buildingIds: string[]) {
-  const chain = atlasDerived().styleYear[styleKey] ?? {};
-  const items: StyleYearAxisItem[] = [];
-  for (const id of buildingIds) {
-    const card = referenceBuildingCard(id);
-    if (!card) continue;
-    const link = chain[id];
-    items.push({
-      ...card,
-      marked: id === WOOLWORTH_ID,
-      prevId: link?.prev ?? null,
-      nextId: link?.next ?? null,
-    });
-  }
-  items.sort((a, b) => {
-    const ya = a.yearSort ?? Number.POSITIVE_INFINITY;
-    const yb = b.yearSort ?? Number.POSITIVE_INFINITY;
-    return ya - yb || a.name.localeCompare(b.name, "en-US");
-  });
-  const years = items.map((i) => i.yearSort).filter((y): y is number => y != null);
-  const min = years.length ? Math.min(...years) : 1880;
-  const max = years.length ? Math.max(...years) : new Date().getFullYear();
-  return { items, minYear: min, maxYear: max };
-}
-
 export function relatedStyleLinks(styleKey: string) {
   const all = styleIndex();
   const idx = all.findIndex((item) => item.key === styleKey);
@@ -327,35 +286,4 @@ export function eraNeighbors(eraKey: string) {
     prev: idx > 0 ? { key: keys[idx - 1], name: eraNames[keys[idx - 1]] } : null,
     next: idx >= 0 && idx < keys.length - 1 ? { key: keys[idx + 1], name: eraNames[keys[idx + 1]] } : null,
   };
-}
-
-export function eraStyleBreakdown(buildingIds: string[]) {
-  const counts = new Map<string, number>();
-  let notRecorded = 0;
-  for (const id of buildingIds) {
-    const record = getBuilding(id);
-    if (!record) continue;
-    const label = primaryStyleLabel(record);
-    if (!label) notRecorded += 1;
-    else counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  const styles = [...counts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "en-US"));
-  if (notRecorded) styles.push({ name: "Not recorded", count: notRecorded });
-  return styles;
-}
-
-export function eraTallestWithPhotos(buildingIds: string[], limit = 8) {
-  const ranked: ReferenceBuildingCard[] = [];
-  for (const id of buildingIds) {
-    const card = referenceBuildingCard(id);
-    if (card?.photoUrl && card.heightFt > 0) ranked.push(card);
-  }
-  ranked.sort((a, b) => b.heightFt - a.heightFt || a.name.localeCompare(b.name, "en-US"));
-  return ranked.slice(0, limit);
-}
-
-export function referenceCatalogCounts() {
-  return buildAtlas().search.meta;
 }

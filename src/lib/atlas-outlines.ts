@@ -4,8 +4,6 @@ import { atlasPoints } from "./atlas";
 
 const FEET_TO_METERS = 0.3048;
 
-export const ATLAS_OUTLINES_SOURCE = "atlas-catalog-outlines";
-
 export type AtlasOutlineFeatureProps = {
   id: string;
   roofM: number;

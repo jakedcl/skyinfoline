@@ -373,7 +373,6 @@
 
 .ref-check-fact p { margin: 0; line-height: 1.45; }
 
-.ref-nearby-list,
 .ref-source-list,
 .ref-timeline {
   margin: 0;
@@ -382,7 +381,6 @@
   border-top: 1px solid var(--line);
 }
 
-.ref-nearby-list li,
 .ref-timeline li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -394,19 +392,11 @@
 
 .ref-timeline li { grid-template-columns: minmax(6rem, .35fr) minmax(0, 1fr); }
 
-.ref-nearby-list a,
 .ref-source-list a {
   color: var(--link);
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: .18em;
-}
-
-.ref-nearby-meta {
-  color: var(--muted);
-  font-size: .84rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .ref-source-list li {
