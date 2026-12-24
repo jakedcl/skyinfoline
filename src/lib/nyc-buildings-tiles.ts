@@ -1,4 +1,4 @@
-import type { SourceSpecification, StyleSpecification } from "maplibre-gl";
+import type { SourceSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 
 export const NYC_BUILDINGS_PMTILES_URL =
@@ -8,7 +8,7 @@ export const NYC_BUILDINGS_PMTILES_URL =
 export const NYC_BUILDINGS_SOURCE = "nyc-buildings";
 export const NYC_BUILDINGS_SOURCE_LAYER = "buildings";
 
-export const NYC_BUILDINGS_PMTILES_SCHEME_URL = `pmtiles://${NYC_BUILDINGS_PMTILES_URL}`;
+const NYC_BUILDINGS_PMTILES_SCHEME_URL = `pmtiles://${NYC_BUILDINGS_PMTILES_URL}`;
 
 let pmtilesProtocolRegistered = false;
 
@@ -19,19 +19,6 @@ export function ensurePmtilesProtocol(maplibregl: {
   const protocol = new Protocol();
   maplibregl.addProtocol("pmtiles", protocol.tile);
   pmtilesProtocolRegistered = true;
-}
-
-export async function probeNycBuildingsPmtilesAvailable(): Promise<boolean> {
-  try {
-    const response = await fetch(NYC_BUILDINGS_PMTILES_URL, {
-      method: "HEAD",
-      cache: "no-store",
-      signal: AbortSignal.timeout(2500),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
 }
 
 export function nycBuildingsVectorSourceSpec(): SourceSpecification & {
@@ -45,11 +32,4 @@ export function nycBuildingsVectorSourceSpec(): SourceSpecification & {
     promoteId: { [NYC_BUILDINGS_SOURCE_LAYER]: "bid" },
     attribution: "3D buildings: SkyInfoLine",
   };
-}
-
-export function usesNycBuildingTilesOnMap(
-  style: StyleSpecification | null | undefined,
-): boolean {
-  if (!style?.sources) return false;
-  return NYC_BUILDINGS_SOURCE in style.sources;
 }
