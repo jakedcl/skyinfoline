@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { catalogFiles } from "./catalog-files";
 import {
   designationsFor, fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
@@ -98,19 +97,7 @@ export type AtlasPointsPayload = {
   points: AtlasPoint[];
 };
 
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-function loadArchitectAliases(): Map<string, string> {
-  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
-  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
-  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: { alias: string; canonical: string }[] };
-  const map = new Map<string, string>();
-  for (const { alias, canonical } of json.entries) map.set(keyOf(alias), canonical);
-  return map;
-}
-
-const architectAliases = loadArchitectAliases();
+const architectAliases = catalogFiles.loadArchitectAliases();
 
 function resolveArchitectName(name: string) {
   return architectAliases.get(keyOf(name)) ?? name;

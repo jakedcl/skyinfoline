@@ -1,12 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { catalogFiles } from "./catalog-files";
 
 // Public-record facts attached to buildings (landmark status, tax-lot facts, style, ...). Written at build time
 // from the database (scripts/pull-catalog.mjs); absent in local builds from the committed files.
 export type OfficialFact = { field: string; source: string; scope: string; value: unknown };
 
-const file = path.join(process.cwd(), ".catalog", "official-facts.json");
-const byBuilding: Record<string, OfficialFact[]> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+const byBuilding = catalogFiles.readSnapshotJson<Record<string, OfficialFact[]>>("official-facts.json", {});
 
 export const officialFactsFor = (id: string): OfficialFact[] => byBuilding[id] ?? [];
 

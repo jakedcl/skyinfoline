@@ -2,7 +2,7 @@
 
 How the live site on `main` is wired. Every diagram node is a file in this repo. Every arrow is an import, a dynamic import, or a `fetch` of a named route.
 
-The running site reads catalog files. It does not query Neon. `scripts/pull-catalog.mjs` runs before `next build` (`prebuild` in `package.json`). When `CATALOG_DATABASE_URL` is set, that script writes a snapshot to `.catalog/`. Local builds without that variable read `catalog/*.jsonl`. `src/lib/catalog.ts` picks `.catalog` when `.catalog/buildings.jsonl` exists, otherwise `catalog`.
+The running site reads catalog files. It does not query Neon. `scripts/pull-catalog.mjs` runs before `next build` (`prebuild` in `package.json`). When `CATALOG_DATABASE_URL` is set, that script writes a snapshot to `.catalog/`. Local builds without that variable read `catalog/*.jsonl`. `src/lib/catalog-files.ts` picks `.catalog` when `.catalog/buildings.jsonl` exists, otherwise `catalog`.
 
 ## Diagrams
 
@@ -38,6 +38,8 @@ flowchart TB
 
   subgraph loaders["Data loaders"]
     catalogTs["src/lib/catalog.ts"]
+    catalogFiles["src/lib/catalog-files.ts"]
+    atlasPublic["src/lib/atlas-public.ts"]
     atlasTs["src/lib/atlas.ts"]
     officialFacts["src/lib/official-facts.ts"]
     atlasOutlines["src/lib/atlas-outlines.ts"]
@@ -75,13 +77,20 @@ flowchart TB
   districtPage --> districtTs
   skylinePage --> catalogTs
   sourcesPage --> catalogTs
+  sourcesPage --> catalogFiles
 
-  pointsRoute --> atlasTs
-  searchRoute --> atlasTs
+  pointsRoute --> atlasPublic
+  searchRoute --> atlasPublic
+  atlasPublic --> atlasTs
   outlinesRoute --> atlasOutlines
   selectionRoute --> selectionDetail
 
   atlasTs --> catalogTs
+  atlasTs --> catalogFiles
+  catalogTs --> catalogFiles
+  officialFacts --> catalogFiles
+  buildingReference --> catalogFiles
+  catalogFiles --> vocabNormalize
   atlasTs --> officialFacts
   atlasTs --> vocabNormalize
   catalogTs --> officialFacts
@@ -141,7 +150,6 @@ flowchart LR
   playMap --> clientData
   playMap -->|"fetch /data/selection"| selectionRoute
   clientData -->|"fetch /data/points.json"| pointsRoute
-  clientData -->|"fetch /data/outlines.json"| outlinesRoute
   layoutTs --> provider
   provider --> palette
   palette -->|"fetch /data/search.json"| searchRoute
@@ -150,7 +158,7 @@ flowchart LR
   playMap --> selectionUrl
 ```
 
-`src/app/page.tsx` also preloads `/data/points.json` with a `<link rel="preload">`. `loadAtlasOutlines` in `src/lib/atlas-client-data.ts` is the only caller of `/data/outlines.json`, and nothing on the site currently calls `loadAtlasOutlines`. The selection route is fetched by `src/components/play/play-map.tsx`. `src/components/play/building-card.tsx` and `src/components/play/then-now.tsx` import types from `src/lib/atlas-selection-detail.ts`.
+`src/app/page.tsx` also preloads `/data/points.json` with a `<link rel="preload">`. `/data/outlines.json` remains available, but the old browser loader was removed in #95; no live client currently fetches it. The selection route is fetched by `src/components/play/play-map.tsx`. `src/components/play/building-card.tsx` and `src/components/play/then-now.tsx` import types from `src/lib/atlas-selection-detail.ts`.
 
 Search hits use `src/lib/atlas-selection-url.ts` to build a `/` URL. When the home map is on screen, `play-map.tsx` registers a map target on the search provider so a hit can select the building without a navigation.
 
@@ -165,6 +173,7 @@ flowchart TB
     playCallouts["src/lib/play-callouts.ts"]
     playTime["src/lib/play-time.ts"]
     towerShapes["src/lib/tower-shapes.ts"]
+    shapeLinks["src/lib/shape-links.ts"]
     nycTiles["src/lib/nyc-buildings-tiles.ts"]
     atlasRaster["src/lib/atlas-raster.ts"]
     buildingCard["src/components/play/building-card.tsx"]
@@ -192,6 +201,7 @@ flowchart TB
   playMap --> playCallouts
   playMap --> playTime
   playMap --> towerShapes
+  towerShapes --> shapeLinks
   playMap --> nycTiles
   playMap --> warmup
   playMap --> buildingCard
@@ -349,9 +359,11 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 
 | File | Role |
 | --- | --- |
-| `src/lib/catalog.ts` | Reads the catalog files and decides which buildings are public |
+| `src/lib/catalog-files.ts` | Resolves and reads JSONL tables, alias files and optional snapshot JSON |
+| `src/lib/catalog.ts` | Reads the catalog tables and decides which buildings are public |
 | `src/lib/atlas.ts` | Builds map points and the search index |
-| `src/lib/official-facts.ts` | Reads `.catalog/official-facts.json` when a database snapshot is present |
+| `src/lib/atlas-public.ts` | Compacts points/search payloads without changing search behavior |
+| `src/lib/official-facts.ts` | Reads optional `.catalog/official-facts.json` via the shared file reader |
 | `src/lib/atlas-outlines.ts` | Builds `/data/outlines.json` |
 | `src/lib/atlas-selection-detail.ts` | Builds `/data/selection` |
 | `src/lib/atlas-reference.ts` | Architect, style, and era indexes |
@@ -359,7 +371,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/buildings-index.ts` | `/buildings` filters, sort, and paging |
 | `src/lib/building-reference.ts` | Building page model |
 | `src/lib/atlas-home-data.ts` | Home camera and the no-JavaScript fallback list |
-| `src/lib/atlas-client-data.ts` | Browser fetches of `/data/points.json` and `/data/outlines.json` |
+| `src/lib/atlas-client-data.ts` | Browser fetch and hydration of `/data/points.json` |
 | `src/lib/district.ts` | Lower Manhattan district buildings and shapes |
 | `src/lib/vocab-normalize.ts` | Shared name keys for architects and styles |
 
@@ -373,13 +385,6 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/db-migrate.mjs`, `scripts/load-catalog-db.mjs`, `scripts/check-db.mjs`, `scripts/db-status.mjs`, `scripts/db-export.mjs` | Database migrate, load, check, status, export |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |
 
-## Unused on the live site
+## Test-only helpers
 
-These files are in the tree. No page or live component imports them.
-
-| File | Who imports it |
-| --- | --- |
-| `src/lib/legacy-openmaptiles-basemap-selection.ts` | `src/lib/atlas.check.ts` |
-| `src/lib/nyc-buildings-selection.ts` | `src/lib/atlas.check.ts` |
-| `src/lib/atlas-map-footprints.ts` | `src/lib/atlas.check.ts` and `legacy-openmaptiles-basemap-selection.ts` |
-| `src/lib/atlas-columns.ts` | nothing |
+`src/lib/atlas-filter-map.ts` and `src/lib/atlas-filter-facets.ts` are exercised by `atlas.check.ts` but have no current live page or component callers. PR #95 removed the old atlas footprint, columns, and map-selection modules. The two client payloads were compacted in #94; the Leaflet CSS is loaded with the fallback.

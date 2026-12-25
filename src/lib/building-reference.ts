@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { catalogFiles } from "./catalog-files";
 import {
   citationsFor, getBuilding, getBuildingPhotos, getLocation, getStatusEvents, publicBuildings, sourceLink,
   uniqueReferences,
@@ -155,21 +154,7 @@ function styleNameForKey(key: string, record: Building): string {
   return atlasSearch().styles.find((item) => item.key === key)?.name ?? key;
 }
 
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-type ArchitectAliasEntry = { alias: string; canonical: string };
-
-function loadArchitectAliases(): { byAliasKey: Map<string, string>; entries: ArchitectAliasEntry[] } {
-  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
-  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
-  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: ArchitectAliasEntry[] };
-  const byAliasKey = new Map<string, string>();
-  for (const { alias, canonical } of json.entries) byAliasKey.set(keyOf(alias), canonical);
-  return { byAliasKey, entries: json.entries };
-}
-
-const { byAliasKey: architectAliasMap } = loadArchitectAliases();
+const architectAliasMap = catalogFiles.loadArchitectAliases();
 
 function creditCountsAsArchitect(role: string | null) {
   if (!role) return true;
