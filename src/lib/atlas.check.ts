@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { createCatalogFiles } from "./catalog-files";
 import { createExpression } from "@maplibre/maplibre-gl-style-spec";
@@ -55,6 +57,100 @@ describe("catalog file resolution", () => {
     assert.deepEqual(withAliases.readSnapshotJson("official-facts.json", {}), { building: [] });
     write(".catalog/official-facts.json", "malformed");
     assert.throws(() => withAliases.readSnapshotJson("official-facts.json", {}), SyntaxError);
+  });
+});
+
+describe("vocabulary behavior before deduplication", () => {
+  it("preserves the map, article, and selection vocabulary for 20 representative buildings", (t) => {
+    const ids = [
+      "nyc-fbb654a9-9f3e-56b1-aa7c-dc8dbfd1f882",
+      "nyc-8bcd94ef-7bcc-5972-8484-5f52566418b3",
+      "nyc-23c7eff9-7474-5892-834f-e201879564c9",
+      "nyc-c27b44b2-bf54-54cd-a656-1957e41478a3",
+      "nyc-f1cfb65c-4ccb-5db3-b1f4-ffb0dd1c49bc",
+      "nyc-b9f1c83e-6da9-5990-ba37-4ed15e34a5f3",
+      "nyc-01d05088-1b3b-57bd-8c8f-9d5a98c3bb03",
+      "nyc-c7c0906c-fe3e-5026-8865-c9f2c907035b",
+      "nyc-6d3510f8-bc6b-50fc-afad-c2ed8397c80c",
+      "nyc-120c7527-c0ea-5c68-923d-dfcc917b37a0",
+      "nyc-af82904f-4fa3-527d-ab6d-92b4c21c6fcf",
+      "nyc-bb1f3871-715b-5478-a257-3b64a30d5582",
+      "nyc-59d3b601-416b-563b-b6c0-54015bd3cb09",
+      "nyc-6ad153de-b9b8-505d-8a96-9fa53a8e3f72",
+      "nyc-c25c78df-3580-5306-9b30-7aa0ef7b1e6d",
+      "nyc-d0dad60b-6781-56f6-9129-58f2e8a07612",
+      "nyc-ea366c59-0efb-5d91-b792-c83e5fae7a8f",
+      "nyc-1be1149f-79eb-50cf-8bed-ad59bcbbbe52",
+      "nyc-831735d4-56e2-5bd0-b823-3e4707ebde07",
+      "nyc-bea35de1-49c7-5ed9-b838-142d248f2b37",
+    ];
+    // Use only the committed export, with two synthetic LPC-only style records.
+    // The isolated directory avoids changing any real catalog or snapshot.
+    const fixture = mkdtempSync(path.join(tmpdir(), "skyinfoline-vocab-"));
+    t.after(() => rmSync(fixture, { recursive: true, force: true }));
+    symlinkSync(path.resolve("catalog"), path.join(fixture, "catalog"), "junction");
+    mkdirSync(path.join(fixture, ".catalog"));
+    writeFileSync(path.join(fixture, ".catalog", "official-facts.json"), JSON.stringify({
+      [ids[18]]: [
+        { field: "style", source: "lpc_buildings", scope: "building", value: "Art Deco / Gothic Revival" },
+        { field: "architect_as_recorded", source: "lpc_buildings", scope: "building", value: "Cass W. Gilbert; Raymond M. Hood" },
+      ],
+      [ids[19]]: [{ field: "style", source: "lpc_buildings", scope: "building", value: "Beaux-Arts" }],
+    }));
+    const script = `
+const path = require("node:path");
+const root = process.argv[1];
+const load = file => require(path.join(root, file + ".ts"));
+const { atlasPoints } = load("atlas");
+const { buildBuildingReference, architectIndexPath, styleIndexPath } = load("building-reference");
+const { buildAtlasSelectionDetail } = load("atlas-selection-detail");
+const points = new Map(atlasPoints().points.map(p => [p.id, p]));
+const result = JSON.parse(process.argv[2]).map(id => {
+  const p = points.get(id);
+  const r = buildBuildingReference(id);
+  const s = buildAtlasSelectionDetail(id);
+  return [p.name, p.architectKey, p.architectKeys.join("|"), p.styleKeys.join("|"),
+    r.architectKey, r.styleKeys.join("|"), r.primaryStyle?.styleKey ?? null,
+    s.architectSlug, s.styleSlug, r.architectKey ? architectIndexPath(r.architectKey) : null];
+});
+console.log(JSON.stringify(result));`;
+    const loader = createRequire(path.resolve("package.json")).resolve("tsx");
+    const run = spawnSync(process.execPath, ["--import", loader, "-e", script, path.resolve("src/lib"), JSON.stringify(ids)], {
+      cwd: fixture, encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr || run.error?.message);
+    // Name, map primary architect key, map architect keys, map styles, article
+    // architect key, article styles, article catalog-only primary style,
+    // selection architect/style slugs, and article architect link (in that order).
+    const expected = [
+      ["Engine Company/Squad 41", "alexander h stevens", "alexander h stevens", "renaissance revival", "alexander stevens", "renaissance revival", "renaissance revival", null, "renaissance-revival", "/architects/alexander-stevens"],
+      ["West 261st Street", null, "", "gothic revival|italianate", "thomas l smith", "gothic revival|italianate", "gothic revival", null, "gothic-revival", "/architects/thomas-l-smith"],
+      ["Emmanuel Baptist Church", "francis h kimball", "francis h kimball", "neo french gothic", "francis kimball", "neo french gothic", "neo french gothic", null, "neo-french-gothic", "/architects/francis-kimball"],
+      ["Lincoln Club", "rudolph l daus", "rudolph l daus", "queen anne|french renaissance", "rudolphe l daus", "queen anne|french renaissance", "queen anne", null, "queen-anne", "/architects/rudolphe-l-daus"],
+      ["National Title Guaranty Company", "corbett harrison and macmurray", "corbett harrison and macmurray|raw:corbett harrison and macmurray rene chamellan sculptor|rene chambellan", "art deco", "corbett harrison and macmurray", "art deco", "art deco", "corbett-harrison-and-macmurray", "art-deco", "/architects/corbett-harrison-and-macmurray"],
+      ["New York and New Jersey Telephone and Telegraph Building", "rudolph l daus", "rudolph l daus", "beaux arts", "rudolphe l daus", "beaux arts", "beaux arts", null, "beaux-arts", "/architects/rudolphe-l-daus"],
+      ["103 Riverside Drive House", "clarence true", "clarence true", "elizabethan revival", "clarence f true", "elizabethan revival", "elizabethan revival", null, "elizabethan-revival", "/architects/clarence-f-true"],
+      ["173 East 73rd Street Building", "hobart a walker", "hobart a walker", "romanesque revival", "hobart h walker", "romanesque revival", "romanesque revival", null, "romanesque-revival", "/architects/hobart-h-walker"],
+      ["Beaux-Arts Apartments", "raymond hood", "raymond hood", "international style|art moderne", "raymond m hood", "international style|art moderne", "international style", null, "international-style", "/architects/raymond-m-hood"],
+      ["Gay Activists Alliance Firehouse (former Engine Company No. 13)", "napoleon le brun and sons", "napoleon le brun and sons", "neo grec|queen anne", "napoleon le brun and son", "neo grec|queen anne", "neo grec", null, "neo-grec", "/architects/napoleon-le-brun-and-son"],
+      ["Gould Memorial Library", "mckim mead and white", "mckim mead and white|stanford white", "eclectic roman|classical", "mckim mead and white", "eclectic roman|classical", "eclectic roman", "mckim-mead-and-white", "eclectic-roman", "/architects/mckim-mead-and-white"],
+      ["Brooklyn Public Library, Central Building", "alfred morton githens", "alfred morton githens|raw:alfred morton githens francis keally|francis keally", "modern classical|art deco", "alfred morton githens", "modern classical|art deco", "modern classical", "alfred-morton-githens", "modern-classical", "/architects/alfred-morton-githens"],
+      ["McCarren Play Center", "aymar embury ii", "aymar embury ii|raw:aymar embury ii joseph l hautman henry ahrens g clarke|g clarke|henry ahrens|joseph l hautman", "art moderne|modern classical", "aymar embury ii", "art moderne|modern classical", "art moderne", "aymar-embury-ii", "art-moderne", "/architects/aymar-embury-ii"],
+      ["Aeolian Building", "warren and wetmore", "warren and wetmore|raw:warren and wetmore arch james baird construction co bldr", "neoclassical|french renaissance", "warren and wetmore", "neoclassical|french renaissance", "neoclassical", "warren-and-wetmore", "neoclassical", "/architects/warren-and-wetmore"],
+      ["Cathedral Church of St. John the Divine", "heins and lafarge", "heins and lafarge|ralph adams cram", "gothic|byzanitne|gothic revival", "heins and lafarge", "gothic|byzanitne|gothic revival", "gothic", "heins-and-lafarge", "gothic", "/architects/heins-and-lafarge"],
+      ["Church Missions House / now Protestant Welfare Agencies Building", "robert williams gibson", "edward j neville stent|robert williams gibson|raw:robert williams gibson edward j neville stent", "medieval town hall|renaissance", "robert williams gibson", "medieval town hall|renaissance", "medieval town hall", "robert-williams-gibson", "medieval-town-hall", "/architects/robert-williams-gibson"],
+      ["Fred F. French Building", "h douglas ives", "h douglas ives|raw:h douglas ives sloan and robertson|sloan and robertson", "art deco|near eastern", "h douglas ives", "art deco|near eastern", "art deco", "h-douglas-ives", "art-deco", "/architects/h-douglas-ives"],
+      ["Manhattan Company Building", "h craig severance", "h craig severance|raw:h craig severance yasuo matsui shreve and lamb|shreve and lamb|yasuo matsui", "art deco|modernized french gothic", "h craig severance", "art deco|modernized french gothic", "art deco", "h-craig-severance", "art-deco", "/architects/h-craig-severance"],
+      ["1771-1777 Andrews Avenue South", "cass gilbert", "cass gilbert|raymond hood", "art deco|gothic revival", "cass w gilbert", "art deco|gothic revival", null, null, null, "/architects/cass-w-gilbert"],
+      ["1 WEST KINGSBRIDGE RD", null, "", "beaux arts", null, "beaux arts", null, null, "beaux-arts", null],
+    ];
+    assert.deepEqual(JSON.parse(run.stdout), expected);
+  });
+
+  it("preserves the article's trimmed route links", async () => {
+    const { architectIndexPath, styleIndexPath } = await import("./building-reference");
+    assert.equal(architectIndexPath("  cass   gilbert "), "/architects/cass-gilbert");
+    assert.equal(styleIndexPath("  art   deco "), "/styles/art-deco");
   });
 });
 

@@ -51,6 +51,9 @@ flowchart TB
     districtTs["src/lib/district.ts"]
     atlasHomeData["src/lib/atlas-home-data.ts"]
     vocabNormalize["src/lib/vocab-normalize.ts"]
+    atlasVocabulary["src/lib/atlas-vocabulary.ts"]
+    atlasSlugs["src/lib/atlas-slugs.ts"]
+    atlasFilters["src/lib/atlas-filters.ts"]
   end
 
   homePage --> atlasTs
@@ -86,11 +89,21 @@ flowchart TB
   selectionRoute --> selectionDetail
 
   atlasTs --> catalogTs
-  atlasTs --> catalogFiles
+  atlasTs --> atlasVocabulary
   catalogTs --> catalogFiles
   officialFacts --> catalogFiles
-  buildingReference --> catalogFiles
+  buildingReference --> atlasVocabulary
   catalogFiles --> vocabNormalize
+  atlasVocabulary --> catalogFiles
+  atlasVocabulary --> officialFacts
+  atlasVocabulary --> vocabNormalize
+  atlasReference --> atlasSlugs
+  atlasFilters --> atlasSlugs
+  buildingReference --> atlasSlugs
+  buildingsIndex --> atlasSlugs
+  selectionDetail --> atlasSlugs
+  selectionDetail --> atlasVocabulary
+  homePage --> atlasSlugs
   atlasTs --> officialFacts
   atlasTs --> vocabNormalize
   catalogTs --> officialFacts
@@ -373,7 +386,9 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/atlas-home-data.ts` | Home camera and the no-JavaScript fallback list |
 | `src/lib/atlas-client-data.ts` | Browser fetch and hydration of `/data/points.json` |
 | `src/lib/district.ts` | Lower Manhattan district buildings and shapes |
-| `src/lib/vocab-normalize.ts` | Shared name keys for architects and styles |
+| `src/lib/vocab-normalize.ts` | Shared name keys and credit parsers |
+| `src/lib/atlas-vocabulary.ts` | Server-side alias resolution and style keys, including the catalog-only chronology mode |
+| `src/lib/atlas-slugs.ts` | Shared URL slug conversion, retaining the article-specific trim mode |
 
 ### Scripts
 

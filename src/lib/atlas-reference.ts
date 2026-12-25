@@ -1,17 +1,10 @@
+import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
 import { atlasDerived, atlasSearch } from "./atlas";
 import { getBuilding, getBuildingPhotos } from "./catalog";
 import { officialFactsFor } from "./official-facts";
 import { eraNames, showDate } from "./presentation";
 import type { Building } from "./types";
 import { parseStyles } from "./vocab-normalize";
-
-export function atlasSlugFromKey(key: string) {
-  return key.replace(/\s+/g, "-");
-}
-
-export function atlasKeyFromSlug(slug: string) {
-  return slug.replace(/-/g, " ");
-}
 
 export const ERA_ORDER = Object.keys(eraNames);
 
