@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "atlas:check": "tsx --test src/lib/atlas.check.ts src/lib/atlas.search.check.ts",
+    "atlas:check": "tsx --test src/lib/atlas.check.ts src/lib/atlas.search.check.ts src/lib/skyline-view.check.ts",
     "check": "npm run lint && npm run typecheck && npm run atlas:check && npm run build",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:load": "node scripts/load-catalog-db.mjs",

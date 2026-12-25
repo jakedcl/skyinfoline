@@ -15,6 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/types",
     "/lower-manhattan-3d",
     "/skyline",
+    "/skyline-view",
     "/sources",
     "/privacy",
     "/accessibility",
