@@ -1,6 +1,5 @@
 import { towerPoint } from "./tower-shapes";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { catalogFiles } from "./catalog-files";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, historicDistrict, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
@@ -8,15 +7,6 @@ import { fuzzyMatch, normalize, normalizeAddress, wordStartMatch } from "./searc
 import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
-
-// Where the data comes from: the snapshot pulled from the database at build time (.catalog/, see
-// scripts/pull-catalog.mjs) when there is one, otherwise the committed files in catalog/.
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-function readRows<T>(file: string): T[] {
-  const text = readFileSync(path.join(process.cwd(), dataDir, file), "utf8");
-  return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as T);
-}
 
 function indexBy<T>(items: T[], key: (item: T) => string) {
   const grouped = new Map<string, T[]>();
@@ -30,11 +20,11 @@ function indexBy<T>(items: T[], key: (item: T) => string) {
 }
 
 const heldIdentityFlags = new Set(["possible_overlapping_lpc_identity", "lpc_action_scope_unresolved"]);
-const catalog = readRows<Building>("buildings.jsonl");
-const context = readRows<Building>("context-entities.jsonl");
-const sources = new Map(readRows<Source>("source-registry.jsonl").map((source) => [source.source_id, source]));
-const statusHistory = indexBy(readRows<StatusEvent>("status-history.jsonl"), (event) => event.entity_id);
-const buildingPhotos = indexBy(readRows<BuildingPhoto>("building-photos.jsonl"), (photo) => photo.entity_id);
+const catalog = catalogFiles.readRows<Building>("buildings.jsonl");
+const context = catalogFiles.readRows<Building>("context-entities.jsonl");
+const sources = new Map(catalogFiles.readRows<Source>("source-registry.jsonl").map((source) => [source.source_id, source]));
+const statusHistory = indexBy(catalogFiles.readRows<StatusEvent>("status-history.jsonl"), (event) => event.entity_id);
+const buildingPhotos = indexBy(catalogFiles.readRows<BuildingPhoto>("building-photos.jsonl"), (photo) => photo.entity_id);
 let outlineIndex: Map<string, CatalogGeometry[]> | undefined;
 
 const listedBuildings = catalog.filter((record) =>
@@ -264,7 +254,7 @@ export function markersFor(records: Building[]): CatalogMarkers {
 }
 
 function shapesFor(id: string) {
-  outlineIndex ??= indexBy(readRows<CatalogGeometry>("building-geometry.jsonl"), (shape) => shape.entity_id);
+  outlineIndex ??= indexBy(catalogFiles.readRows<CatalogGeometry>("building-geometry.jsonl"), (shape) => shape.entity_id);
   const shapes = outlineIndex.get(id)?.filter((item) => item.role === "mapped_outline") ?? [];
   const current = shapes.filter((item) => item.condition === "current_source");
   return current.length ? current : shapes;
@@ -334,7 +324,7 @@ export function uniqueReferences(evidence: Evidence[]) {
   return [...links.values()];
 }
 
-const viewpoints = readRows<Viewpoint>("viewpoints.jsonl");
+const viewpoints = catalogFiles.readRows<Viewpoint>("viewpoints.jsonl");
 
 for (const viewpoint of viewpoints) {
   for (const observation of viewpoint.observations) {

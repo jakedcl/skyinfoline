@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createCatalogFiles } from "./catalog-files";
 import { createExpression } from "@maplibre/maplibre-gl-style-spec";
 import { BROOKLYN_TOWER, catalogIdExpression, mapFeatureId } from "./tower-shapes";
 import { shapeLinks } from "./shape-links";
@@ -13,6 +17,46 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 const WOOLWORTH = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
 const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
+
+describe("catalog file resolution", () => {
+  it("keeps snapshot-required rows, alias fallback, and snapshot-only optional files separate", (t) => {
+    const root = mkdtempSync(path.join(tmpdir(), "skyinfoline-catalog-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const write = (file: string, content: string) => writeFileSync(path.join(root, file), content);
+    mkdirSync(path.join(root, "catalog"));
+    mkdirSync(path.join(root, ".catalog"));
+    write("catalog/buildings.jsonl", '{"id":"committed"}\n\n');
+    write("catalog/architect-aliases.json", JSON.stringify({ entries: [
+      { alias: "Cass W. Gilbert", canonical: "Cass Gilbert" },
+    ] }));
+    write("catalog/official-facts.json", '{"wrong":true}');
+    const local = createCatalogFiles(root);
+    assert.deepEqual(local.readRows("buildings.jsonl"), [{ id: "committed" }]);
+    assert.deepEqual(local.readSnapshotJson("official-facts.json", {}), {});
+    assert.equal(local.loadArchitectAliases().get("cass w gilbert"), "Cass Gilbert");
+
+    write(".catalog/source-freshness.json", '["snapshot-only"]');
+    assert.deepEqual(local.readSnapshotJson("source-freshness.json", []), ["snapshot-only"]);
+
+    write(".catalog/buildings.jsonl", '{"id":"snapshot"}\n');
+    const snapshot = createCatalogFiles(root);
+    assert.deepEqual(snapshot.readRows("buildings.jsonl"), [{ id: "snapshot" }]);
+    assert.throws(() => snapshot.readRows("source-registry.jsonl"), { code: "ENOENT" });
+    assert.equal(snapshot.loadArchitectAliases().get("cass w gilbert"), "Cass Gilbert");
+    assert.strictEqual(snapshot.loadArchitectAliases(), snapshot.loadArchitectAliases());
+
+    write(".catalog/architect-aliases.json", JSON.stringify({ entries: [
+      { alias: "Cass W. Gilbert", canonical: "Snapshot canonical" },
+      { alias: "Cass W Gilbert", canonical: "Last entry wins" },
+    ] }));
+    const withAliases = createCatalogFiles(root);
+    assert.equal(withAliases.loadArchitectAliases().get("cass w gilbert"), "Last entry wins");
+    write(".catalog/official-facts.json", '{"building":[]}');
+    assert.deepEqual(withAliases.readSnapshotJson("official-facts.json", {}), { building: [] });
+    write(".catalog/official-facts.json", "malformed");
+    assert.throws(() => withAliases.readSnapshotJson("official-facts.json", {}), SyntaxError);
+  });
+});
 
 describe("atlas data layer", () => {
   it("nearest neighbors omit self and Woolworth–Transportation is about 67 m", () => {

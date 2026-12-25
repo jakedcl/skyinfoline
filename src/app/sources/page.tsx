@@ -1,14 +1,11 @@
 import { sourceRegistryWithCounts } from "@/lib/catalog";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { catalogFiles } from "@/lib/catalog-files";
 import { dataSources } from "@/lib/data-sources";
 
 type Freshness = { source: string; source_updated_at: string | null; refreshed_at: string };
 // Written at build time from our load history; absent in local builds from the committed files.
 function loadFreshness(): Map<string, Freshness> {
-  const file = path.join(process.cwd(), ".catalog", "source-freshness.json");
-  if (!existsSync(file)) return new Map();
-  return new Map((JSON.parse(readFileSync(file, "utf8")) as Freshness[]).map((row) => [row.source, row]));
+  return new Map(catalogFiles.readSnapshotJson<Freshness[]>("source-freshness.json", []).map((row) => [row.source, row]));
 }
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 import { pageMetadata } from "@/lib/site-metadata";
