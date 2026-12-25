@@ -84,7 +84,10 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     }
     return chosen;
   }, [inDirection, anchors, anchorId]);
-  const anchorOptions = useMemo(() => targets.filter(target => Math.abs(angleDifference(target.bearing, bearing)) <= Math.max(fov, 75)), [targets, bearing, fov]);
+  // A bad compass guess must not prevent someone from picking the tower they can see.
+  const anchorOptions = useMemo(() => [...targets].sort((a, b) =>
+    Math.abs(angleDifference(a.bearing, bearing)) - Math.abs(angleDifference(b.bearing, bearing)) || b.fame - a.fame,
+  ).slice(0, 150), [targets, bearing]);
   const selectedAnchor = targets.find(target => target.id === anchorId);
 
   useEffect(() => { viewRef.current = view; }, [view]);
@@ -276,7 +279,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
           <div className="sv-align-controls">
             {mode === "camera" ? <>
               <label>Align a building
-                <select value={anchorId} onChange={event => setAnchorId(event.target.value)}><option value="">Choose a recognizable tower…</option>{anchorOptions.slice(0, 100).map(target => <option key={target.id} value={target.id}>{target.name} · {(target.distance / 1000).toFixed(1)} km</option>)}</select>
+                <select value={anchorId} onChange={event => setAnchorId(event.target.value)}><option value="">Choose a recognizable tower…</option>{anchorOptions.map(target => <option key={target.id} value={target.id}>{target.name} · {(target.distance / 1000).toFixed(1)} km</option>)}</select>
               </label>
               <span>{anchors.length ? `${anchors.length} alignment ${anchors.length === 1 ? "point" : "points"} set. ${anchors.length === 1 ? "Choose a second tower to refine framing." : "Labels are aligned to both."}` : "Choose a tower, then tap it in the camera image."}</span>
               {anchors.length > 0 && <button type="button" className="sv-reset" onClick={() => setAnchors([])}><RotateCcw size={16} /> Reset</button>}
