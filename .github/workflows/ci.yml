@@ -24,4 +24,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run atlas:check
       - run: npm run build
