@@ -4,7 +4,9 @@ import {
 import { atlasDerived, atlasSearch, distanceMeters } from "./atlas";
 import { officialFactsFor } from "./official-facts";
 import { displayAddress, eraNames, humanize, showDate } from "./presentation";
-import { atlasSlugFromKey, resolveStyle } from "./atlas-reference";
+import { resolveStyle } from "./atlas-reference";
+import { atlasSlugFromKey } from "./atlas-slugs";
+import { styleKeysFor } from "./atlas-vocabulary";
 import { catalogOutlineGeometryFor } from "./atlas-outlines";
 import type { Building, BuildingPhoto } from "./types";
 import type { MultiPolygon, Polygon } from "geojson";
@@ -172,24 +174,6 @@ function listRow(id: string, origin?: { lat: number; lon: number }): SelectionLi
 function architectKeyFor(record: Building): string | null {
   const name = primaryArchitect(record);
   return name ? keyOf(name) : null;
-}
-
-function styleKeysFor(record: Building): string[] {
-  const keys = new Set<string>();
-  for (const raw of record.architecture?.styles ?? []) {
-    for (const style of parseStyles(raw)) {
-      const key = keyOf(style.name);
-      if (key) keys.add(key);
-    }
-  }
-  const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
-  if (typeof recorded === "string") {
-    for (const style of parseStyles(recorded)) {
-      const key = keyOf(style.name);
-      if (key) keys.add(key);
-    }
-  }
-  return [...keys];
 }
 
 export function buildAtlasSelectionDetail(id: string): AtlasSelectionDetail | null {

@@ -1,3 +1,4 @@
+import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
 import { typeGroup, typeGroups } from "./building-types";
 import type { AtlasPoint } from "./atlas";
 import { boroughs, eraNames, statusGroups } from "./presentation";
@@ -42,14 +43,6 @@ export const EMPTY_ATLAS_FILTERS: AtlasFilters = {
   status: "",
   designation: "",
 };
-
-export function atlasSlugFromKey(key: string) {
-  return key.replace(/\s+/g, "-");
-}
-
-export function atlasKeyFromSlug(slug: string) {
-  return slug.replace(/-/g, " ");
-}
 
 const STATUS_GROUP_KEYS = Object.keys(statusGroups) as (keyof typeof statusGroups)[];
 
