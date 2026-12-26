@@ -5,47 +5,28 @@ import { BuildingRow } from "@/components/building-row";
 import { MapPanel } from "@/components/map-panel";
 import { availableTypes, designationNames, markersFor, searchBuildings, searchResults } from "@/lib/catalog";
 import { boroughs, eraNames, explorePath, statusGroupNames } from "@/lib/presentation";
+import { encodeFilterQuery } from "@/lib/filter-query";
+import { readExploreFilters, readFilterParam } from "@/lib/catalog-filter-url";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata("/explore", "Explore the catalog", "Search and browse New York City buildings by name, address, borough, era, building type, or status.");
 
 type Params = Record<string, string | string[] | undefined>;
 
-function read(params: Params, key: string) {
-  const value = params[key];
-  return typeof value === "string" ? value.trim().slice(0, 160) : "";
-}
-
 const pageSize = 24;
 
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const borough = read(params, "borough");
-  const status = read(params, "status");
-  const era = read(params, "era");
-  const type = read(params, "type");
-  const designation = read(params, "designation");
-  const filters = {
-    q: read(params, "q"),
-    borough: boroughs.some((value) => value === borough) ? borough : "",
-    status: Object.hasOwn(statusGroupNames, status) ? status : "",
-    era: Object.hasOwn(eraNames, era) ? era : "",
-    type: availableTypes.includes(type) ? type : "",
-    designation: Object.hasOwn(designationNames, designation) ? designation : "",
-    match: read(params, "match") === "words" ? "words" : "",
-  };
-  const view = read(params, "view") === "map" ? "map" : "";
+  const read = (key: string) => readFilterParam(params, key, 160);
+  const filters = readExploreFilters(params, availableTypes);
+  const view = read("view") === "map" ? "map" : "";
   if (view) {
-    const next = new URLSearchParams();
-    for (const [key, value] of Object.entries(filters)) {
-      if (value) next.set(key, value);
-    }
-    const query = next.toString();
+    const query = encodeFilterQuery(filters);
     redirect("/" + (query ? `?${query}` : ""));
   }
   const matches = searchBuildings(filters);
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
-  const requestedPage = Number(read(params, "page"));
+  const requestedPage = Number(read("page"));
   const page = Number.isSafeInteger(requestedPage) ? Math.min(pages, Math.max(1, requestedPage)) : 1;
   const localPath = explorePath({ ...filters, view, page: page > 1 && !view ? String(page) : "" });
   const markers = view ? markersFor(matches.map(({ record }) => record)) : null;

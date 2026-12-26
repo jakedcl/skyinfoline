@@ -1,3 +1,4 @@
+import { encodeFilterQuery } from "./filter-query";
 import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
 import { atlasDerived, atlasSearch } from "./atlas";
 import { getBuilding, getBuildingPhotos } from "./catalog";
@@ -21,11 +22,7 @@ export function stylePath(slug: string) {
 }
 
 export function mapHomePath(filters: Record<string, string>) {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
-    if (value) params.set(key, value);
-  }
-  const query = params.toString();
+  const query = encodeFilterQuery(filters);
   return query ? `/?${query}` : "/";
 }
 

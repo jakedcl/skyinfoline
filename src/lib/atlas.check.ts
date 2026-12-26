@@ -352,3 +352,43 @@ describe("Homepage building callouts", () => {
     assert.deepEqual(placeCallouts(roofs, { ...space, bottom: 50 }, null, false), []);
   });
 });
+
+describe("Shared catalog filter URL dialects", () => {
+  it("retains the historical map aliases and distinct list URL meanings", async () => {
+    const { parseAtlasFilters, writeAtlasFilters, readListFilters, readExploreFilters, writeBuildingsMapFilters } = await import("./catalog-filter-url");
+    const raw = { q: " woolworth ", type: "Houses", district: "Test District", borough: "Manhattan",
+      status: "standing", era: "setback_and_art_deco", style: "art-deco", architect: "cass-gilbert", designation: "landmark", photo: "yes" };
+    const list = readListFilters(raw);
+    assert.deepEqual(list, { ...raw, q: "woolworth" });
+    const handoff = writeBuildingsMapFilters(list);
+    assert.equal(handoff, "q=woolworth&type=Houses&district=Test+District&borough=Manhattan&era=setback_and_art_deco&status=standing&lm=1&styleSlug=art-deco&arch=cass+gilbert&photo=1");
+    const map = parseAtlasFilters(new URLSearchParams(handoff));
+    assert.equal(map.styleSlug, "art-deco");
+    assert.equal(map.style, "");
+    assert.equal(map.arch, "cass gilbert");
+    assert.equal(map.landmark, true);
+    assert.equal(map.photo, true);
+    assert.deepEqual(parseAtlasFilters(new URLSearchParams("styleKey=art+deco&architect=cass-gilbert&photo=no&designation=nrhp")),
+      { ...parseAtlasFilters(new URLSearchParams()), style: "art deco", arch: "cass gilbert", photoNo: true, designation: "nrhp" });
+    const encoded = new URLSearchParams();
+    writeAtlasFilters(encoded, map);
+    assert.deepEqual(parseAtlasFilters(encoded), map);
+    const explore = readExploreFilters({ ...raw, match: "words" }, ["Houses"]);
+    assert.deepEqual(explore, { q: "woolworth", borough: "Manhattan", status: "standing",
+      era: "setback_and_art_deco", type: "Houses", designation: "landmark", match: "words" });
+    assert.equal(readExploreFilters({ type: "Houses" }, []).type, "");
+    assert.equal(readListFilters({ photo: "1", q: ["a", "b"] }).photo, "");
+    assert.equal(readListFilters({ q: ["a", "b"] }).q, "");
+    assert.equal(parseAtlasFilters(new URLSearchParams("borough=+Manhattan+")).borough, "");
+    assert.equal(readListFilters({ borough: " Manhattan " }).borough, "Manhattan");
+  });
+
+  it("retains substring and word-start search modes", async () => {
+    const { matchSearchText } = await import("./search-text");
+    assert.equal(matchSearchText("substring-words", "post", "apostle"), true);
+    assert.equal(matchSearchText("word-start", "post", "apostle"), false);
+    assert.equal(matchSearchText("substring-words", "building woolworth", "woolworth building"), true);
+    assert.equal(matchSearchText("word-start", "Wool Bldg", "Woolworth Building"), true);
+    assert.equal(matchSearchText("word-start", "unknown", "Woolworth Building"), false);
+  });
+});

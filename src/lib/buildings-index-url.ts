@@ -1,3 +1,6 @@
+import type { BuildingsIndexFilters } from "./catalog-filter-url";
+import { encodeFilterQuery } from "./filter-query";
+
 export type BuildingsIndexSort =
   | "famous"
   | "name"
@@ -8,18 +11,7 @@ export type BuildingsIndexSort =
   | "landmark"
   | "photos";
 
-export type BuildingsIndexFilters = {
-  q: string;
-  type: string;
-  district: string;
-  borough: string;
-  status: string;
-  era: string;
-  style: string;
-  architect: string;
-  designation: string;
-  photo: string;
-};
+export type { BuildingsIndexFilters } from "./catalog-filter-url";
 
 export const buildingsSortOptions: { value: BuildingsIndexSort; label: string }[] = [
   { value: "famous", label: "Best known" },
@@ -41,12 +33,7 @@ export type BuildingsIndexPathInput = BuildingsIndexFilters & {
 };
 
 export function buildingsIndexPath(filters: BuildingsIndexPathInput) {
-  const params = new URLSearchParams();
   const { page, ...rest } = filters;
-  for (const [key, value] of Object.entries(rest)) {
-    if (value) params.set(key, value);
-  }
-  if (page && page > 1) params.set("page", String(page));
-  const query = params.toString();
+  const query = encodeFilterQuery({ ...rest, page: page && page > 1 ? String(page) : "" });
   return query ? `/buildings?${query}` : "/buildings";
 }
