@@ -1,18 +1,18 @@
-import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
-import { typeGroup, typeGroups } from "./building-types";
+import { atlasSlugFromKey } from "./atlas-slugs";
+import { typeGroup } from "./building-types";
 import { designationsFor, designationNames, fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
   completionLabel,
   completionYear,
   landmarkNumber,
-  mapHomePath,
   primaryStyleLabel,
   recordedArchitect,
   roofHeightFeet,
 } from "./atlas-reference";
 import { atlasSearch, atlasPoints } from "./atlas";
 import { boroughs, eraNames, statusGroupNames, statusGroups } from "./presentation";
-import { normalize } from "./search-text";
+import { matchSearchText, normalize } from "./search-text";
+import { readListFilters, readFilterParam, writeBuildingsMapFilters } from "./catalog-filter-url";
 import { keyOf } from "./vocab-normalize";
 import type { Building } from "./types";
 import { historicDistrict, officialFactsFor } from "./official-facts";
@@ -87,7 +87,7 @@ function matchesFilters(row: BuildingsIndexRow, record: Building, filters: Build
     const text = [
       record.canonical_name, ...(record.aliases ?? []).map(alias => alias.name), ...(record.addresses ?? []).map(address => address.text),
     ].map(normalize).join(" ");
-    if (!query.split(" ").every(word => text.includes(word))) return false;
+    if (!matchSearchText("substring-words", query, text)) return false;
   }
   if (filters.type && filters.type !== row.type) return false;
   if (filters.district && filters.district !== row.district) return false;
@@ -158,20 +158,8 @@ export function buildingsIndexPath(filters: Parameters<typeof buildIndexPath>[0]
 }
 
 export function mapHomePathFromBuildingsFilters(filters: BuildingsIndexFilters) {
-  const params: Record<string, string> = {};
-  if (filters.q) params.q = filters.q;
-  if (filters.type) params.type = filters.type;
-  if (filters.district) params.district = filters.district;
-  if (filters.borough) params.borough = filters.borough;
-  if (filters.era) params.era = filters.era;
-  if (filters.status) params.status = filters.status;
-  if (filters.designation === "landmark") params.lm = "1";
-  else if (filters.designation) params.designation = filters.designation;
-  if (filters.style) params.styleSlug = filters.style;
-  if (filters.architect) params.arch = atlasKeyFromSlug(filters.architect);
-  if (filters.photo === "yes") params.photo = "1";
-  if (filters.photo === "no") params.photo = "0";
-  return mapHomePath(params);
+  const query = writeBuildingsMapFilters(filters);
+  return query ? `/?${query}` : "/";
 }
 
 function categoryOptions(active: BuildingsIndexFilters, key: "type" | "district") {
@@ -257,27 +245,13 @@ function styleIndexFacet(active: BuildingsIndexFilters) {
 }
 
 export function readBuildingsIndexParams(params: Record<string, string | string[] | undefined>) {
-  const read = (key: string) => {
-    const value = params[key];
-    return typeof value === "string" ? value.trim().slice(0, 120) : "";
-  };
+  const read = (key: string) => readFilterParam(params, key, 120);
   const sort = read("sort") as BuildingsIndexSort;
   const validSort = buildingsSortOptions.some((option) => option.value === sort) ? sort : "famous";
   const order: "asc" | "desc" = read("order") === "desc" || (validSort === "famous" && read("order") !== "asc") ? "desc" : "asc";
   const pageRaw = Number.parseInt(read("page"), 10);
   const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
-  const filters: BuildingsIndexFilters = {
-    q: read("q"),
-    type: typeGroups.includes(read("type")) ? read("type") : "",
-    district: read("district"),
-    borough: boroughs.some((b) => b === read("borough")) ? read("borough") : "",
-    status: Object.hasOwn(statusGroupNames, read("status")) ? read("status") : "",
-    era: Object.hasOwn(eraNames, read("era")) ? read("era") : "",
-    style: read("style"),
-    architect: read("architect"),
-    designation: Object.hasOwn(designationNames, read("designation")) ? read("designation") : "",
-    photo: read("photo") === "yes" || read("photo") === "no" ? read("photo") : "",
-  };
+  const filters = readListFilters(params);
   return { filters, sort: validSort, order, page };
 }
 

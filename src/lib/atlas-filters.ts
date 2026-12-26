@@ -1,78 +1,10 @@
-import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
-import { typeGroup, typeGroups } from "./building-types";
+import { atlasSlugFromKey } from "./atlas-slugs";
+import { typeGroup } from "./building-types";
 import type { AtlasPoint } from "./atlas";
-import { boroughs, eraNames, statusGroups } from "./presentation";
-import { normalize } from "./search-text";
+import { matchSearchText, normalize } from "./search-text";
+import type { AtlasFilters } from "./catalog-filter-url";
 
-export type AtlasFilters = {
-  borough: string;
-  type: string;
-  district: string;
-  era: string;
-  /** Facet style key (spaces), matches `point.styleKeys`. */
-  style: string;
-  /** Exact `architecture.styles` label (style reference pages). */
-  styleRec: string;
-  /** Hyphen slug of `primaryStyleKey` (buildings index). */
-  styleSlug: string;
-  arch: string;
-  landmark: boolean;
-  photo: boolean;
-  photoNo: boolean;
-  /** Buildings index text search (substring on name, aliases or address). */
-  q: string;
-  /** Buildings index status group key. */
-  status: keyof typeof statusGroups | "";
-  /** Historic district or NRHP (landmark uses `landmark`). */
-  designation: "district" | "nrhp" | "";
-};
-
-export const EMPTY_ATLAS_FILTERS: AtlasFilters = {
-  borough: "",
-  type: "",
-  district: "",
-  era: "",
-  style: "",
-  styleRec: "",
-  styleSlug: "",
-  arch: "",
-  landmark: false,
-  photo: false,
-  photoNo: false,
-  q: "",
-  status: "",
-  designation: "",
-};
-
-const STATUS_GROUP_KEYS = Object.keys(statusGroups) as (keyof typeof statusGroups)[];
-
-function readArchParam(params: URLSearchParams) {
-  const arch = params.get("arch")?.trim() ?? "";
-  if (arch) return arch.slice(0, 120);
-  const architectSlug = params.get("architect")?.trim() ?? "";
-  if (architectSlug) return atlasKeyFromSlug(architectSlug).slice(0, 120);
-  return "";
-}
-
-function readPhotoParams(params: URLSearchParams) {
-  const value = params.get("photo");
-  if (value === "1" || value === "yes") return { photo: true, photoNo: false };
-  if (value === "0" || value === "no") return { photo: false, photoNo: true };
-  return { photo: false, photoNo: false };
-}
-
-function readStatusParam(params: URLSearchParams): AtlasFilters["status"] {
-  const value = params.get("status") ?? "";
-  return STATUS_GROUP_KEYS.includes(value as keyof typeof statusGroups)
-    ? (value as keyof typeof statusGroups)
-    : "";
-}
-
-function readDesignationParam(params: URLSearchParams) {
-  const value = params.get("designation") ?? "";
-  if (value === "district" || value === "nrhp") return value;
-  return "" as const;
-}
+export { EMPTY_ATLAS_FILTERS, parseAtlasFilters, writeAtlasFilters, type AtlasFilters } from "./catalog-filter-url";
 
 export function filtersActive(filters: AtlasFilters) {
   return Boolean(
@@ -91,61 +23,12 @@ export function filtersActive(filters: AtlasFilters) {
   );
 }
 
-export function parseAtlasFilters(params: URLSearchParams): AtlasFilters {
-  const type = params.get("type") ?? "";
-  const borough = params.get("borough") ?? "";
-  const era = params.get("era") ?? "";
-  const style = params.get("style") ?? params.get("styleKey") ?? "";
-  const photo = readPhotoParams(params);
-  const rawDesignation = params.get("designation") ?? "";
-  const landmark = params.get("lm") === "1" || rawDesignation === "landmark";
-  return {
-    type: typeGroups.includes(type) ? type : "",
-    district: (params.get("district") ?? "").trim().slice(0, 120),
-    borough: boroughs.includes(borough as (typeof boroughs)[number]) ? borough : "",
-    era: Object.hasOwn(eraNames, era) ? era : "",
-    style: style.trim().slice(0, 120),
-    styleRec: (params.get("styleRec") ?? "").trim().slice(0, 120),
-    styleSlug: (params.get("styleSlug") ?? "").trim().slice(0, 120),
-    arch: readArchParam(params),
-    landmark,
-    photo: photo.photo,
-    photoNo: photo.photoNo,
-    q: (params.get("q") ?? "").trim().slice(0, 200),
-    status: readStatusParam(params),
-    designation: readDesignationParam(params),
-  };
-}
-
-export function writeAtlasFilters(params: URLSearchParams, filters: AtlasFilters) {
-  for (const key of [
-    "type", "district", "borough", "era", "style", "styleRec", "styleSlug", "arch", "lm", "photo",
-    "architect", "q", "status", "designation",
-  ]) {
-    params.delete(key);
-  }
-  if (filters.type) params.set("type", filters.type);
-  if (filters.district) params.set("district", filters.district);
-  if (filters.borough) params.set("borough", filters.borough);
-  if (filters.era) params.set("era", filters.era);
-  if (filters.style) params.set("style", filters.style);
-  if (filters.styleRec) params.set("styleRec", filters.styleRec);
-  if (filters.styleSlug) params.set("styleSlug", filters.styleSlug);
-  if (filters.arch) params.set("arch", filters.arch);
-  if (filters.landmark) params.set("lm", "1");
-  if (filters.photo) params.set("photo", "1");
-  if (filters.photoNo) params.set("photo", "0");
-  if (filters.q) params.set("q", filters.q);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.designation) params.set("designation", filters.designation);
-}
-
 function pointMatchesQ(point: AtlasPoint, q: string) {
   if (!q) return true;
   const query = normalize(q);
   if (!query) return true;
   const text = point.searchParts.join(" ");
-  return query.split(" ").every((word) => text.includes(word));
+  return matchSearchText("substring-words", query, text);
 }
 
 export function pointMatchesFilters(point: AtlasPoint, filters: AtlasFilters) {

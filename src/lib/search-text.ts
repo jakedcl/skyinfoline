@@ -69,3 +69,11 @@ export function fuzzyMatch(query: string, words: string[]) {
     return words.some((word) => within(token, word, limit));
   });
 }
+
+// Browse and the map search normalized name/address text by substring words;
+// legacy Explore can also opt into palette-style word starts on names only.
+export function matchSearchText(mode: "substring-words" | "word-start", query: string, haystack: string) {
+  if (mode === "word-start") return wordStartMatch(query, haystack);
+  // Substring callers already normalize the query and haystack (including address variants).
+  return query.split(" ").every((word) => haystack.includes(word));
+}
