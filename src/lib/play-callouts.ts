@@ -18,7 +18,7 @@ export function placeCallouts(ranked: Roof[], space: MapSpace, hover: Roof | nul
     const y = Math.round(priority ? Math.max(top + 78, Math.min(bottom, roof.y)) : roof.y);
     if (!priority && (y < top + 78 || y > bottom || Math.abs(x - roof.x) > half - 22)) return null;
     const tail = Math.max(22 - half, Math.min(half - 22, roof.x - x));
-    return { point: roof.point, x, y, tail, maxWidth };
+    return { point: roof.point, x, y, tail, maxWidth, preview: priority };
   }
 
   const placed: NonNullable<ReturnType<typeof position>>[] = [];
@@ -32,9 +32,11 @@ export function placeCallouts(ranked: Roof[], space: MapSpace, hover: Roof | nul
     if (placed.length === limit) break;
   }
 
-  // Hover only displaces neighbors. Leave the rest in place.
+  // A transient roof preview must never move, cover or evict a click target.
   const focus = hover && position(hover, true);
-  if (!focus) return placed;
-  return [focus, ...placed.filter(other => other.point.id !== focus.point.id &&
-    (Math.abs(focus.x - other.x) >= maxWidth + 20 || Math.abs(focus.y - other.y) >= 96))].slice(0, limit);
+  if (focus && !placed.some(other => other.point.id === focus.point.id ||
+    (Math.abs(focus.x - other.x) < maxWidth + 20 && Math.abs(focus.y - other.y) < 96))) {
+    placed.push(focus);
+  }
+  return placed;
 }

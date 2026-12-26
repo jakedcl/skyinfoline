@@ -114,9 +114,15 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
   bottom: -7px; width: 12px; height: 12px; border: solid var(--ink); border-width: 0 2px 2px 0;
   background: inherit; transform: rotate(45deg);
 }
+/* A brief pause keeps previews quiet while crossing the skyline. */
+.pl-preview {
+  pointer-events: none; background: var(--ink); color: #fff;
+  animation: pl-reveal 0s 200ms backwards;
+}
+@keyframes pl-reveal { from { visibility: hidden; } to { visibility: visible; } }
 .pl-callout:is(:hover, :focus-visible) { background: var(--yellow); }
 @media (prefers-reduced-motion: no-preference) {
-  .pl-callout { animation: pl-pop 320ms ease-out backwards; }
+  button.pl-callout { animation: pl-pop 320ms ease-out backwards; }
   @keyframes pl-pop {
     from { opacity: 0; transform: translate(-50%, -100%) scale(.6); }
     65% { opacity: 1; transform: translate(-50%, -100%) scale(1.05); }
