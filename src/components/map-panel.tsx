@@ -18,7 +18,7 @@ import {
   syncExplore3dLayers,
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
-import { blankStyle, baseStyle } from "@/lib/map-style";
+import { bootstrapLegacyMap } from "@/lib/map-bootstrap";
 import { buildingPath } from "@/lib/presentation";
 import { StatusLabel } from "./building-row";
 import type { CatalogMarkers, CatalogOutlines, MapMarker } from "@/lib/types";
@@ -95,25 +95,19 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
     const element = container.current;
     if (!element) return;
 
-    let cancelled = false;
-    let dispose: (() => void) | undefined;
     let detachPins: (() => void) | undefined;
+    const first = markers.features[0];
+    const storageKey = back ? "skyinfoline-map:" + back : null;
+    const saved = storageKey ? readCamera(storageKey) : null;
+    const coordinates = first?.geometry.coordinates as [number, number] | undefined;
+    const detailId = detail && markers.features.length === 1
+      ? (markers.features[0].properties?.id ?? null)
+      : null;
+    const start3d = explore3d && readExplore3dEnabled();
 
-    void import("maplibre-gl").then((maplibre) => {
-      if (cancelled) return;
-      maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
-      const first = markers.features[0];
-      const storageKey = back ? "skyinfoline-map:" + back : null;
-      const saved = storageKey ? readCamera(storageKey) : null;
-      const coordinates = first?.geometry.coordinates as [number, number] | undefined;
-      const detailId = detail && markers.features.length === 1
-        ? (markers.features[0].properties?.id ?? null)
-        : null;
-      const start3d = explore3d && readExplore3dEnabled();
-
-      const map = new maplibre.Map({
+    return bootstrapLegacyMap({
+      options: () => ({
         container: element,
-        style: blankStyle,
         center: saved?.center ?? coordinates ?? [-73.975, 40.704],
         zoom: saved?.zoom ?? (markers.features.length === 1 ? 15.3 : 10),
         maxPitch: explore3d ? 68 : 0,
@@ -122,139 +116,111 @@ export function MapPanel({ markers, outlines, back, detail }: Props) {
         cooperativeGestures: true,
         touchPitch: false,
         attributionControl: { compact: true },
-      });
-      mapRef.current = map;
-      if (start3d) {
-        map.dragRotate.enable();
-        map.touchZoomRotate.enableRotation();
-        map.touchPitch.enable();
-      }
-      let failed = false;
-      let initialized = false;
-      let online = false;
-      const basemapRequest = new AbortController();
-      dispose = () => {
-        basemapRequest.abort();
-        window.clearTimeout(basemapTimeout);
-        detachPins?.();
-        map.remove();
-        mapRef.current = null;
-      };
-
-      map.addControl(
-        new maplibre.NavigationControl({
-          showCompass: explore3d,
-          visualizePitch: explore3d,
-        }),
-        "top-right",
-      );
-
-      const applyExplore3d = () => {
-        const enabled = explore3d && mode3dRef.current;
-        syncExplore3dLayers(map, enabled, highlightOsmRef.current);
-        syncCatalogPinPitchAlignment(map, enabled);
-        if (enabled) applyExplore3dCamera(map, true, false);
-      };
-
-      const addCatalogLayers = () => {
-        if (map.getSource("catalog")) return;
-        if (outlines) {
-          map.addSource("catalog-outline", { type: "geojson", data: outlines });
-          map.addLayer({
-            id: "catalog-outline-fill", source: "catalog-outline", type: "fill",
-            paint: { "fill-color": "#ae4d30", "fill-opacity": 0.24 },
-          });
-          map.addLayer({
-            id: "catalog-outline-line", source: "catalog-outline", type: "line",
-            paint: { "line-color": "#8c3521", "line-width": 2 },
-          });
+      }),
+      setup(map, maplibre, lifecycle) {
+        mapRef.current = map;
+        if (start3d) {
+          map.dragRotate.enable();
+          map.touchZoomRotate.enableRotation();
+          map.touchPitch.enable();
         }
-        map.addSource("catalog", {
-          type: "geojson",
-          data: markers,
-          promoteId: "id",
-          attribution: "Building locations: SkyInfoLine catalog sources",
-        });
-        addCatalogPinLayers(map);
-        detachPins?.();
-        if (!detail) {
-          detachPins = attachCatalogPinHandlers(map, "catalog", {
-            initialSelectedId: null,
-            onSelect: (marker) => {
-              selectedOnMapRef.current = marker?.id ?? null;
-              setSelection(marker);
-              syncSelectionHighlight(map, marker);
-            },
-          });
-        } else if (detailId) {
-          selectedOnMapRef.current = detailId;
-          detachPins = attachCatalogPinHandlers(map, "catalog", {
-            initialSelectedId: detailId,
-          });
-        }
-        applyExplore3d();
-      };
+        let initialized = false;
 
-      const layerReady = () => {
-        if (cancelled) return;
-        addCatalogLayers();
-        if (initialized) return;
-        initialized = true;
-        if (!saved && markers.features.length > 1) {
-          const bounds = new maplibre.LngLatBounds();
-          for (const feature of markers.features) {
-            bounds.extend(feature.geometry.coordinates as [number, number]);
+        map.addControl(
+          new maplibre.NavigationControl({
+            showCompass: explore3d,
+            visualizePitch: explore3d,
+          }),
+          "top-right",
+        );
+
+        const applyExplore3d = () => {
+          const enabled = explore3d && mode3dRef.current;
+          syncExplore3dLayers(map, enabled, highlightOsmRef.current);
+          syncCatalogPinPitchAlignment(map, enabled);
+          if (enabled) applyExplore3dCamera(map, true, false);
+        };
+
+        const addCatalogLayers = () => {
+          if (map.getSource("catalog")) return;
+          if (outlines) {
+            map.addSource("catalog-outline", { type: "geojson", data: outlines });
+            map.addLayer({
+              id: "catalog-outline-fill", source: "catalog-outline", type: "fill",
+              paint: { "fill-color": "#ae4d30", "fill-opacity": 0.24 },
+            });
+            map.addLayer({
+              id: "catalog-outline-line", source: "catalog-outline", type: "line",
+              paint: { "line-color": "#8c3521", "line-width": 2 },
+            });
           }
-          map.fitBounds(bounds, { padding: 52, maxZoom: 14, duration: 0 });
+          map.addSource("catalog", {
+            type: "geojson",
+            data: markers,
+            promoteId: "id",
+            attribution: "Building locations: SkyInfoLine catalog sources",
+          });
+          addCatalogPinLayers(map);
+          detachPins?.();
+          if (!detail) {
+            detachPins = attachCatalogPinHandlers(map, "catalog", {
+              initialSelectedId: null,
+              onSelect: (marker) => {
+                selectedOnMapRef.current = marker?.id ?? null;
+                setSelection(marker);
+                syncSelectionHighlight(map, marker);
+              },
+            });
+          } else if (detailId) {
+            selectedOnMapRef.current = detailId;
+            detachPins = attachCatalogPinHandlers(map, "catalog", {
+              initialSelectedId: detailId,
+            });
+          }
+          applyExplore3d();
+        };
+
+        const layerReady = () => {
+          if (lifecycle.cancelled) return;
+          addCatalogLayers();
+          if (initialized) return;
+          initialized = true;
+          if (!saved && markers.features.length > 1) {
+            const bounds = new maplibre.LngLatBounds();
+            for (const feature of markers.features) {
+              bounds.extend(feature.geometry.coordinates as [number, number]);
+            }
+            map.fitBounds(bounds, { padding: 52, maxZoom: 14, duration: 0 });
+          }
+          setLoadState(lifecycle.failed ? "fallback" : "ready");
+        };
+
+        map.on("style.load", layerReady);
+
+        if (storageKey) {
+          map.on("moveend", () => {
+            const center = map.getCenter();
+            storeCamera(storageKey, { center: [center.lng, center.lat], zoom: map.getZoom() });
+          });
         }
-        setLoadState(failed ? "fallback" : "ready");
-      };
 
-      map.on("style.load", layerReady);
-
-      if (storageKey) {
-        map.on("moveend", () => {
-          const center = map.getCenter();
-          storeCamera(storageKey, { center: [center.lng, center.lat], zoom: map.getZoom() });
+        map.on("error", ({ error }) => {
+          if (/worker failed to load|webgl/i.test(error.message)) {
+            setLoadState("error");
+            return;
+          }
+          if (lifecycle.online && !map.getSource("catalog")) lifecycle.fallBack();
         });
-      }
-
-      const fallBack = () => {
-        if (cancelled || failed) return;
-        failed = true;
-        setLoadState("fallback");
-        if (online) map.setStyle(blankStyle, { diff: false });
-      };
-
-      const basemapTimeout = window.setTimeout(() => {
-        basemapRequest.abort();
-        fallBack();
-      }, 3500);
-
-      void fetch(baseStyle, { signal: basemapRequest.signal }).then((response) => {
-        if (!response.ok) throw new Error("Basemap unavailable");
-        return response.json() as Promise<import("maplibre-gl").StyleSpecification>;
-      }).then((style) => {
-        if (cancelled || failed) return;
-        online = true;
-        map.setStyle(withExploreBasemapBuildings(style), { diff: false });
-      }).catch(fallBack).finally(() => window.clearTimeout(basemapTimeout));
-
-      map.on("error", ({ error }) => {
-        if (/worker failed to load|webgl/i.test(error.message)) {
-          setLoadState("error");
-          return;
-        }
-        if (online && !map.getSource("catalog")) fallBack();
-      });
-    }).catch(() => {
-      if (!cancelled) setLoadState("error");
+      },
+      transformStyle: withExploreBasemapBuildings,
+      onFallback: () => setLoadState("fallback"),
+      onError: () => setLoadState("error"),
+      onDispose: () => {
+        detachPins?.();
+        mapRef.current = null;
+      },
+      resetOnFallback: true,
     });
-
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
   }, [back, detail, explore3d, markers, outlines, syncSelectionHighlight]);
 
   useEffect(() => {
