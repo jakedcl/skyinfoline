@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Dices, Minus, Plus, Search, X } from "lucide-react";
+import { Dices, Minus, Plus, Search, Telescope, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
@@ -580,6 +580,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
             <Dices size={22} strokeWidth={2.4} aria-hidden="true" /><span>Surprise me</span>
           </button>
         </div>
+        <Link className="pl-skyline-link" href="/skyline-view"><Telescope size={20} strokeWidth={2.5} aria-hidden="true" /> Skyline View <span>Identify the city from the ground</span></Link>
         <MainTabs className="pl-panel-tabs" />
         {filtered && (
           <div className="pl-filter">

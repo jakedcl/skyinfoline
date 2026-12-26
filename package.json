@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "atlas:check": "tsx --test src/lib/atlas.check.ts src/lib/atlas.search.check.ts",
+    "atlas:check": "tsx --test src/lib/atlas.check.ts src/lib/atlas.search.check.ts src/lib/skyline-view.check.ts",
     "check": "npm run lint && npm run typecheck && npm run atlas:check && npm run build",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:load": "node scripts/load-catalog-db.mjs",
@@ -27,10 +27,12 @@
     "node": "^22.0.0 || ^24.0.0"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.87.0",
     "maplibre-gl": "^6.21.0",
     "next": "16.5.0",
+    "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
