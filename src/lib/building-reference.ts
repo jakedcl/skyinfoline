@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { architectKeyForName, creditCountsAsArchitect, styleKeysFor } from "./atlas-vocabulary";
+import { atlasSlugFromKey } from "./atlas-slugs";
 import {
   citationsFor, getBuilding, getBuildingPhotos, getLocation, getStatusEvents, publicBuildings, sourceLink,
   uniqueReferences,
@@ -94,29 +94,6 @@ function yearFor(record: Building): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
-function catalogStyleKeysFor(record: Building): string[] {
-  const keys = new Set<string>();
-  for (const raw of record.architecture?.styles ?? []) {
-    for (const style of parseStyles(raw)) {
-      const key = keyOf(style.name);
-      if (key) keys.add(key);
-    }
-  }
-  return [...keys];
-}
-
-function styleKeysFor(record: Building): string[] {
-  const keys = new Set(catalogStyleKeysFor(record));
-  const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
-  if (typeof recorded === "string") {
-    for (const style of parseStyles(recorded)) {
-      const key = keyOf(style.name);
-      if (key) keys.add(key);
-    }
-  }
-  return [...keys];
-}
-
 function primaryArchitect(record: Building): { key: string | null; name: string | null } {
   const search = atlasSearch().architects;
   for (const person of record.people ?? []) {
@@ -153,34 +130,6 @@ function styleNameForKey(key: string, record: Building): string {
     }
   }
   return atlasSearch().styles.find((item) => item.key === key)?.name ?? key;
-}
-
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-type ArchitectAliasEntry = { alias: string; canonical: string };
-
-function loadArchitectAliases(): { byAliasKey: Map<string, string>; entries: ArchitectAliasEntry[] } {
-  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
-  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
-  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: ArchitectAliasEntry[] };
-  const byAliasKey = new Map<string, string>();
-  for (const { alias, canonical } of json.entries) byAliasKey.set(keyOf(alias), canonical);
-  return { byAliasKey, entries: json.entries };
-}
-
-const { byAliasKey: architectAliasMap } = loadArchitectAliases();
-
-function creditCountsAsArchitect(role: string | null) {
-  if (!role) return true;
-  if (role === "builder" || role === "contractor" || role === "engineer" || role === "landscape architect") return false;
-  return true;
-}
-
-function architectKeyForName(name: string): string | null {
-  const canonical = architectAliasMap.get(keyOf(name)) ?? name;
-  const key = keyOf(canonical);
-  return key || null;
 }
 
 function rawCreditMentionsArchitect(raw: string, architectKey: string, personRole?: string | null) {
@@ -312,12 +261,15 @@ export function sourceNumsFor(numbered: NumberedSource[], claims: Evidence[]): n
 
 const notRecorded = "Not yet recorded";
 
-function roofHeightText(building: Building): string | null {
+function heightText(building: Building): string | null {
   const roof = building.measurements?.heights?.find((height) =>
     height.type === "roof" && height.unit === "ft" && height.condition === "observed" &&
     height.reference === "lowest_building_ground" && height.value > 0,
   );
-  return roof ? `${roof.value.toLocaleString("en-US")} ft (mapped roof)` : null;
+  if (roof) return `${roof.value.toLocaleString("en-US")} ft (mapped roof)`;
+  const reported = building.measurements?.heights?.[0];
+  if (reported?.type !== "reported" || reported.unit !== "ft" || !(reported.value > 0)) return null;
+  return `${reported.value.toLocaleString("en-US")} ft (${reported.condition === "planned" ? "planned" : "reported"})`;
 }
 
 function floorText(building: Building): { value: string; checkFact?: CheckFact; paths: string[] } | null {
@@ -358,7 +310,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
   const derived = atlasDerived();
   const { key: architectKey, name: architectName } = primaryArchitect(building);
   const styleKeys = styleKeysFor(building);
-  const catalogStyleKeys = catalogStyleKeysFor(building);
+  const catalogStyleKeys = styleKeysFor(building, { source: "catalog-only" });
   const sequenceStyleKey = catalogStyleKeys[0] ?? null;
 
   let primaryStyle: StyleNav | null = null;
@@ -494,7 +446,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
     muted: !opened,
   });
 
-  const height = roofHeightText(building);
+  const height = heightText(building);
   if (height) {
     push({
       id: "height",
@@ -639,17 +591,12 @@ export function mapHomeHref(id: string, point: { lat: number; lon: number } | nu
   return `/?sel=${encodeURIComponent(id)}&at=${at}`;
 }
 
-/** Phase 6 index routes: vocabulary keys with spaces become hyphen slugs. */
-export function atlasSlugFromKey(key: string) {
-  return key.trim().replace(/\s+/g, "-");
-}
-
 export function architectIndexPath(key: string) {
-  return `/architects/${encodeURIComponent(atlasSlugFromKey(key))}`;
+  return `/architects/${encodeURIComponent(atlasSlugFromKey(key, "trim"))}`;
 }
 
 export function styleIndexPath(key: string) {
-  return `/styles/${encodeURIComponent(atlasSlugFromKey(key))}`;
+  return `/styles/${encodeURIComponent(atlasSlugFromKey(key, "trim"))}`;
 }
 
 export function formatRecordedArchitectSpellings(variants: string[]): string | undefined {

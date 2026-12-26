@@ -64,7 +64,9 @@ npm run db:promote       # dry run of the rule that adds public-data buildings (
 
 ## Neon branches
 
-`main` (default, production), `staging` (test migrations here first; it holds Manhattan-only data and misses migrations 0014 and later, and has a known 0012 checksum mismatch, so apply new migrations to it with a one-off script), and the four backup branches above.
+`main` (default, production), `staging` (test migrations here first; Vercel previews read it), and the backup branches above.
+
+`staging` was reset from `main` on Dec 22, 2026, so it has the same data and migrations. Its old contents are kept in the branch `staging-before-reset-2026-12-22`. Reset it again when previews drift from the live site, for example when most buildings on the map turn into dots because their IDs no longer match the 3D tiles. **A reset also replaces the `site_reader` password on `staging` with the one from `main`**, so afterwards set a new one there (`alter role site_reader password '...'` on `staging` only) and save the new connection string in the Vercel Preview variable `CATALOG_DATABASE_URL`. Preview builds fail until that is done.
 
 ## Unmerged work and loose ends
 

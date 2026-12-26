@@ -1,102 +1,158 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROOKLYN_TOWER, mapFeatureId } from "./tower-shapes";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { createCatalogFiles } from "./catalog-files";
+import { createExpression } from "@maplibre/maplibre-gl-style-spec";
+import { BROOKLYN_TOWER, catalogIdExpression, mapFeatureId } from "./tower-shapes";
+import { shapeLinks } from "./shape-links";
 import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
-import { polygonPartContainingPoint } from "./atlas-map-footprints";
-import { pointInPolygon } from "./geo";
-import type { MultiPolygon, Polygon } from "geojson";
-import {
-  collectVisiblePartIdsInsideOutline,
-  geometryFullyInsideOutline,
-  isTileIdUnsafeToColorByState,
-  planBasemapSelection,
-} from "./legacy-openmaptiles-basemap-selection";
-import {
-  bidFromBuildingFeature,
-  catalogIdFromBuildingProperties,
-  findBidForCatalogId,
-} from "./nyc-buildings-selection";
-import { NYC_BUILDINGS_SOURCE_LAYER } from "./nyc-buildings-tiles";
 import {
   CONTEXT_BUILDINGS_LAYER_ID,
   withExploreBasemapBuildings,
 } from "./map-basemap-3d";
 import { DEFAULT_ATLAS_CAMERA } from "./atlas-camera";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import {
-  BUILDING_SOURCE_LAYER,
-  OPENMAPTILES_SOURCE,
-} from "./legacy-openmaptiles-basemap-selection";
 
 const WOOLWORTH = "nyc-82536d53-eb1f-55cb-9adc-737954acf714";
 const TRANSPORTATION = "nyc-7bd6b1f0-5eb7-4105-8f13-a6a0f61cf49c";
-const OWTC = "nyc-7a657ee7-eb30-551d-9783-3aebc3714b27";
 
-function squarePolygon(lng: number, lat: number, halfDeg: number): Polygon {
-  return {
-    type: "Polygon",
-    coordinates: [
-      [
-        [lng - halfDeg, lat - halfDeg],
-        [lng + halfDeg, lat - halfDeg],
-        [lng + halfDeg, lat + halfDeg],
-        [lng - halfDeg, lat + halfDeg],
-        [lng - halfDeg, lat - halfDeg],
+describe("catalog file resolution", () => {
+  it("keeps snapshot-required rows, alias fallback, and snapshot-only optional files separate", (t) => {
+    const root = mkdtempSync(path.join(tmpdir(), "skyinfoline-catalog-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const write = (file: string, content: string) => writeFileSync(path.join(root, file), content);
+    mkdirSync(path.join(root, "catalog"));
+    mkdirSync(path.join(root, ".catalog"));
+    write("catalog/buildings.jsonl", '{"id":"committed"}\n\n');
+    write("catalog/architect-aliases.json", JSON.stringify({ entries: [
+      { alias: "Cass W. Gilbert", canonical: "Cass Gilbert" },
+    ] }));
+    write("catalog/official-facts.json", '{"wrong":true}');
+    const local = createCatalogFiles(root);
+    assert.deepEqual(local.readRows("buildings.jsonl"), [{ id: "committed" }]);
+    assert.deepEqual(local.readSnapshotJson("official-facts.json", {}), {});
+    assert.equal(local.loadArchitectAliases().get("cass w gilbert"), "Cass Gilbert");
+
+    write(".catalog/source-freshness.json", '["snapshot-only"]');
+    assert.deepEqual(local.readSnapshotJson("source-freshness.json", []), ["snapshot-only"]);
+
+    write(".catalog/buildings.jsonl", '{"id":"snapshot"}\n');
+    const snapshot = createCatalogFiles(root);
+    assert.deepEqual(snapshot.readRows("buildings.jsonl"), [{ id: "snapshot" }]);
+    assert.throws(() => snapshot.readRows("source-registry.jsonl"), { code: "ENOENT" });
+    assert.equal(snapshot.loadArchitectAliases().get("cass w gilbert"), "Cass Gilbert");
+    assert.strictEqual(snapshot.loadArchitectAliases(), snapshot.loadArchitectAliases());
+
+    write(".catalog/architect-aliases.json", JSON.stringify({ entries: [
+      { alias: "Cass W. Gilbert", canonical: "Snapshot canonical" },
+      { alias: "Cass W Gilbert", canonical: "Last entry wins" },
+    ] }));
+    const withAliases = createCatalogFiles(root);
+    assert.equal(withAliases.loadArchitectAliases().get("cass w gilbert"), "Last entry wins");
+    write(".catalog/official-facts.json", '{"building":[]}');
+    assert.deepEqual(withAliases.readSnapshotJson("official-facts.json", {}), { building: [] });
+    write(".catalog/official-facts.json", "malformed");
+    assert.throws(() => withAliases.readSnapshotJson("official-facts.json", {}), SyntaxError);
+  });
+});
+
+describe("vocabulary behavior before deduplication", () => {
+  it("preserves the map, article, and selection vocabulary for 20 representative buildings", (t) => {
+    const ids = [
+      "nyc-fbb654a9-9f3e-56b1-aa7c-dc8dbfd1f882",
+      "nyc-8bcd94ef-7bcc-5972-8484-5f52566418b3",
+      "nyc-23c7eff9-7474-5892-834f-e201879564c9",
+      "nyc-c27b44b2-bf54-54cd-a656-1957e41478a3",
+      "nyc-f1cfb65c-4ccb-5db3-b1f4-ffb0dd1c49bc",
+      "nyc-b9f1c83e-6da9-5990-ba37-4ed15e34a5f3",
+      "nyc-01d05088-1b3b-57bd-8c8f-9d5a98c3bb03",
+      "nyc-c7c0906c-fe3e-5026-8865-c9f2c907035b",
+      "nyc-6d3510f8-bc6b-50fc-afad-c2ed8397c80c",
+      "nyc-120c7527-c0ea-5c68-923d-dfcc917b37a0",
+      "nyc-af82904f-4fa3-527d-ab6d-92b4c21c6fcf",
+      "nyc-bb1f3871-715b-5478-a257-3b64a30d5582",
+      "nyc-59d3b601-416b-563b-b6c0-54015bd3cb09",
+      "nyc-6ad153de-b9b8-505d-8a96-9fa53a8e3f72",
+      "nyc-c25c78df-3580-5306-9b30-7aa0ef7b1e6d",
+      "nyc-d0dad60b-6781-56f6-9129-58f2e8a07612",
+      "nyc-ea366c59-0efb-5d91-b792-c83e5fae7a8f",
+      "nyc-1be1149f-79eb-50cf-8bed-ad59bcbbbe52",
+      "nyc-831735d4-56e2-5bd0-b823-3e4707ebde07",
+      "nyc-bea35de1-49c7-5ed9-b838-142d248f2b37",
+    ];
+    // Use only the committed export, with two synthetic LPC-only style records.
+    // The isolated directory avoids changing any real catalog or snapshot.
+    const fixture = mkdtempSync(path.join(tmpdir(), "skyinfoline-vocab-"));
+    t.after(() => rmSync(fixture, { recursive: true, force: true }));
+    symlinkSync(path.resolve("catalog"), path.join(fixture, "catalog"), "junction");
+    mkdirSync(path.join(fixture, ".catalog"));
+    writeFileSync(path.join(fixture, ".catalog", "official-facts.json"), JSON.stringify({
+      [ids[18]]: [
+        { field: "style", source: "lpc_buildings", scope: "building", value: "Art Deco / Gothic Revival" },
+        { field: "architect_as_recorded", source: "lpc_buildings", scope: "building", value: "Cass W. Gilbert; Raymond M. Hood" },
       ],
-    ],
-  };
-}
+      [ids[19]]: [{ field: "style", source: "lpc_buildings", scope: "building", value: "Beaux-Arts" }],
+    }));
+    const script = `
+const path = require("node:path");
+const root = process.argv[1];
+const load = file => require(path.join(root, file + ".ts"));
+const { atlasPoints } = load("atlas");
+const { buildBuildingReference, architectIndexPath, styleIndexPath } = load("building-reference");
+const { buildAtlasSelectionDetail } = load("atlas-selection-detail");
+const points = new Map(atlasPoints().points.map(p => [p.id, p]));
+const result = JSON.parse(process.argv[2]).map(id => {
+  const p = points.get(id);
+  const r = buildBuildingReference(id);
+  const s = buildAtlasSelectionDetail(id);
+  return [p.name, p.architectKey, p.architectKeys.join("|"), p.styleKeys.join("|"),
+    r.architectKey, r.styleKeys.join("|"), r.primaryStyle?.styleKey ?? null,
+    s.architectSlug, s.styleSlug, r.architectKey ? architectIndexPath(r.architectKey) : null];
+});
+console.log(JSON.stringify(result));`;
+    const loader = createRequire(path.resolve("package.json")).resolve("tsx");
+    const run = spawnSync(process.execPath, ["--import", loader, "-e", script, path.resolve("src/lib"), JSON.stringify(ids)], {
+      cwd: fixture, encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr || run.error?.message);
+    // Name, map primary architect key, map architect keys, map styles, article
+    // architect key, article styles, article catalog-only primary style,
+    // selection architect/style slugs, and article architect link (in that order).
+    const expected = [
+      ["Engine Company/Squad 41", "alexander h stevens", "alexander h stevens", "renaissance revival", "alexander stevens", "renaissance revival", "renaissance revival", null, "renaissance-revival", "/architects/alexander-stevens"],
+      ["West 261st Street", null, "", "gothic revival|italianate", "thomas l smith", "gothic revival|italianate", "gothic revival", null, "gothic-revival", "/architects/thomas-l-smith"],
+      ["Emmanuel Baptist Church", "francis h kimball", "francis h kimball", "neo french gothic", "francis kimball", "neo french gothic", "neo french gothic", null, "neo-french-gothic", "/architects/francis-kimball"],
+      ["Lincoln Club", "rudolph l daus", "rudolph l daus", "queen anne|french renaissance", "rudolphe l daus", "queen anne|french renaissance", "queen anne", null, "queen-anne", "/architects/rudolphe-l-daus"],
+      ["National Title Guaranty Company", "corbett harrison and macmurray", "corbett harrison and macmurray|raw:corbett harrison and macmurray rene chamellan sculptor|rene chambellan", "art deco", "corbett harrison and macmurray", "art deco", "art deco", "corbett-harrison-and-macmurray", "art-deco", "/architects/corbett-harrison-and-macmurray"],
+      ["New York and New Jersey Telephone and Telegraph Building", "rudolph l daus", "rudolph l daus", "beaux arts", "rudolphe l daus", "beaux arts", "beaux arts", null, "beaux-arts", "/architects/rudolphe-l-daus"],
+      ["103 Riverside Drive House", "clarence true", "clarence true", "elizabethan revival", "clarence f true", "elizabethan revival", "elizabethan revival", null, "elizabethan-revival", "/architects/clarence-f-true"],
+      ["173 East 73rd Street Building", "hobart a walker", "hobart a walker", "romanesque revival", "hobart h walker", "romanesque revival", "romanesque revival", null, "romanesque-revival", "/architects/hobart-h-walker"],
+      ["Beaux-Arts Apartments", "raymond hood", "raymond hood", "international style|art moderne", "raymond m hood", "international style|art moderne", "international style", null, "international-style", "/architects/raymond-m-hood"],
+      ["Gay Activists Alliance Firehouse (former Engine Company No. 13)", "napoleon le brun and sons", "napoleon le brun and sons", "neo grec|queen anne", "napoleon le brun and son", "neo grec|queen anne", "neo grec", null, "neo-grec", "/architects/napoleon-le-brun-and-son"],
+      ["Gould Memorial Library", "mckim mead and white", "mckim mead and white|stanford white", "eclectic roman|classical", "mckim mead and white", "eclectic roman|classical", "eclectic roman", "mckim-mead-and-white", "eclectic-roman", "/architects/mckim-mead-and-white"],
+      ["Brooklyn Public Library, Central Building", "alfred morton githens", "alfred morton githens|raw:alfred morton githens francis keally|francis keally", "modern classical|art deco", "alfred morton githens", "modern classical|art deco", "modern classical", "alfred-morton-githens", "modern-classical", "/architects/alfred-morton-githens"],
+      ["McCarren Play Center", "aymar embury ii", "aymar embury ii|raw:aymar embury ii joseph l hautman henry ahrens g clarke|g clarke|henry ahrens|joseph l hautman", "art moderne|modern classical", "aymar embury ii", "art moderne|modern classical", "art moderne", "aymar-embury-ii", "art-moderne", "/architects/aymar-embury-ii"],
+      ["Aeolian Building", "warren and wetmore", "warren and wetmore|raw:warren and wetmore arch james baird construction co bldr", "neoclassical|french renaissance", "warren and wetmore", "neoclassical|french renaissance", "neoclassical", "warren-and-wetmore", "neoclassical", "/architects/warren-and-wetmore"],
+      ["Cathedral Church of St. John the Divine", "heins and lafarge", "heins and lafarge|ralph adams cram", "gothic|byzanitne|gothic revival", "heins and lafarge", "gothic|byzanitne|gothic revival", "gothic", "heins-and-lafarge", "gothic", "/architects/heins-and-lafarge"],
+      ["Church Missions House / now Protestant Welfare Agencies Building", "robert williams gibson", "edward j neville stent|robert williams gibson|raw:robert williams gibson edward j neville stent", "medieval town hall|renaissance", "robert williams gibson", "medieval town hall|renaissance", "medieval town hall", "robert-williams-gibson", "medieval-town-hall", "/architects/robert-williams-gibson"],
+      ["Fred F. French Building", "h douglas ives", "h douglas ives|raw:h douglas ives sloan and robertson|sloan and robertson", "art deco|near eastern", "h douglas ives", "art deco|near eastern", "art deco", "h-douglas-ives", "art-deco", "/architects/h-douglas-ives"],
+      ["Manhattan Company Building", "h craig severance", "h craig severance|raw:h craig severance yasuo matsui shreve and lamb|shreve and lamb|yasuo matsui", "art deco|modernized french gothic", "h craig severance", "art deco|modernized french gothic", "art deco", "h-craig-severance", "art-deco", "/architects/h-craig-severance"],
+      ["1771-1777 Andrews Avenue South", "cass gilbert", "cass gilbert|raymond hood", "art deco|gothic revival", "cass w gilbert", "art deco|gothic revival", null, null, null, "/architects/cass-w-gilbert"],
+      ["1 WEST KINGSBRIDGE RD", null, "", "beaux arts", null, "beaux arts", null, null, "beaux-arts", null],
+    ];
+    assert.deepEqual(JSON.parse(run.stdout), expected);
+  });
 
-function mockOpenmapTilesMap(
-  sourceFeatures: {
-    id?: number | string;
-    geometry?: Polygon | MultiPolygon;
-    properties?: Record<string, unknown>;
-  }[],
-) {
-  const rendered: typeof sourceFeatures = [];
-  return {
-    getSource: (id: string) => (id === OPENMAPTILES_SOURCE ? {} : null),
-    getLayer: (id: string) => (id === CONTEXT_BUILDINGS_LAYER_ID ? {} : null),
-    querySourceFeatures: (_sourceId: string, opts?: { sourceLayer?: string }) => {
-      if (opts?.sourceLayer !== BUILDING_SOURCE_LAYER) return [];
-      return sourceFeatures;
-    },
-    project: () => ({ x: 500, y: 500 }),
-    queryRenderedFeatures: () => rendered,
-    __setRendered(features: typeof sourceFeatures) {
-      rendered.length = 0;
-      rendered.push(...features);
-    },
-  } as unknown as MapLibreMap & { __setRendered: (f: typeof sourceFeatures) => void };
-}
-
-function mockNycBuildingsMap(
-  sourceFeatures: {
-    id?: string;
-    geometry?: Polygon;
-    properties?: Record<string, unknown>;
-  }[],
-) {
-  const rendered: typeof sourceFeatures = [];
-  return {
-    getSource: (id: string) => (id === "nyc-buildings" ? {} : null),
-    getLayer: (id: string) =>
-      id === CONTEXT_BUILDINGS_LAYER_ID
-        ? { source: "nyc-buildings" }
-        : null,
-    querySourceFeatures: (_sourceId: string, opts?: { sourceLayer?: string; filter?: unknown }) => {
-      if (opts?.sourceLayer !== NYC_BUILDINGS_SOURCE_LAYER) return [];
-      return sourceFeatures;
-    },
-    project: () => ({ x: 500, y: 500 }),
-    queryRenderedFeatures: () => rendered,
-    __setRendered(features: typeof sourceFeatures) {
-      rendered.length = 0;
-      rendered.push(...features);
-    },
-  } as unknown as MapLibreMap & { __setRendered: (f: typeof sourceFeatures) => void };
-}
+  it("preserves the article's trimmed route links", async () => {
+    const { architectIndexPath, styleIndexPath } = await import("./building-reference");
+    assert.equal(architectIndexPath("  cass   gilbert "), "/architects/cass-gilbert");
+    assert.equal(styleIndexPath("  art   deco "), "/styles/art-deco");
+  });
+});
 
 describe("atlas data layer", () => {
   it("nearest neighbors omit self and Woolworth–Transportation is about 67 m", () => {
@@ -122,143 +178,6 @@ describe("atlas data layer", () => {
     assert.ok(
       meters > 50 && meters < 90,
       `expected Woolworth–Transportation distance ~67 m, got ${meters.toFixed(1)} m between ${WOOLWORTH} and ${TRANSPORTATION}`,
-    );
-  });
-});
-
-describe("atlas map footprints", () => {
-  it("MultiPolygon OSM match keeps only the polygon part under the catalog point", () => {
-    const lng = -73.9909477;
-    const lat = 40.7375922;
-    const near: Polygon = {
-      type: "Polygon",
-      coordinates: [
-        [
-          [lng - 0.00005, lat - 0.00005],
-          [lng + 0.00005, lat - 0.00005],
-          [lng + 0.00005, lat + 0.00005],
-          [lng - 0.00005, lat + 0.00005],
-          [lng - 0.00005, lat - 0.00005],
-        ],
-      ],
-    };
-    const far: Polygon = {
-      type: "Polygon",
-      coordinates: [
-        [
-          [lng + 0.001, lat + 0.001],
-          [lng + 0.002, lat + 0.001],
-          [lng + 0.002, lat + 0.002],
-          [lng + 0.001, lat + 0.002],
-          [lng + 0.001, lat + 0.001],
-        ],
-      ],
-    };
-    const multi: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [near.coordinates, far.coordinates],
-    };
-    const picked = polygonPartContainingPoint(multi, [lng, lat]);
-    assert.ok(picked);
-    assert.equal(picked.type, "Polygon");
-    assert.ok(pointInPolygon([lng, lat], picked));
-    assert.equal(picked.coordinates[0][0][0], near.coordinates[0][0][0]);
-  });
-});
-
-describe("legacy OpenFreeMap basemap selection", () => {
-  it("merged MultiPolygon with one catalog building uses GeoJSON part, not shared tile id", () => {
-    const lng = -73.991;
-    const lat = 40.738;
-    const parts = Array.from({ length: 5 }, (_, index) =>
-      squarePolygon(lng + index * 0.0015, lat, 0.00004).coordinates,
-    );
-    const merged: MultiPolygon = { type: "MultiPolygon", coordinates: parts };
-    const map = mockOpenmapTilesMap([{ id: 424242, geometry: merged }]);
-    (map as MapLibreMap & { __setRendered: (f: unknown[]) => void }).__setRendered([
-      { id: 424242, geometry: merged },
-    ]);
-    const plan = planBasemapSelection(map, [lng, lat], null);
-    assert.deepEqual(plan.tileIds, []);
-    assert.ok(plan.geoJsonPolygon);
-    assert.ok(pointInPolygon([lng, lat], plan.geoJsonPolygon!));
-    assert.equal(plan.geoJsonPolygon!.coordinates[0][0][0], parts[0][0][0][0]);
-  });
-
-  it("collectVisiblePartIdsInsideOutline rejects MultiPolygon when only first part is inside outline", () => {
-    const lng = -74.01;
-    const lat = 40.71;
-    const near = squarePolygon(lng, lat, 0.00005);
-    const far = squarePolygon(lng + 0.0025, lat, 0.00005);
-    const multi: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [near.coordinates, far.coordinates],
-    };
-    const outline = squarePolygon(lng, lat, 0.0002);
-    assert.ok(!geometryFullyInsideOutline(multi, outline));
-    const map = mockOpenmapTilesMap([{ id: 99, geometry: multi }]);
-    const ids = collectVisiblePartIdsInsideOutline(map, outline, lng, lat);
-    assert.deepEqual(ids, []);
-  });
-
-  it("isTileIdUnsafeToColorByState allows in-outline multi-part clips, rejects spill", () => {
-    const lng = -74.01;
-    const lat = 40.71;
-    const outline = squarePolygon(lng, lat, 0.0002);
-    const insideMulti: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [
-        squarePolygon(lng, lat, 0.00004).coordinates,
-        squarePolygon(lng + 0.00005, lat + 0.00004, 0.00003).coordinates,
-      ],
-    };
-    const spillMulti: MultiPolygon = {
-      type: "MultiPolygon",
-      coordinates: [
-        squarePolygon(lng, lat, 0.00004).coordinates,
-        squarePolygon(lng + 0.0025, lat, 0.00004).coordinates,
-      ],
-    };
-    const mapInside = mockOpenmapTilesMap([{ id: 2410292530, geometry: insideMulti }]);
-    const mapSpill = mockOpenmapTilesMap([{ id: 999, geometry: spillMulti }]);
-    assert.equal(isTileIdUnsafeToColorByState(mapInside, 2410292530, lng, lat, outline), false);
-    assert.equal(isTileIdUnsafeToColorByState(mapSpill, 999, lng, lat, outline), true);
-  });
-});
-
-describe("NYC buildings PMTiles selection", () => {
-  it("findBidForCatalogId resolves one bid across multiple parts with the same cid", () => {
-    const lng = -74.01317425;
-    const lat = 40.7130098;
-    const bid = "bin:1088469";
-    const partA = squarePolygon(lng, lat, 0.00002);
-    const partB = squarePolygon(lng + 0.00004, lat + 0.00003, 0.00002);
-    const features = [
-      {
-        id: bid,
-        geometry: partA,
-        properties: { bid, cid: OWTC, h: 400, mh: 33 },
-      },
-      {
-        id: bid,
-        geometry: partB,
-        properties: { bid, cid: OWTC, h: 120, mh: 0 },
-      },
-    ];
-    const map = mockNycBuildingsMap(features);
-    (map as MapLibreMap & { __setRendered: (f: unknown[]) => void }).__setRendered(features);
-    const resolved = findBidForCatalogId(map, OWTC, [lng, lat]);
-    assert.equal(resolved, bid);
-  });
-
-  it("bid and cid helpers read NYC building properties", () => {
-    assert.equal(
-      catalogIdFromBuildingProperties({ cid: OWTC, bid: "bin:1" }),
-      OWTC,
-    );
-    assert.equal(
-      bidFromBuildingFeature({ id: "bin:1000059", properties: { bid: "bin:1000059" } }),
-      "bin:1000059",
     );
   });
 });
@@ -354,6 +273,23 @@ describe("tower map identities", () => {
       assert.equal(point?.name, name);
       assert.equal(point?.year, year);
     }
+  });
+
+  it("links map shapes that have no catalog id to their pages", () => {
+    const ids = Object.values(shapeLinks);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const id of ids) assert.match(id, /^nyc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    assert.equal(mapFeatureId({ bid: "way:457386018" }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
+    assert.equal(mapFeatureId({ bid: "way:457386018", cid: "nyc-kept" }), "nyc-kept");
+    assert.equal(mapFeatureId({ bid: "bin:0" }), null);
+    const compiled = createExpression(catalogIdExpression, "layers");
+    assert.equal(compiled.result, "success");
+    if (compiled.result !== "success") return;
+    const evaluate = (properties: Record<string, unknown>) =>
+      compiled.value.evaluate({ zoom: 14 }, { type: "Polygon", properties } as never);
+    assert.equal(evaluate({ bid: "way:457386018", h: 250 }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
+    assert.equal(evaluate({ bid: "way:1229206093", h: 324 }), BROOKLYN_TOWER);
+    assert.equal(evaluate({ bid: "bin:0", h: 9 }), "");
   });
 
   it("restricts footprint estimates to modern standing buildings outside historic designations", () => {

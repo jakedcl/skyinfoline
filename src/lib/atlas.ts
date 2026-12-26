@@ -1,5 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { architectKeyForName, creditCountsAsArchitect, resolveArchitectName, styleKeysFor } from "./atlas-vocabulary";
 import {
   designationsFor, fameOf, getBuildingPhotos, getLocation, hiddenRepeats, publicBuildings, summarize,
 } from "./catalog";
@@ -98,30 +97,6 @@ export type AtlasPointsPayload = {
   points: AtlasPoint[];
 };
 
-const dataDir = existsSync(path.join(process.cwd(), ".catalog", "buildings.jsonl")) ? ".catalog" : "catalog";
-
-function loadArchitectAliases(): Map<string, string> {
-  const file = path.join(process.cwd(), dataDir, "architect-aliases.json");
-  const fallback = path.join(process.cwd(), "catalog", "architect-aliases.json");
-  const text = readFileSync(existsSync(file) ? file : fallback, "utf8");
-  const json = JSON.parse(text) as { entries: { alias: string; canonical: string }[] };
-  const map = new Map<string, string>();
-  for (const { alias, canonical } of json.entries) map.set(keyOf(alias), canonical);
-  return map;
-}
-
-const architectAliases = loadArchitectAliases();
-
-function resolveArchitectName(name: string) {
-  return architectAliases.get(keyOf(name)) ?? name;
-}
-
-function architectKeyForName(name: string) {
-  const canonical = resolveArchitectName(name);
-  const key = keyOf(canonical);
-  return key || null;
-}
-
 function roundCoord(value: number) {
   return Math.round(value * 1_000_000) / 1_000_000;
 }
@@ -163,12 +138,6 @@ function yearFor(record: Building): number | null {
   return Number.isFinite(year) ? year : null;
 }
 
-function creditCountsAsArchitect(role: string | null) {
-  if (!role) return true;
-  if (role === "builder" || role === "contractor" || role === "engineer" || role === "landscape architect") return false;
-  return true;
-}
-
 function architectCredits(record: Building): DesignerCredit[] {
   const credits: DesignerCredit[] = [];
   for (const person of record.people ?? []) {
@@ -205,21 +174,6 @@ function primaryStyleKeyFor(record: Building): string | null {
   if (!parsed) return null;
   const key = keyOf(parsed.name);
   return key || null;
-}
-
-function styleKeysFor(record: Building, names?: Map<string, string>): string[] {
-  const keys = new Set<string>();
-  const addRaw = (raw: string) => {
-    for (const style of parseStyles(raw)) {
-      const key = keyOf(style.name);
-      if (key) keys.add(key);
-      if (names && !names.has(key)) names.set(key, style.name);
-    }
-  };
-  for (const raw of record.architecture?.styles ?? []) addRaw(raw);
-  const recorded = officialFactsFor(record.id).find((fact) => fact.field === "style")?.value;
-  if (typeof recorded === "string") addRaw(recorded);
-  return [...keys];
 }
 
 export function distanceMeters(
@@ -326,7 +280,7 @@ function buildGroupings(records: Building[], styleNames: Map<string, string>) {
       list.push(record.id);
       architect.set(archKey, list);
     }
-    for (const styleKey of styleKeysFor(record, styleNames)) {
+    for (const styleKey of styleKeysFor(record, { names: styleNames })) {
       const list = style.get(styleKey) ?? [];
       list.push(record.id);
       style.set(styleKey, list);

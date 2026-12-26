@@ -1,4 +1,5 @@
 import type { ExpressionSpecification } from "maplibre-gl";
+import { shapeLinks } from "./shape-links";
 
 // Reviewed against nyc-buildings-3d.pmtiles. Heights in the tiles are meters.
 // The low parts of the Brooklyn development share a bid with the tower.
@@ -17,7 +18,7 @@ export function towerPoint(id: string) {
 
 export function mapFeatureId(properties: Record<string, unknown>) {
   const tower = towers.find((item) => item.bid === properties.bid && Number(properties.h ?? 0) >= item.minHeight);
-  const id = tower?.id ?? properties.cid ?? properties.id;
+  const id = tower?.id ?? properties.cid ?? shapeLinks[String(properties.bid)] ?? properties.id;
   return typeof id === "string" ? id : null;
 }
 
@@ -29,5 +30,9 @@ export const catalogIdExpression = towers.reduceRight<ExpressionSpecification>(
     id,
     fallback,
   ],
-  ["coalesce", ["get", "cid"], ""],
+  [
+    "coalesce",
+    ["get", "cid"],
+    ["match", ["to-string", ["get", "bid"]], ...Object.entries(shapeLinks).flat(), ""],
+  ] as unknown as ExpressionSpecification,
 );

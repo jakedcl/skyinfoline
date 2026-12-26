@@ -4,7 +4,6 @@ import { SiteFooter } from "@/components/site-footer";
 import { MainTabs, SiteHeader } from "@/components/site-header";
 import { lilita, nunito } from "@/lib/fonts";
 import { homeDescription, homeTitle, siteName } from "@/lib/site-metadata";
-import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import "./playful.css";

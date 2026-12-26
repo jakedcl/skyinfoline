@@ -1,8 +1,7 @@
+import { atlasKeyFromSlug, atlasSlugFromKey } from "./atlas-slugs";
 import { typeGroup, typeGroups } from "./building-types";
 import { designationsFor, designationNames, fameOf, getBuilding, getBuildingPhotos, publicBuildings } from "./catalog";
 import {
-  atlasKeyFromSlug,
-  atlasSlugFromKey,
   completionLabel,
   completionYear,
   landmarkNumber,
