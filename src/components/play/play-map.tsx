@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Dices, Minus, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
+import { buildingView, fitPoints, isPhone, meters, roofPosition, viewPadding } from "./play-map-geometry";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
 import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
 import { TimeBar } from "@/components/play/time-bar";
@@ -16,9 +17,11 @@ import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
 import { webglUnavailable } from "@/lib/atlas-device";
 import { EMPTY_ATLAS_FILTERS, filtersActive, pointMatchesFilters, type AtlasFilters } from "@/lib/atlas-filters";
 import { loadBasemapStyle, loadMapLibre } from "@/lib/atlas-home-warmup";
+import { startPlayFlatMap } from "./play-flat-map";
 import type { RasterMap } from "@/lib/atlas-raster";
-import type { AtlasSelectionDetail } from "@/lib/atlas-selection-detail";
-import { atlasHomePath, readAtlasHomeParams } from "@/lib/atlas-selection-url";
+import { usePlaySelectionDetail, usePlaySelectionActions, wasThere } from "./use-play-selection";
+import { usePlayMapHistory, usePlayMapUrl } from "./use-play-map-url";
+import { readAtlasHomeParams } from "@/lib/atlas-selection-url";
 import { ensurePmtilesProtocol, NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER } from "@/lib/nyc-buildings-tiles";
 import {
   BUILDINGS_LAYER, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
@@ -35,7 +38,6 @@ type Props = {
   totalCount: number;
 };
 
-const PHONE = "(max-width: 48rem)";
 const BASEMAP_WAIT_MS = 6000;
 /** One year on screen while playing. The whole run takes about 25 seconds. */
 const PLAY_TICK_MS = 110;
@@ -46,50 +48,6 @@ const NEW_FOR_YEARS = 6;
 const PICKS = 4;
 const WALK_METERS = 900;
 const SURPRISE_POOL = 400;
-
-const isPhone = () => window.matchMedia(PHONE).matches;
-
-/** Map area left uncovered by the panels, so buildings are centered where they can be seen. */
-function viewPadding(card: boolean) {
-  if (!isPhone()) return { left: 420, right: 24, top: 24, bottom: window.innerWidth < 1184 ? 170 : 130 };
-  return { left: 0, right: 0, top: 80, bottom: card ? Math.round(window.innerHeight * 0.56) : 250 };
-}
-
-function meters(a: AtlasPoint, b: AtlasPoint) {
-  const x = (a.lng - b.lng) * 84_300;
-  const y = (a.lat - b.lat) * 111_000;
-  return Math.hypot(x, y);
-}
-
-/** Camera for one building. Tall towers need more room above them. */
-function buildingView(point: AtlasPoint) {
-  const zoom = point.roofFt > 700 ? 15.3 : point.roofFt > 350 ? 15.8 : 16.4;
-  return {
-    center: [point.lng, point.lat] as [number, number],
-    zoom: isPhone() && point.roofFt > 350 ? zoom - 0.8 : zoom,
-    pitch: 58,
-    padding: viewPadding(true),
-  };
-}
-
-/** Screen position of a building's roof. MapLibre only projects ground points, so the height is added by hand. */
-function roofPosition(map: MapLibreMap, point: AtlasPoint) {
-  const ground = map.project([point.lng, point.lat]);
-  const bearing = (map.getBearing() * Math.PI) / 180;
-  const sideways = map.project([
-    point.lng + (100 * Math.cos(bearing)) / 84_300,
-    point.lat - (100 * Math.sin(bearing)) / 111_000,
-  ]);
-  const pixelsPerMeter = Math.hypot(sideways.x - ground.x, sideways.y - ground.y) / 100;
-  const rise = map.getZoom() < 13 ? 0 : point.roofFt * 0.3048 * pixelsPerMeter * Math.sin((map.getPitch() * Math.PI) / 180);
-  return { x: ground.x, y: ground.y - rise };
-}
-
-function wasThere(point: AtlasPoint, year: number) {
-  if (year >= TIME_END) return true;
-  const built = mapYear(point);
-  return built !== null && built <= year;
-}
 
 /** Best place to walk to next: close, well known, with a photo, and not already visited. */
 function nextStop(from: AtlasPoint, points: AtlasPoint[], visited: Set<string>): NextStop | null {
@@ -116,8 +74,6 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const mapRef = useRef<MapLibreMap | null>(null);
   const rasterRef = useRef<RasterMap | null>(null);
   const hoveredRef = useRef<{ bid: string; id: string } | null>(null);
-  /** Left out of the address until the map has moved. */
-  const cameraRef = useRef<string | undefined>(undefined);
   const visitedRef = useRef(new Set<string>(initialSel ? [initialSel] : []));
   /** Names for the filters seen this visit, so Back can label them again. */
   const filterNames = useRef(new Map([[JSON.stringify(initialFilters), filterLabel]]));
@@ -126,9 +82,6 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [points, setPoints] = useState<AtlasPoint[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "flat" | "error">("loading");
   const [selectedId, setSelectedId] = useState(initialSel);
-  const [detail, setDetail] = useState<AtlasSelectionDetail | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [filters, setFilters] = useState(initialFilters);
   const [filterName, setFilterName] = useState(filterLabel);
   const [year, setYear] = useState(initialYear ?? TIME_END);
@@ -137,7 +90,6 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [moving, setMoving] = useState(false);
   const [inView, setInView] = useState<AtlasPoint[]>([]);
   const [layout, setLayout] = useState<{ roofs: Roof[]; space: MapSpace } | null>(null);
-  const [back, setBack] = useState("/");
 
   const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
   const filtered = filtersActive(filters);
@@ -153,17 +105,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     live.current = { points, shown, byId, filters, year, selectedId };
   });
 
-  const syncUrl = useCallback((push = false) => {
-    if (window.location.pathname !== "/") return;
-    const { filters: nextFilters, year: nextYear, selectedId: sel } = live.current;
-    const path = atlasHomePath({
-      at: cameraRef.current, sel, filters: nextFilters, year: nextYear < TIME_END ? nextYear : null,
-    });
-    setBack(path);
-    if (path === window.location.pathname + window.location.search) return;
-    if (push) window.history.pushState(null, "", path);
-    else window.history.replaceState(null, "", path);
-  }, []);
+  const { cameraRef, back, syncUrl, setBack } = usePlayMapUrl(live);
 
   const refreshView = useCallback(() => {
     const map = mapRef.current;
@@ -195,40 +137,17 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     setLayout({ roofs, space });
   }, []);
 
-  const flyTo = useCallback((point: AtlasPoint) => {
-    rasterRef.current?.focus(point);
-    const map = mapRef.current;
-    if (!map) return;
-    const far = map.getZoom() < 12 || !map.getBounds().contains([point.lng, point.lat]);
-    map.flyTo({
-      ...buildingView(point),
-      duration: far ? 1800 : 900,
-      essential: false,
-    });
-  }, []);
-
-  const pick = useCallback((id: string, options?: { stay?: boolean }) => {
-    const point = live.current.byId.get(id);
-    if (!point) return;
-    visitedRef.current.add(id);
-    setPlaying(false);
-    setHover(null);
-    if (!wasThere(point, live.current.year)) {
-      live.current.year = TIME_END;
-      setYear(TIME_END);
-    }
+  const selectLive = useCallback((id: string | null) => {
     live.current.selectedId = id;
     setSelectedId(id);
-    syncUrl(true);
-    if (!options?.stay || isPhone()) flyTo(point);
-  }, [flyTo, syncUrl]);
-
-  const close = useCallback(() => {
-    live.current.selectedId = null;
-    setSelectedId(null);
-    syncUrl(true);
-    mapRef.current?.easeTo({ padding: viewPadding(false), duration: 350, essential: false });
-  }, [syncUrl]);
+  }, []);
+  const setLiveYear = useCallback((value: number) => {
+    live.current.year = value;
+    setYear(value);
+  }, []);
+  const { pick, close } = usePlaySelectionActions({
+    live, mapRef, rasterRef, visitedRef, setPlaying, setHover, setYear: setLiveYear, setSelectedId: selectLive, syncUrl,
+  });
 
   const showFilter = useCallback((next: AtlasFilters, name: string | null) => {
     live.current.filters = next;
@@ -277,23 +196,14 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     pointsLoaded.catch(() => { if (!cancelled) setStatus("error"); });
 
     const startFlat = async () => {
-      const [{ createRasterMap }, loaded] = await Promise.all([import("@/lib/atlas-raster"), pointsLoaded]);
-      if (cancelled) return;
-      element.replaceChildren();
-      const raster = createRasterMap(
-        element, camera, loaded,
-        () => ({ filters: live.current.filters, selected: live.current.selectedId }),
-        (id) => pick(id),
-        (nextCamera, ids) => {
-          const visible = new Set(ids);
-          setInView(loaded.filter((point) => visible.has(point.id)));
-          cameraRef.current = serializeAtlasCamera(nextCamera);
-          syncUrl();
+      await startPlayFlatMap({
+        element, camera, pointsLoaded, cancelled: () => cancelled, live, pick, setInView, cameraRef, syncUrl,
+        onReady(raster) {
+          rasterRef.current = raster;
+          dispose = () => { raster.remove(); rasterRef.current = null; };
+          setStatus("flat");
         },
-      );
-      rasterRef.current = raster;
-      dispose = () => { raster.remove(); rasterRef.current = null; };
-      setStatus("flat");
+      });
     };
 
     const start = async () => {
@@ -432,7 +342,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       cancelled = true;
       dispose();
     };
-  }, [initialCamera, pick, refreshView, syncUrl]);
+  }, [cameraRef, initialCamera, pick, refreshView, syncUrl]);
 
   // Colors, heights and dots follow the loaded catalog and the filter.
   useEffect(() => {
@@ -484,49 +394,11 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     setPlaying(true);
   };
 
-  useEffect(() => {
-    if (!selectedId) return;
-    const request = new AbortController();
-    fetch(`/data/selection?id=${encodeURIComponent(selectedId)}`, { signal: request.signal })
-      .then((response) => {
-        if (!response.ok) throw new Error("selection");
-        return response.json() as Promise<AtlasSelectionDetail>;
-      })
-      .then((json) => { setDetail(json); setFailedId(null); })
-      .catch(() => { if (!request.signal.aborted) setFailedId(selectedId); });
-    return () => request.abort();
-  }, [attempt, selectedId]);
+  const { detail, failedId, retry } = usePlaySelectionDetail(selectedId);
 
-  useEffect(() => {
-    const onPopState = () => {
-      if (window.location.pathname !== "/") return;
-      const params = readAtlasHomeParams(window.location.search);
-      const nextYear = params.year ?? TIME_END;
-      live.current = { ...live.current, filters: params.filters, year: nextYear, selectedId: params.sel };
-      setPlaying(false);
-      setSelectedId(params.sel);
-      setFilters(params.filters);
-      setFilterName(filterNames.current.get(JSON.stringify(params.filters)) ?? null);
-      setYear(nextYear);
-      setBack(window.location.pathname + window.location.search);
-      const camera = parseAtlasCamera(params.at);
-      if (!camera) return;
-      rasterRef.current?.jump(camera);
-      mapRef.current?.jumpTo({
-        center: [camera.lng, camera.lat], zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing,
-        padding: viewPadding(Boolean(params.sel)),
-      });
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && live.current.selectedId) close();
-    };
-    window.addEventListener("popstate", onPopState);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [close]);
+  usePlayMapHistory({
+    live, rasterRef, mapRef, filterNames, setPlaying, setSelectedId, setFilters, setFilterName, setYear, setBack, close,
+  });
 
   const present = useMemo(() => inView.filter((point) => wasThere(point, year)), [inView, year]);
   const picks = useMemo(
@@ -615,7 +487,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           back={back}
           onNext={pick}
           onClose={close}
-          onRetry={() => { setFailedId(null); setAttempt((value) => value + 1); }}
+          onRetry={retry}
         />
       )}
 
@@ -650,20 +522,4 @@ function spotlightLine(point: AtlasPoint, year: number) {
   }
   return [built !== null && `${circa}${built}`, point.roofFt > 0 && `${Math.round(point.roofFt).toLocaleString("en-US")} ft`]
     .filter(Boolean).join(", ") || point.borough || "";
-}
-
-function fitPoints(map: MapLibreMap | null, points: AtlasPoint[], duration: number) {
-  if (!map || !points.length) return;
-  // A few far-off matches would shrink everything else to specks, so frame the middle 80%.
-  const range = (values: number[]) => {
-    const sorted = values.sort((a, b) => a - b);
-    const trim = sorted.length >= 10 ? Math.floor(sorted.length / 10) : 0;
-    return [sorted[trim], sorted[sorted.length - 1 - trim]];
-  };
-  const [west, east] = range(points.map((point) => point.lng));
-  const [south, north] = range(points.map((point) => point.lat));
-  map.fitBounds(
-    [[west, south], [east, north]],
-    { padding: 40, maxZoom: 16, pitch: 40, bearing: 0, duration, essential: false },
-  );
 }
