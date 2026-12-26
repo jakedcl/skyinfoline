@@ -8,6 +8,7 @@ import type { AtlasPoint } from "@/lib/atlas";
 import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
 import { loadBasemapStyle, loadMapLibre } from "@/lib/atlas-home-warmup";
 import { blankStyle } from "@/lib/map-style";
+import { drawMassing, loadMassing, type MassingTile } from "@/lib/skyline-massing";
 import {
   angleDifference, calibrate, DEFAULT_BEARING, DEFAULT_FOV, DEFAULT_VIEWPOINT, destination,
   projectTarget, skylineCandidates, wrap, type Alignment, type SkylineTarget, type Viewpoint,
@@ -32,7 +33,7 @@ function readInitial(query: Record<string, string | string[] | undefined>) {
     view: lat > 40.45 && lat < 40.95 && lng > -74.4 && lng < -73.6 ? { lat, lng } : DEFAULT_VIEWPOINT,
     bearing: typeof query.bearing === "string" && Number.isFinite(bearing) ? wrap(bearing) : DEFAULT_BEARING,
     fov: typeof query.fov === "string" && fov >= 25 && fov <= 100 ? fov : DEFAULT_FOV,
-    pitch: typeof query.pitch === "string" && pitch >= -30 && pitch <= 45 ? pitch : 0,
+    pitch: typeof query.pitch === "string" && pitch >= -15 && pitch <= 30 ? pitch : 5,
   };
 }
 
@@ -58,8 +59,12 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const [anchorId, setAnchorId] = useState("");
   const [anchors, setAnchors] = useState<(Alignment & { id: string })[]>([]);
   const [aspect, setAspect] = useState(1.6);
+  const [massingResult, setMassingResult] = useState<{ key: string; tiles: MassingTile[]; status: "ready" | "unavailable" } | null>(null);
+  const sceneKey = `${view.lng.toFixed(6)}/${view.lat.toFixed(6)}/${bearing.toFixed(1)}/${fov.toFixed(1)}`;
+  const massingPending = massingResult?.key !== sceneKey;
   const mapElement = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const massingCanvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -78,9 +83,9 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     const chosen: SkylineTarget[] = [];
     for (const target of [...inDirection.filter(item => selected.has(item.id)), ...inDirection]) {
       if (chosen.some(item => item.id === target.id)) continue;
-      if (!selected.has(target.id) && chosen.some(item => Math.abs(angleDifference(item.bearing, target.bearing)) < 3.2)) continue;
+      if (!selected.has(target.id) && chosen.some(item => Math.abs(angleDifference(item.bearing, target.bearing)) < 5)) continue;
       chosen.push(target);
-      if (chosen.length >= 18) break;
+      if (chosen.length >= 10) break;
     }
     return chosen;
   }, [inDirection, anchors, anchorId]);
@@ -164,6 +169,22 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }, []);
 
   useEffect(() => {
+    if (mode !== "viewer") return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      loadMassing(view, bearing, fov).then(tiles => {
+        if (!active) return;
+        setMassingResult({ key: sceneKey, tiles, status: tiles.some(tile => tile.buildings.length) ? "ready" : "unavailable" });
+      }).catch(() => { if (active) setMassingResult({ key: sceneKey, tiles: [], status: "unavailable" }); });
+    }, 120);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [view, bearing, fov, mode, sceneKey]);
+
+  useEffect(() => {
+    if (mode === "viewer" && massingCanvas.current) drawMassing(massingCanvas.current, massingPending ? [] : (massingResult?.tiles ?? []), view, bearing, pitch, fov);
+  }, [massingResult, massingPending, view, bearing, pitch, fov, aspect, mode]);
+
+  useEffect(() => {
     if (mode !== "camera") return;
     const onOrientation = (event: DeviceOrientationEvent) => {
       const heading = (event as SensorEvent).webkitCompassHeading;
@@ -216,7 +237,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     const preset = PRESETS[index];
     setView(preset.view);
     setBearing(preset.bearing);
-    setPitch(0);
+    setPitch(5);
     setFov(DEFAULT_FOV);
     setAnchors([]);
     mapRef.current?.flyTo({ center: [preset.view.lng, preset.view.lat], zoom: 13 });
@@ -260,10 +281,11 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
             <div className="sv-mode"><button type="button" aria-pressed={mode === "viewer"} onClick={closeCamera}>Viewer</button><button type="button" aria-pressed={mode === "camera"} onClick={openCamera}><Camera size={17} /> Camera</button></div>
             <label>Direction <strong>{Math.round(bearing)}°</strong><input type="range" min="0" max="359" value={bearing} onChange={event => { setBearing(Number(event.target.value)); setAnchors([]); }} /></label>
             <label>Field of view <strong>{Math.round(fov)}°</strong><input type="range" min="25" max="100" value={fov} onChange={event => { setFov(Number(event.target.value)); setAnchors([]); }} /></label>
+            {mode === "viewer" && <label>Look up <strong>{Math.round(pitch)}°</strong><input type="range" min="-15" max="30" value={pitch} onChange={event => setPitch(Number(event.target.value))} /></label>}
           </div>
-          <div className={`sv-stage ${mode === "camera" ? "is-camera" : ""}`} ref={stage} onClick={alignAt}>
+          <div className={`sv-stage ${mode === "camera" ? "is-camera" : ""}`} ref={stage} onClick={alignAt} style={{ "--sv-horizon": `${Math.max(0, Math.min(100, projectTarget({ bearing, elevation: 0 }, bearing, pitch, fov, aspect).y * 100))}%` } as React.CSSProperties}>
             <video ref={video} autoPlay playsInline muted aria-label="Live camera view" hidden={mode !== "camera"} />
-            {mode === "viewer" && <><div className="sv-horizon" /><span className="sv-compass">{Math.round(wrap(bearing - fov / 2))}° <span>Viewing direction {Math.round(bearing)}°</span> {Math.round(wrap(bearing + fov / 2))}°</span></>}
+            {mode === "viewer" && <><canvas className="sv-massing" ref={massingCanvas} aria-label="Estimated building skyline from the selected viewpoint" role="img" /><div className="sv-horizon" /><span className="sv-compass">{Math.round(wrap(bearing - fov / 2))}° <span>Viewing direction {Math.round(bearing)}°</span> {Math.round(wrap(bearing + fov / 2))}°</span></>}
             {labels.map(target => {
               const position = projectTarget(target, bearing, pitch, fov, aspect);
               if (position.x < 0.04 || position.x > 0.96 || position.y < 0.08 || position.y > 0.91) return null;
@@ -272,6 +294,8 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
               </Link>;
             })}
             {!points.length && <span className="sv-empty">Loading buildings…</span>}
+            {mode === "viewer" && points.length > 0 && massingPending && <span className="sv-massing-status" role="status">Loading skyline shapes…</span>}
+            {mode === "viewer" && !massingPending && massingResult?.status === "unavailable" && <span className="sv-massing-status" role="status">Building shapes unavailable. Labels still show catalog directions.</span>}
             {points.length > 0 && !inDirection.length && <span className="sv-empty">No catalog towers in this direction. Turn toward the city or move the pin.</span>}
             {selectedAnchor && mode === "camera" && <span className="sv-align-instruction">Tap the real {selectedAnchor.name} in the camera image</span>}
           </div>
@@ -283,7 +307,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
               </label>
               <span>{anchors.length ? `${anchors.length} alignment ${anchors.length === 1 ? "point" : "points"} set. ${anchors.length === 1 ? "Choose a second tower to refine framing." : "Labels are aligned to both."}` : "Choose a tower, then tap it in the camera image."}</span>
               {anchors.length > 0 && <button type="button" className="sv-reset" onClick={() => setAnchors([])}><RotateCcw size={16} /> Reset</button>}
-            </> : <p>Markers show estimated roof directions from this pin. This is a guide to building positions, not an exact 3D silhouette.</p>}
+          </> : <p>Building shapes come from NYC footprint and height data. Rooflines and labels are approximate; terrain and rooftop details are not modeled.</p>}
           </div>
           <div className="sv-list"><strong>{inDirection.length} catalog towers in this direction</strong><div>{inDirection.slice(0, 12).map(target => <Link href={`/buildings/${target.id}`} key={target.id}>{target.name}<small>{(target.distance / 1000).toFixed(1)} km</small></Link>)}</div></div>
         </section>

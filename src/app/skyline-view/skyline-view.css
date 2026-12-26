@@ -20,17 +20,19 @@
 .sv-mode button[aria-pressed="true"] { background: var(--yellow); }
 .sv-controls label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 800; }
 .sv-controls input { width: 105px; accent-color: #ff4f5e; }
-.sv-stage { position: relative; height: clamp(310px, 54vh, 590px); overflow: hidden; background: linear-gradient(#73c3fc 0%, #bce5ff 42%, #e0f1ff 50%, #bed5df 50%, #8aa5b6 100%); cursor: default; }
+.sv-stage { position: relative; height: clamp(310px, 54vh, 590px); overflow: hidden; background: linear-gradient(#73c3fc 0%, #bce5ff calc(var(--sv-horizon) - 8%), #e0f1ff var(--sv-horizon), #bed5df var(--sv-horizon), #8aa5b6 100%); cursor: default; }
 .sv-stage.is-camera { background: #15243c; }
 .sv-stage video { width: 100%; height: 100%; object-fit: cover; }
 .sv-stage video[hidden] { display: none; }
-.sv-horizon { position: absolute; top: 50%; width: 100%; border-top: 2px dashed #fff9; }
-.sv-compass { position: absolute; top: 14px; left: 20px; right: 20px; display: flex; justify-content: space-between; color: var(--ink); font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px #fff; }
+.sv-massing { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sv-horizon { position: absolute; top: var(--sv-horizon); width: 100%; border-top: 2px dashed #fff9; }
+.sv-compass { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; padding: 3px 5px; border-radius: 6px; background: #d9eeffbd; color: var(--ink); font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px #fff; pointer-events: none; }
 .sv-target { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); color: var(--ink); text-decoration: none; white-space: nowrap; }
 .sv-target-dot { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #ff4f5e; box-shadow: 0 0 0 2px var(--ink); }
 .sv-target-label { max-width: 155px; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; padding: 4px 7px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: 0 2px 0 var(--ink); font-size: 12px; font-weight: 800; }
 .sv-target:hover .sv-target-label { background: var(--yellow); }
 .sv-empty { position: absolute; top: 45%; left: 50%; width: max-content; max-width: 90%; transform: translate(-50%, -50%); padding: 9px 12px; border-radius: 12px; background: #fff; text-align: center; font-weight: 800; }
+.sv-massing-status { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 6px 9px; border: 1px solid var(--ink); border-radius: 9px; background: #ffffffe8; font-size: 12px; font-weight: 800; }
 .sv-align-instruction { position: absolute; z-index: 3; left: 50%; bottom: 12px; width: max-content; max-width: 90%; transform: translateX(-50%); padding: 9px 13px; border: var(--edge); border-radius: 13px; background: var(--yellow); text-align: center; font-size: 14px; font-weight: 800; pointer-events: none; }
 .sv-align-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 14px; min-height: 70px; padding: 13px 16px; border-bottom: 2px solid var(--line); font-size: 13px; }
 .sv-align-controls p { margin: 0; color: var(--muted); }

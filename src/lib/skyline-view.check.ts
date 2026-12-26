@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AtlasPoint } from "./atlas";
 import { angleDifference, calibrate, projectTarget, skylineCandidates, targetFrom } from "./skyline-view";
+import { projectMassing } from "./skyline-massing";
 
 const viewpoint = { lng: -74, lat: 40.7 };
 const point = (id: string, lng: number, lat: number, roofFt: number, statusGroup = "standing") => ({
@@ -38,4 +39,15 @@ test("skyline candidates exclude demolished, low and distant records", () => {
     point("far", -73.6, 40.7, 1000),
   ];
   assert.deepEqual(skylineCandidates(points, viewpoint).map(item => item.id), ["tall"]);
+});
+
+test("ground skyline shapes follow the same bearing and pitch as tower labels", () => {
+  const building = { rings: [[[-74.001, 40.7099], [-73.999, 40.7099], [-73.999, 40.7101], [-74.001, 40.7101]] as [number, number][]], height: 100, base: 0 };
+  const straight = projectMassing(building, viewpoint, 0, 0, 60, 1.6);
+  const tilted = projectMassing(building, viewpoint, 0, 8, 60, 1.6);
+  assert.ok(straight && tilted);
+  assert.ok(straight.left < 0.5 && straight.right > 0.5);
+  assert.ok(straight.top < 0.5 && straight.bottom > straight.top);
+  assert.ok(tilted.top > straight.top);
+  assert.equal(projectMassing(building, viewpoint, 180, 0, 60, 1.6), null);
 });
