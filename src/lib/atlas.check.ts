@@ -9,6 +9,7 @@ import { createCatalogFiles } from "./catalog-files";
 import { createExpression } from "@maplibre/maplibre-gl-style-spec";
 import { BROOKLYN_TOWER, catalogIdExpression, hiddenRepeatLinks, mapFeatureId } from "./tower-shapes";
 import { shapeLinks } from "./shape-links";
+import { complexAccessoriesLeftOut, complexLinks, complexes } from "./complex-links";
 import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
 import {
   CONTEXT_BUILDINGS_LAYER_ID,
@@ -294,6 +295,35 @@ describe("tower map identities", () => {
     assert.equal(evaluate({ bid: "way:457386018", h: 250 }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
     assert.equal(evaluate({ bid: "way:1229206093", h: 324 }), BROOKLYN_TOWER);
     assert.equal(evaluate({ bid: "bin:0", h: 9 }), "");
+  });
+
+  it("keeps reviewed complex member links as data only", () => {
+    assert.deepEqual(complexes.map((complex) => [complex.key, complex.mapYear]), [
+      ["stuyvesant-town-peter-cooper-village", 1947],
+      ["knickerbocker-village", 1935],
+      ["vladeck", 1940],
+    ]);
+    const keys = new Set(complexes.map((complex) => complex.key));
+    const counts = { "stuyvesant-town-peter-cooper-village": 0, "knickerbocker-village": 0, vladeck: 0 };
+    for (const [bid, key] of Object.entries(complexLinks)) {
+      assert.match(bid, /^(bin|way|rel|mrel):\d+$/);
+      assert.equal(keys.has(key), true, bid);
+      counts[key] += 1;
+    }
+    assert.equal(counts["stuyvesant-town-peter-cooper-village"], 53);
+    assert.equal(counts["knickerbocker-village"], 2);
+    assert.equal(counts.vladeck, 24);
+    assert.equal(Object.keys(complexLinks).length, 79);
+    assert.equal(complexLinks["bin:1077585"], "knickerbocker-village");
+    assert.equal(complexLinks["bin:1077591"], "knickerbocker-village");
+    assert.equal(shapeLinks["bin:1077585"], "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad");
+    assert.equal(shapeLinks["bin:1077591"], "nyc-69357643-0ef7-4c5a-a634-50d52cf4569b");
+    for (const accessory of complexAccessoriesLeftOut) {
+      if (accessory.bid) assert.equal(complexLinks[accessory.bid], undefined, accessory.bid);
+    }
+    assert.equal(complexLinks["bin:1082864"], undefined);
+    assert.equal(complexLinks["bin:1083679"], undefined);
+    assert.equal(complexLinks["way:886044254"], undefined);
   });
 
   it("points hidden-repeat tower shapes at the visible catalog records", async () => {
