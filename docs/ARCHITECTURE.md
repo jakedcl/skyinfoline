@@ -397,6 +397,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/pull-catalog.mjs` | `prebuild`: snapshot Neon into `.catalog/`, or leave local builds on `catalog/` |
 | `scripts/prepare-catalog.mjs` | Regenerates catalog tables from the research release; leaves `building-photos.jsonl` alone |
 | `scripts/play-map-e2e.mjs` | Browser tour of Map and Browse |
+| `scripts/map-coverage.mjs` | Read-only z15 tile coverage counts: white/colored shapes, groups, and areas |
 | `scripts/db-migrate.mjs`, `scripts/load-catalog-db.mjs`, `scripts/check-db.mjs`, `scripts/db-status.mjs`, `scripts/db-export.mjs` | Database migrate, load, check, status, export |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |
 
