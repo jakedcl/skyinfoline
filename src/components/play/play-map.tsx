@@ -625,6 +625,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           </button>
         </div>
         <MainTabs className="pl-panel-tabs" />
+        <Link className="pl-btn pl-views-link" href="/views">Best viewing spots</Link>
         {filtered && (
           <div className="pl-filter">
             <span><strong>{filterName ?? "Your pick"}</strong> {points.length > 0 && `${shown.length.toLocaleString("en-US")} on the map`}</span>
