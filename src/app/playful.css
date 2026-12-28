@@ -336,3 +336,5 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
 .br-sort { display: flex; align-items: center; gap: 10px; margin-left: auto; font-weight: 800; }
 .br-sort select { min-height: 46px; padding: 0 14px; border: var(--edge); border-radius: 23px; background: #fff; color: var(--ink); font: 700 16px/1 var(--sans); }
 .br-pages { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 36px; font-weight: 800; }
+
+.pl-views-link { align-self: start; min-height: 42px; border-radius: 24px; }
