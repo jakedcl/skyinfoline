@@ -7,4 +7,5 @@ next-env.d.ts
 .env*
 !.env.example
 .vercel/
+.cache/
 .DS_Store
