@@ -77,7 +77,7 @@ npm run db:vocab                                     # rebuild the tables (run a
 ```
 
 - **Rules** (in `scripts/lib/vocab.mjs`) merge only spellings that differ in case, punctuation, accents or "&" vs "and", and read `;` lists, `(builder)` roles, `[Person]` members and `(or)` alternatives. `&` is never split: it is usually one firm.
-- **Reviewed merges** live in `db/vocab/<kind>.tsv` (`spelling<TAB>canonical`). They are the place for typos and well-known name variants and are approved in a PR like any code.
+- **Reviewed merges** live in `db/vocab/<kind>.tsv` (`spelling<TAB>canonical`). They are the place for typos and well-known name variants and are approved in a PR like any code. Architect merges also go in `catalog/architect-aliases.json`, which the site reads at build time.
 - **Not guessed:** near-duplicates the rules cannot decide (for example `Jr.` vs `Sr.`, which are different people) are listed in the review report and stay separate until someone adds a line to the file.
 - The tables are derived from the profiles and these files, so they are safe to rebuild and are never edited by hand.
 
@@ -283,6 +283,22 @@ The rules in `AGENTS.md` and `docs/METHODS.md` still apply to everything an agen
 | `load_runs` | One row per `db:load` (time, git commit, row counts). |
 
 The Dec 9 photo review is already in the workflow layer as `agent_runs` #1: 1,029 `photo_candidates` (72 published in PR #34, 745 rejected, 31 good photos not shipped, 181 `maybe` waiting for a decision).
+
+## Logins and Neon branches
+
+Neon project `gentle-moon-60630290`. Values are never in this repo.
+
+| Login | Where |
+| --- | --- |
+| Owner (full access), used as `NEON_DATABASE_URL` for `db:*` commands | Neon console |
+| Site, read-only (`CATALOG_DATABASE_URL`) | Vercel, Production and Preview |
+| Monthly refresh (`INGEST_DATABASE_URL`) | GitHub Actions secret |
+| R2 upload keys | Jake's Cloudflare "jakedcl" account |
+
+- `main` is production. `staging` is where migrations run first, and Vercel previews read it.
+- Reset `staging` from `main` when previews drift from the live site, for example when most buildings on the map turn into dots. **A reset also replaces the `site_reader` password on `staging`.** Set a new one there (`alter role site_reader password '...'`, on `staging` only) and save the new connection string in the Vercel Preview variable `CATALOG_DATABASE_URL`. Preview builds fail until that's done.
+- After `create or replace function` on a `security definer` function, re-apply its `alter function` settings and grants. Migration 0016 shows the pattern.
+- Evidence text is searched for "BIN 1234567", so never put BIN or BBL numbers in locators or notes.
 
 ## Backups
 

@@ -17,6 +17,13 @@
     { "alias": "Charles Bunting", "canonical": "Charles T. Bunting" },
     { "alias": "Richard Smyth", "canonical": "Richard P. Smyth" },
     { "alias": "Hobart H. Walker", "canonical": "Hobart A. Walker" },
-    { "alias": "Thomas L. Smith", "canonical": "Thomas C. Smith" }
+    { "alias": "Thomas L. Smith", "canonical": "Thomas C. Smith" },
+    { "alias": "Henry Janeway Hardenbergh", "canonical": "Henry J. Hardenbergh" },
+    { "alias": "William Tubby", "canonical": "William B. Tubby" },
+    { "alias": "Ralph Thomas Walker", "canonical": "Ralph Walker" },
+    { "alias": "Napoleon LeBrun & Sons", "canonical": "Napoleon Le Brun & Sons" },
+    { "alias": "George Washington Foster", "canonical": "George W. Foster, Jr." },
+    { "alias": "Foster and Partners", "canonical": "Foster + Partners" },
+    { "alias": "Goldstein, Hill & West Architects", "canonical": "Hill West Architects" }
   ]
 }

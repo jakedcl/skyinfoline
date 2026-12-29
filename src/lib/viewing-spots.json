@@ -1,0 +1,142 @@
+[
+  {
+    "name": "Woolworth Building",
+    "lng": -74.008139,
+    "lat": 40.712462,
+    "subject": "height",
+    "spots": [
+      {
+        "label": "City Hall Park · Broadway path",
+        "lng": -74.00779,
+        "lat": 40.712476,
+        "metres": 29,
+        "bearing": 267,
+        "visible": 100,
+        "upper": 25
+      },
+      {
+        "label": "City Hall Park · fountain",
+        "lng": -74.007361,
+        "lat": 40.712134,
+        "metres": 75,
+        "bearing": 299,
+        "visible": 100,
+        "upper": 25
+      },
+      {
+        "label": "Broadway & Park Row",
+        "lng": -74.008026,
+        "lat": 40.711793,
+        "metres": 75,
+        "bearing": 353,
+        "visible": 100,
+        "upper": 25
+      }
+    ]
+  },
+  {
+    "name": "Empire State Building",
+    "lng": -73.985656,
+    "lat": 40.748441,
+    "subject": "height",
+    "spots": [
+      {
+        "label": "Gantry Plaza · 48th Ave pier",
+        "lng": -73.959575,
+        "lat": 40.74516,
+        "metres": 2230,
+        "bearing": 279,
+        "visible": 57,
+        "upper": 25
+      },
+      {
+        "label": "Gantry Plaza · north path",
+        "lng": -73.958137,
+        "lat": 40.747127,
+        "metres": 2325,
+        "bearing": 274,
+        "visible": 40,
+        "upper": 25
+      },
+      {
+        "label": "Gantry Plaza · 49th Ave pier",
+        "lng": -73.960047,
+        "lat": 40.744396,
+        "metres": 2206,
+        "bearing": 282,
+        "visible": 28,
+        "upper": 25
+      }
+    ]
+  },
+  {
+    "name": "Chrysler Building",
+    "lng": -73.975315,
+    "lat": 40.751664,
+    "subject": "height",
+    "spots": [
+      {
+        "label": "Gantry Plaza · north path",
+        "lng": -73.958137,
+        "lat": 40.747127,
+        "metres": 1534,
+        "bearing": 289,
+        "visible": 57,
+        "upper": 25
+      },
+      {
+        "label": "Hunters Point South Park",
+        "lng": -73.961828,
+        "lat": 40.741177,
+        "metres": 1630,
+        "bearing": 316,
+        "visible": 57,
+        "upper": 25
+      },
+      {
+        "label": "Gantry Plaza · 49th Ave pier",
+        "lng": -73.960047,
+        "lat": 40.744396,
+        "metres": 1521,
+        "bearing": 302,
+        "visible": 51,
+        "upper": 25
+      }
+    ]
+  },
+  {
+    "name": "Brooklyn Bridge",
+    "lng": -73.997018,
+    "lat": 40.706295,
+    "subject": "deck height",
+    "spots": [
+      {
+        "label": "Pier 1 · north overlook",
+        "lng": -73.996289,
+        "lat": 40.703237,
+        "metres": 346,
+        "bearing": 350,
+        "visible": 100,
+        "upper": 25
+      },
+      {
+        "label": "Empire Fulton Ferry lawn path",
+        "lng": -73.992534,
+        "lat": 40.704571,
+        "metres": 424,
+        "bearing": 297,
+        "visible": 100,
+        "upper": 25
+      },
+      {
+        "label": "Pier 1 · Granite Prospect",
+        "lng": -73.997447,
+        "lat": 40.702033,
+        "metres": 476,
+        "bearing": 4,
+        "visible": 100,
+        "upper": 25
+      }
+    ]
+  }
+]
