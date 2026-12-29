@@ -1,77 +1,138 @@
-import type { AtlasPoint } from "./atlas";
+/** Viewpoint math for /skyline-view: directions, the shared URL, phone sensors and label placement. */
 
 export type Viewpoint = { lng: number; lat: number };
-export type SkylineTarget = AtlasPoint & { bearing: number; distance: number; elevation: number };
-export type Alignment = { x: number; y: number; bearing: number; elevation: number };
+
+/**
+ * How the skyline is laid out on screen. Directions run evenly across the width, so turning
+ * slides the whole scene sideways without changing its shape.
+ */
+export type Frame = {
+  width: number;
+  height: number;
+  /** Direction at the middle of the screen, in degrees from north. */
+  bearing: number;
+  /** Pixels from the top to eye level. */
+  horizon: number;
+  /** Pixels per degree. */
+  scale: number;
+};
 
 const RAD = Math.PI / 180;
-export const DEFAULT_VIEWPOINT = { lng: -73.9973, lat: 40.7009 };
+export const DEFAULT_VIEWPOINT: Viewpoint = { lng: -73.9973, lat: 40.7009 };
 export const DEFAULT_BEARING = 303;
-export const DEFAULT_FOV = 60;
+export const MIN_FOV = 12;
+export const MAX_FOV = 110;
+
+/** Far-off spots start zoomed in with their own `fov`. */
+export const SPOTS: { name: string; view: Viewpoint; bearing: number; fov?: number }[] = [
+  { name: "Brooklyn Bridge Park", view: DEFAULT_VIEWPOINT, bearing: DEFAULT_BEARING },
+  { name: "Gantry Plaza", view: { lng: -73.9592, lat: 40.7471 }, bearing: 270 },
+  { name: "Weehawken", view: { lng: -74.0159, lat: 40.7716 }, bearing: 128 },
+  { name: "Exchange Place", view: { lng: -74.0325, lat: 40.7167 }, bearing: 100 },
+  { name: "St. George", view: { lng: -74.0764, lat: 40.6468 }, bearing: 36, fov: 20 },
+];
 
 export function wrap(degrees: number) { return ((degrees % 360) + 360) % 360; }
-export function angleDifference(a: number, b: number) { return ((a - b + 540) % 360) - 180; }
+export function angleDifference(a: number, b: number) { return wrap(a - b + 180) - 180; }
+export function clamp(value: number, low: number, high: number) { return Math.min(high, Math.max(low, value)); }
 
-export function destination(from: Viewpoint, bearing: number, distanceMeters: number): [number, number] {
-  const east = Math.sin(bearing * RAD) * distanceMeters;
-  const north = Math.cos(bearing * RAD) * distanceMeters;
-  return [from.lng + east / (111_320 * Math.cos(from.lat * RAD)), from.lat + north / 111_320];
+export function inNewYork(view: Viewpoint) {
+  return view.lat > 40.45 && view.lat < 40.95 && view.lng > -74.4 && view.lng < -73.6;
 }
 
-/** Approximate local ENU projection is more than sufficient within the NYC viewing radius. */
-export function targetFrom(view: Viewpoint, point: AtlasPoint, eyeHeight = 1.7): SkylineTarget {
-  const east = (point.lng - view.lng) * 111_320 * Math.cos(((point.lat + view.lat) / 2) * RAD);
-  const north = (point.lat - view.lat) * 111_320;
-  const distance = Math.hypot(east, north);
+/** Local flat projection, accurate enough within the viewing radius. */
+export function metersFrom(view: Viewpoint, lng: number, lat: number) {
   return {
-    ...point,
-    bearing: wrap(Math.atan2(east, north) / RAD),
-    distance,
-    // Both positions are assumed at similar ground elevation. This is only a guide,
-    // especially for inland viewpoints and unknown roof heights.
-    elevation: Math.atan2(point.roofFt * 0.3048 - eyeHeight, distance) / RAD,
+    east: (lng - view.lng) * 111_320 * Math.cos((lat + view.lat) / 2 * RAD),
+    north: (lat - view.lat) * 111_320,
   };
 }
 
-export function projectTarget(target: Pick<SkylineTarget, "bearing" | "elevation">, bearing: number, pitch: number, fov: number, aspect: number) {
-  const horizontal = angleDifference(target.bearing, bearing) * RAD;
-  const vertical = (target.elevation - pitch) * RAD;
-  const scale = Math.tan((fov * RAD) / 2);
+export function bearingTo(view: Viewpoint, lng: number, lat: number) {
+  const { east, north } = metersFrom(view, lng, lat);
+  return wrap(Math.atan2(east, north) / RAD);
+}
+
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+export function compassName(bearing: number) { return COMPASS[Math.round(wrap(bearing) / 45) % 8]; }
+
+export function screenX(frame: Frame, azimuth: number) {
+  return frame.width / 2 + angleDifference(azimuth, frame.bearing) * frame.scale;
+}
+/** `slope` is height divided by distance. */
+export function screenY(frame: Frame, slope: number) { return frame.horizon - slope * frame.scale / RAD; }
+
+type Query = Record<string, string | string[] | undefined>;
+
+/** `fov` and `pitch` stay null unless the link set them, so the page can fit them to the screen. */
+export function readView(query: Query) {
+  const number = (key: string) => {
+    const raw = query[key];
+    return typeof raw === "string" && raw.trim() && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  };
+  const lat = number("lat"), lng = number("lng"), bearing = number("bearing"), fov = number("fov"), pitch = number("pitch");
+  const view = lat !== null && lng !== null && inNewYork({ lat, lng }) ? { lat, lng } : null;
   return {
-    x: 0.5 + Math.tan(horizontal) / (2 * scale),
-    y: 0.5 - Math.tan(vertical) * aspect / (2 * scale),
+    view: view ?? DEFAULT_VIEWPOINT,
+    bearing: bearing === null ? DEFAULT_BEARING : wrap(bearing),
+    fov: fov !== null && fov >= MIN_FOV && fov <= MAX_FOV ? fov : null,
+    pitch: pitch !== null && pitch >= -15 && pitch <= 60 ? pitch : null,
   };
 }
 
-export function bearingForAnchor(anchor: Alignment, fov: number) {
-  return wrap(anchor.bearing - Math.atan(2 * (anchor.x - 0.5) * Math.tan(fov * RAD / 2)) / RAD);
+/** Where a phone's back camera points, or null when the phone gives no true compass direction. */
+export function cameraPose(sensor: { alpha: number | null; beta: number | null; gamma: number | null; absolute: boolean; compass?: number }) {
+  if (sensor.beta === null || sensor.gamma === null) return null;
+  const a = (sensor.alpha ?? 0) * RAD, b = sensor.beta * RAD, g = sensor.gamma * RAD;
+  const east = -(Math.cos(a) * Math.sin(g) + Math.sin(a) * Math.sin(b) * Math.cos(g));
+  const north = -(Math.sin(a) * Math.sin(g) - Math.cos(a) * Math.sin(b) * Math.cos(g));
+  const pitch = Math.asin(clamp(-Math.cos(b) * Math.cos(g), -1, 1)) / RAD;
+  // iPhones report a compass heading separately; alpha there starts from an arbitrary direction.
+  if (typeof sensor.compass === "number" && Number.isFinite(sensor.compass)) return { bearing: wrap(sensor.compass), pitch };
+  if (!sensor.absolute || sensor.alpha === null) return null;
+  return { bearing: wrap(Math.atan2(east, north) / RAD), pitch };
 }
 
-export function pitchForAnchor(anchor: Alignment, fov: number, aspect: number) {
-  return anchor.elevation + Math.atan(2 * (anchor.y - 0.5) * Math.tan(fov * RAD / 2) / aspect) / RAD;
+/** Width of the live picture in degrees, after it is cropped to fill the stage. */
+export function cameraFov(videoWidth: number, videoHeight: number, width: number, height: number) {
+  if (!videoWidth || !videoHeight || !width || !height) return 50;
+  const shown = width / Math.max(width / videoWidth, height / videoHeight);
+  // Most phone main cameras cover about 65 degrees along the long side.
+  return 2 * Math.atan(Math.tan(32.5 * RAD) * shown / Math.max(videoWidth, videoHeight)) / RAD;
 }
 
-/** Solve horizontal field of view from two manually identified points. */
-export function calibrate(anchors: Alignment[], currentFov: number, aspect: number) {
-  const first = anchors[0];
-  if (!first) return null;
-  let fov = currentFov;
-  if (anchors.length > 1) {
-    const second = anchors[1];
-    let best = Infinity;
-    for (let candidate = 25; candidate <= 100; candidate += 0.25) {
-      const bearing = bearingForAnchor(first, candidate);
-      const projected = projectTarget(second, bearing, 0, candidate, aspect);
-      const error = Math.abs(projected.x - second.x);
-      if (error < best) { best = error; fov = candidate; }
+export type LabelTarget = { id: string; azimuth: number; slope: number; text: string; score: number };
+export type PlacedLabel = LabelTarget & {
+  /** Pixels between the roof and the bottom of the label. */
+  lift: number;
+  width: number;
+};
+
+export const LABEL_HEIGHT = 32;
+const STEP = LABEL_HEIGHT + 7;
+
+/**
+ * Place labels so none overlap, the most prominent first. Labels that don't fit are left out
+ * and appear when zooming in. Nothing here depends on the direction faced, so labels
+ * stay put on their towers while turning.
+ */
+export function placeLabels(targets: LabelTarget[], scale: number, rows: number, measure: (text: string) => number, pinned: string | null): PlacedLabel[] {
+  const boxes: { azimuth: number; half: number; top: number; bottom: number }[] = [];
+  const placed: PlacedLabel[] = [];
+  const free = (azimuth: number, half: number, top: number, bottom: number) => boxes.every((box) =>
+    Math.abs(angleDifference(azimuth, box.azimuth)) * scale >= half + box.half + 5 || bottom <= box.top - 5 || top >= box.bottom + 5);
+  const order = [...targets].sort((a, b) => Number(b.id === pinned) - Number(a.id === pinned) || b.score - a.score);
+  for (const target of order) {
+    const width = Math.ceil(measure(target.text));
+    const roof = -target.slope * scale / RAD;
+    for (let row = 0; row < rows; row++) {
+      const lift = 14 + row * STEP;
+      const bottom = roof - lift;
+      if (!free(target.azimuth, width / 2, bottom - LABEL_HEIGHT, bottom) || !free(target.azimuth, 1, bottom, roof)) continue;
+      boxes.push({ azimuth: target.azimuth, half: width / 2, top: bottom - LABEL_HEIGHT, bottom }, { azimuth: target.azimuth, half: 1, top: bottom, bottom: roof });
+      placed.push({ ...target, lift, width });
+      break;
     }
   }
-  return { fov, bearing: bearingForAnchor(first, fov), pitch: pitchForAnchor(first, fov, aspect) };
-}
-
-export function skylineCandidates(points: AtlasPoint[], view: Viewpoint) {
-  return points.filter(point => point.statusGroup === "standing" && point.roofFt >= 100)
-    .map(point => targetFrom(view, point))
-    .filter(point => point.distance >= 80 && point.distance <= 25_000)
-    .sort((a, b) => (b.roofFt / Math.max(b.distance, 250)) - (a.roofFt / Math.max(a.distance, 250)) || b.fame - a.fame);
+  return placed.sort((a, b) => a.azimuth - b.azimuth);
 }
