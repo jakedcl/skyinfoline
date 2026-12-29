@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { createCatalogFiles } from "./catalog-files";
 import { createExpression } from "@maplibre/maplibre-gl-style-spec";
-import { BROOKLYN_TOWER, catalogIdExpression, mapFeatureId } from "./tower-shapes";
+import { BROOKLYN_TOWER, catalogIdExpression, hiddenRepeatLinks, mapFeatureId } from "./tower-shapes";
 import { shapeLinks } from "./shape-links";
+import { complexAccessoriesLeftOut, complexLinks, complexes } from "./complex-links";
+import { bridgeByKey, bridgeTowerLinks, bridges } from "./bridge-links";
+import { mapClickTarget } from "./map-places";
+import { buildingPaint, bridgePaint } from "./play-map";
 import { buildAtlas, distanceMeters, estimatedMapYear } from "./atlas";
 import {
   CONTEXT_BUILDINGS_LAYER_ID,
@@ -279,6 +283,10 @@ describe("tower map identities", () => {
     const ids = Object.values(shapeLinks);
     assert.equal(new Set(ids).size, ids.length);
     for (const id of ids) assert.match(id, /^nyc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    assert.equal(Object.keys(shapeLinks).length, 90);
+    assert.equal(shapeLinks["way:1275711615"], "nyc-83a7bbb7-412a-41f5-841e-03888784b14c");
+    assert.equal(shapeLinks["bin:3058411"], "nyc-0c8da710-2600-4370-a192-ae8ba13e69df");
+    assert.equal(shapeLinks["bin:1083350"], "nyc-e0b15f8a-abe3-4e8d-8dbb-89530aaf9540");
     assert.equal(mapFeatureId({ bid: "way:457386018" }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
     assert.equal(mapFeatureId({ bid: "way:457386018", cid: "nyc-kept" }), "nyc-kept");
     assert.equal(mapFeatureId({ bid: "bin:0" }), null);
@@ -290,6 +298,109 @@ describe("tower map identities", () => {
     assert.equal(evaluate({ bid: "way:457386018", h: 250 }), "nyc-0527c49d-d549-433b-a66b-6fc459ba16b0");
     assert.equal(evaluate({ bid: "way:1229206093", h: 324 }), BROOKLYN_TOWER);
     assert.equal(evaluate({ bid: "bin:0", h: 9 }), "");
+  });
+
+  it("keeps reviewed complex member links as data only", () => {
+    assert.deepEqual(complexes.map((complex) => [complex.key, complex.mapYear]), [
+      ["stuyvesant-town-peter-cooper-village", 1947],
+      ["knickerbocker-village", 1935],
+      ["vladeck", 1940],
+    ]);
+    const keys = new Set(complexes.map((complex) => complex.key));
+    const counts = { "stuyvesant-town-peter-cooper-village": 0, "knickerbocker-village": 0, vladeck: 0 };
+    for (const [bid, key] of Object.entries(complexLinks)) {
+      assert.match(bid, /^(bin|way|rel|mrel):\d+$/);
+      assert.equal(keys.has(key), true, bid);
+      counts[key] += 1;
+    }
+    assert.equal(counts["stuyvesant-town-peter-cooper-village"], 53);
+    assert.equal(counts["knickerbocker-village"], 2);
+    assert.equal(counts.vladeck, 24);
+    assert.equal(Object.keys(complexLinks).length, 79);
+    assert.equal(complexLinks["bin:1077585"], "knickerbocker-village");
+    assert.equal(complexLinks["bin:1077591"], "knickerbocker-village");
+    assert.equal(shapeLinks["bin:1077585"], "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad");
+    assert.equal(shapeLinks["bin:1077591"], "nyc-69357643-0ef7-4c5a-a634-50d52cf4569b");
+    for (const accessory of complexAccessoriesLeftOut) {
+      if (accessory.bid) assert.equal(complexLinks[accessory.bid], undefined, accessory.bid);
+    }
+    assert.equal(complexLinks["bin:1082864"], undefined);
+    assert.equal(complexLinks["bin:1083679"], undefined);
+    assert.equal(complexLinks["way:886044254"], undefined);
+  });
+
+  it("links only the reviewed bridge towers and keeps catalog pages on dated complex members", () => {
+    assert.equal(bridges.length, 35);
+    assert.equal(bridgeByKey["brooklyn-bridge"]?.year, 1883);
+    assert.deepEqual(Object.keys(bridgeTowerLinks).sort(), [
+      "way:1016434034", "way:1016434035", "way:1016487154", "way:1016487155", "way:1016487157",
+      "way:1016487159", "way:1016642058", "way:1016642060", "way:1016642595", "way:1016642596",
+      "way:1016646456", "way:1016646459", "way:1255353996", "way:1255363983", "way:266199260",
+      "way:317352033", "way:317352708",
+    ].sort());
+    assert.equal(bridgeTowerLinks["bin:3000080"], undefined);
+    assert.equal(mapFeatureId({ bid: "bin:3000080", cid: "nyc-dfe3a196-f78c-46ea-8959-e8ea51a148dd" }), "nyc-dfe3a196-f78c-46ea-8959-e8ea51a148dd");
+    assert.equal(mapFeatureId({ bid: "bin:1077585" }), "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad");
+    assert.equal(mapFeatureId({ bid: "bin:1077591" }), "nyc-69357643-0ef7-4c5a-a634-50d52cf4569b");
+    const catalogIds = new Set([
+      "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad",
+      "nyc-69357643-0ef7-4c5a-a634-50d52cf4569b",
+    ]);
+    assert.deepEqual(mapClickTarget({ bid: "bin:1077585" }, catalogIds), {
+      type: "building", id: "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad",
+    });
+    assert.deepEqual(mapClickTarget({ bid: "bin:1082644" }, catalogIds), {
+      type: "place",
+      place: {
+        id: "complex:stuyvesant-town-peter-cooper-village",
+        kind: "complex",
+        key: "stuyvesant-town-peter-cooper-village",
+        name: "Stuyvesant Town–Peter Cooper Village",
+        year: 1947,
+      },
+    });
+    assert.deepEqual(mapClickTarget({ bid: "way:1255363983" }, catalogIds), {
+      type: "place",
+      place: { id: "bridge:brooklyn-bridge", kind: "bridge", key: "brooklyn-bridge", name: "Brooklyn Bridge", year: 1883 },
+    });
+    const decks = JSON.parse(readFileSync(new URL("../../public/nyc-bridge-decks.geojson", import.meta.url), "utf8")) as {
+      features: { properties: { key: string; year: number; kind: string } }[];
+    };
+    assert.equal(decks.features.length, 41);
+    for (const feature of decks.features) {
+      assert.equal(bridgeByKey[feature.properties.key]?.year, feature.properties.year, feature.properties.key);
+    }
+    assert.equal(decks.features.filter((feature) => feature.properties.kind === "tower").length, 2);
+    const points = buildAtlas().points.points;
+    const paint = buildingPaint(points);
+    for (const expression of [paint["fill-extrusion-color"], paint["fill-extrusion-height"], bridgePaint()["fill-extrusion-color"]]) {
+      const compiled = createExpression(expression, "layers");
+      assert.equal(compiled.result, "success");
+    }
+    const yearOf = (id: string) => points.find((point) => point.id === id)?.year;
+    assert.equal(yearOf("nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad"), "c. 1935");
+    assert.equal(yearOf("nyc-69357643-0ef7-4c5a-a634-50d52cf4569b"), "c. 1935");
+  });
+
+  it("points hidden-repeat tower shapes at the visible catalog records", async () => {
+    const { hiddenRepeats } = await import("./catalog");
+    for (const id of [...Object.values(shapeLinks), ...Object.values(hiddenRepeatLinks)]) {
+      assert.equal(hiddenRepeats.has(id), false, id);
+    }
+    assert.equal(mapFeatureId({ bid: "bin:1090192", cid: "nyc-41c07814-f87c-4a2c-b308-93f4e468233b", h: 237 }), "nyc-91768463-8b53-5132-9b5d-10add0856fa8");
+    assert.equal(mapFeatureId({ bid: "bin:1088749", cid: "nyc-c84197a3-227e-4085-bce3-c601525ab903", h: 213.4 }), "nyc-eaf14cd2-449a-5c17-9b96-f8f6acbcb903");
+    assert.equal(mapFeatureId({ bid: "bin:1087769", cid: "nyc-5208f158-2978-4be7-b87d-235e9ffeed6b", h: 188 }), "nyc-5208f158-2978-4be7-b87d-235e9ffeed6b");
+    const compiled = createExpression(catalogIdExpression, "layers");
+    assert.equal(compiled.result, "success");
+    if (compiled.result !== "success") return;
+    const evaluate = (properties: Record<string, unknown>) =>
+      compiled.value.evaluate({ zoom: 14 }, { type: "Polygon", properties } as never);
+    assert.equal(evaluate({ bid: "bin:1090192", cid: "nyc-41c07814-f87c-4a2c-b308-93f4e468233b", h: 237 }), "nyc-91768463-8b53-5132-9b5d-10add0856fa8");
+    assert.equal(evaluate({ bid: "bin:1088749", cid: "nyc-c84197a3-227e-4085-bce3-c601525ab903", h: 213.4 }), "nyc-eaf14cd2-449a-5c17-9b96-f8f6acbcb903");
+    assert.equal(evaluate({ bid: "bin:1087769", cid: "nyc-5208f158-2978-4be7-b87d-235e9ffeed6b", h: 188 }), "nyc-5208f158-2978-4be7-b87d-235e9ffeed6b");
+    const points = buildAtlas().points.points;
+    assert.equal(points.find((item) => item.id === "nyc-91768463-8b53-5132-9b5d-10add0856fa8")?.name, "50 West Street");
+    assert.equal(points.find((item) => item.id === "nyc-eaf14cd2-449a-5c17-9b96-f8f6acbcb903")?.name, "Metropolitan Life Insurance Company Tower");
   });
 
   it("restricts footprint estimates to modern standing buildings outside historic designations", () => {

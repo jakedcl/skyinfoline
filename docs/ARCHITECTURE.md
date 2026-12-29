@@ -4,6 +4,58 @@ How the live site on `main` is wired. Every diagram node is a file in this repo.
 
 The running site reads catalog files. It does not query Neon. `scripts/pull-catalog.mjs` runs before `next build` (`prebuild` in `package.json`). When `CATALOG_DATABASE_URL` is set, that script writes a snapshot to `.catalog/`. Local builds without that variable read `catalog/*.jsonl`. `src/lib/catalog-files.ts` picks `.catalog` when `.catalog/buildings.jsonl` exists, otherwise `catalog`.
 
+## Where new work goes
+
+**Active** areas are where features go. **Maintained** areas get fixes, not features. **Legacy** areas get only breaking-bug fixes, and nothing new should import them. These labels are proposed until Jake confirms them. The open questions are in [DECISIONS.md](DECISIONS.md).
+
+| Area | Status | Main files |
+| --- | --- | --- |
+| Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts` |
+| Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
+| Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
+| Viewing spots (`/views`) | Active | `src/app/views/`, `src/lib/viewing-spots.json` |
+| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (viewer UI and camera overlay), `src/lib/skyline-view.ts` (viewpoint math and URL state), `src/lib/skyline-massing.ts` (ground silhouette from footprint tiles) |
+| Skyline, Lower Manhattan 3D, Sources, legal pages | Maintained | see Routes below |
+| Explore (`/explore`) | Legacy | `src/app/explore/page.tsx`, `src/components/map-panel.tsx`, `searchBuildings` in `src/lib/catalog.ts` |
+
+Shared styles are in `src/app/globals.css`. The current look is in `src/app/playful.css`, which loads after it, so new UI builds on `playful.css`. The names `atlas-*` and `play-*` come from two redesigns. Both are live: `atlas-*` is mostly data and URLs, and `play-*` is the map and Browse UI.
+
+## If you're changing X
+
+**A new page**
+1. Add `src/app/<route>/page.tsx` and use `pageMetadata` from `src/lib/site-metadata.ts`.
+2. Add the route to `src/app/sitemap.ts`.
+3. Link it from `src/components/site-header.tsx` (`BROWSE_ROUTES` if it belongs to Browse) or `src/components/site-footer.tsx`.
+4. Add it to the Routes table below.
+
+**A public-record fact on building pages**
+1. The fact must exist in `catalog.official_facts` (built in the database, see [DATABASE.md](DATABASE.md)).
+2. Add its field name to `fields` in `scripts/pull-catalog.mjs`. Without this, the site never receives it.
+3. Format it in `publicRecordRows` in `src/lib/official-facts.ts`. `src/lib/building-reference.ts` picks it up from there.
+4. Check it on a Vercel preview. Local builds without `CATALOG_DATABASE_URL` have no public-record facts.
+
+**A researched fact** (date, architect, height): that's data, not code. Use a claim in the database. The page model is `src/lib/building-reference.ts`, and the record's shape is `src/lib/types.ts`.
+
+**A filter**
+1. The map and shared links use `src/lib/atlas-filters.ts`: the type, the empty value, reading, writing and matching.
+2. If it needs a new field on map points, add it in `src/lib/atlas.ts`. Then update both `src/lib/atlas-public.ts` (packs) and `src/lib/atlas-client-data.ts` (unpacks), or the browser won't see it.
+3. `/buildings` has its own version in `src/lib/buildings-index-url.ts` and `src/lib/buildings-index.ts`. Its controls are in `src/components/atlas-reference/`. Keep `mapHomePathFromBuildingsFilters` in step so "show on map" carries the filter over.
+4. Don't add it to `/explore`.
+
+**A map layer or color on the home map**
+1. Layers, sources and paint are in `src/lib/play-map.ts`. Camera, clicks and page state are in `src/components/play/play-map.tsx`. It hands parts of that work to `src/components/play/play-map-geometry.ts` (padding, distances, building camera, roof position, fit bounds), `src/components/play/use-play-map-url.ts` (address bar and Back/Forward history), `src/components/play/use-play-selection.ts` (picking, closing and the selection detail fetch) and `src/components/play/play-flat-map.ts` (starting the Leaflet fallback).
+2. Things on the map with no building page (bridges, complexes) resolve through `src/lib/map-places.ts` and open `src/components/play/place-card.tsx`.
+3. Check the no-WebGL fallback, `src/lib/atlas-raster.ts`.
+4. Run `scripts/play-map-e2e.mjs`.
+
+**A building whose 3D shape is wrong or unlinked:** add a reviewed link in `src/lib/shape-links.ts`. Special cases are in `src/lib/tower-shapes.ts`. `scripts/map-coverage.mjs` shows what's still unlinked.
+
+**Search results or spelling:** ranking is in `src/lib/atlas-search.ts` and text matching is in `src/lib/search-text.ts`. Tests are in `src/lib/atlas.search.check.ts`.
+
+**An architect or style that appears twice:** fix the name in `db/vocab/`, not in code. For architects, add the same pair to `catalog/architect-aliases.json`, which the architect pages read. See "Normalized names" in [DATABASE.md](DATABASE.md).
+
+**The database's structure:** add the next numbered file in `db/migrations/`, and never edit one that has been applied. Check open PRs first so two don't use the same number.
+
 ## Diagrams
 
 ### Pages, data routes, and loaders
@@ -22,8 +74,10 @@ flowchart TB
     buildingsPage["src/app/buildings/page.tsx<br/>/buildings"]
     buildingIdPage["src/app/buildings/[id]/page.tsx<br/>/buildings/[id]"]
     explorePage["src/app/explore/page.tsx<br/>/explore"]
+    viewsPage["src/app/views/page.tsx<br/>/views"]
     districtPage["src/app/lower-manhattan-3d/page.tsx<br/>/lower-manhattan-3d"]
     skylinePage["src/app/skyline/page.tsx<br/>/skyline"]
+    skylineViewPage["src/app/skyline-view/page.tsx<br/>/skyline-view"]
     sourcesPage["src/app/sources/page.tsx<br/>/sources"]
     privacyPage["src/app/privacy/page.tsx<br/>/privacy"]
     accessibilityPage["src/app/accessibility/page.tsx<br/>/accessibility"]
@@ -175,7 +229,7 @@ flowchart LR
 
 Search hits use `src/lib/atlas-selection-url.ts` to build a `/` URL. When the home map is on screen, `play-map.tsx` registers a map target on the search provider so a hit can select the building without a navigation.
 
-### Five maps
+### Six maps
 
 ```mermaid
 flowchart TB
@@ -207,6 +261,7 @@ flowchart TB
     district3d["src/components/district-3d.tsx"]
     mapBasemap3d["src/lib/map-basemap-3d.ts"]
     mapPins["src/lib/map-pins.ts"]
+    mapBootstrap["src/lib/map-bootstrap.ts"]
   end
 
   homePage --> playMap
@@ -247,7 +302,7 @@ flowchart TB
   mapBasemap3d --> mapPins
 ```
 
-The five map implementations:
+The six map implementations:
 
 | Map | File | Where it is used |
 | --- | --- | --- |
@@ -256,8 +311,9 @@ The five map implementations:
 | Explore MapLibre | `src/components/map-panel.tsx` | imported by `/explore`; `view=map` currently redirects to `/` |
 | Building mini-map | `src/components/building-reference/building-mini-map.tsx` | `/buildings/[id]` |
 | Lower Manhattan 3D | `src/components/district-3d.tsx` | `/lower-manhattan-3d` |
+| Viewing spots | `src/app/views/spot-map.tsx` | `/views`; Leaflet, loaded with a dynamic import. Not in the diagram above |
 
-`play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` each start MapLibre on `blankStyle` from `src/lib/map-style.ts` and fetch `baseStyle` (OpenFreeMap positron). `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
+`play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` share their MapLibre startup through `src/lib/map-bootstrap.ts`: it lazy-loads MapLibre, sets the worker, creates the map on `blankStyle` from `src/lib/map-style.ts`, fetches `baseStyle` (OpenFreeMap positron) with a 3.5-second abort, and handles fallback and disposal. Cameras, layers, controls and selection stay in each caller. `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
 
 ### Browse and building reference
 
@@ -347,7 +403,9 @@ flowchart TB
 | `/buildings/[id]` | `src/app/buildings/[id]/page.tsx` | Building reference page |
 | `/explore` | `src/app/explore/page.tsx` | Older list search; `view=map` redirects to `/` |
 | `/lower-manhattan-3d` | `src/app/lower-manhattan-3d/page.tsx` | Lower Manhattan 3D district view |
+| `/views` | `src/app/views/page.tsx` | Best public spots to see four landmarks |
 | `/skyline` | `src/app/skyline/page.tsx` | Historic skyline photo |
+| `/skyline-view` | `src/app/skyline-view/page.tsx` | Ground viewpoint and camera alignment; client reads `/data/points.json` |
 | `/sources` | `src/app/sources/page.tsx` | Source list and refresh dates |
 | `/privacy` | `src/app/privacy/page.tsx` | Privacy |
 | `/accessibility` | `src/app/accessibility/page.tsx` | Accessibility |
@@ -365,6 +423,7 @@ flowchart TB
 | `src/components/map-panel.tsx` | MapLibre GL JS | `/explore` (see note above) |
 | `src/components/building-reference/building-mini-map.tsx` | MapLibre GL JS | `/buildings/[id]` |
 | `src/components/district-3d.tsx` | MapLibre GL JS | `/lower-manhattan-3d` |
+| `src/app/views/spot-map.tsx` | Leaflet | `/views` |
 
 Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts.ts`, `src/lib/play-time.ts`, `src/lib/tower-shapes.ts`, `src/lib/nyc-buildings-tiles.ts`, `src/components/play/building-card.tsx`, `src/components/play/then-now.tsx`, `src/components/play/time-bar.tsx`.
 
@@ -390,6 +449,44 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/atlas-vocabulary.ts` | Server-side alias resolution and style keys, including the catalog-only chronology mode |
 | `src/lib/atlas-slugs.ts` | Shared URL slug conversion, retaining the article-specific trim mode |
 
+### Map helpers
+
+| File | Role |
+| --- | --- |
+| `src/lib/atlas-camera.ts` | Default camera, and the camera in the URL |
+| `src/lib/atlas-device.ts` | Detects missing WebGL |
+| `src/lib/atlas-home-map-data.ts` | Turns a map point into a home list row |
+| `src/lib/bridge-links.ts` | Reviewed bridge records and tower links. Deck shapes are in `public/nyc-bridge-decks.geojson` |
+| `src/lib/complex-links.ts` | Reviewed housing-complex member links |
+| `src/lib/map-places.ts` | Resolves clicks on bridges and complexes |
+| `src/lib/viewing-spots.json` | Generated by `scripts/viewing-spots.mjs`; don't edit by hand |
+
+### Shared helpers
+
+| File | Role |
+| --- | --- |
+| `src/lib/types.ts` | Shape of a building record, photo, source and date |
+| `src/lib/presentation.ts` | Borough, era and status names, dates, addresses and building links |
+| `src/lib/building-types.ts` | Groups source building types into the short filter list |
+| `src/lib/search-text.ts` | Normalizes names, addresses and queries |
+| `src/lib/structured-data.ts` | schema.org data for building pages |
+| `src/lib/data-sources.ts` | Public datasets listed on `/sources` |
+| `src/lib/fonts.ts` | Nunito and Lilita One |
+
+### Other components
+
+| File | Used by |
+| --- | --- |
+| `src/app/views/viewing-spots.tsx` | `/views` picker and list |
+| `src/components/play/place-card.tsx` | Home map card for a bridge or complex |
+| `src/components/atlas-home-list-row.tsx` | `/` list |
+| `src/components/building-row.tsx` | `/explore`, `map-panel.tsx`, and the status label in the home list |
+| `src/components/skyline-photo.tsx` | `/skyline` |
+| `src/components/building-reference/check-fact.tsx` | Building page: note on a fact that needs checking |
+| `src/components/building-reference/nearby-table.tsx` | Building page: nearby buildings |
+| `src/components/building-reference/peer-cards.tsx` | Building page: related buildings |
+| `src/components/building-reference/source-refs.tsx` | Building page: numbered source links |
+
 ### Scripts
 
 | File | Role |
@@ -397,7 +494,17 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/pull-catalog.mjs` | `prebuild`: snapshot Neon into `.catalog/`, or leave local builds on `catalog/` |
 | `scripts/prepare-catalog.mjs` | Regenerates catalog tables from the research release; leaves `building-photos.jsonl` alone |
 | `scripts/play-map-e2e.mjs` | Browser tour of Map and Browse |
+| `scripts/map-coverage.mjs` | Read-only z15 tile coverage counts: white/colored shapes, groups, and areas |
 | `scripts/db-migrate.mjs`, `scripts/load-catalog-db.mjs`, `scripts/check-db.mjs`, `scripts/db-status.mjs`, `scripts/db-export.mjs` | Database migrate, load, check, status, export |
+| `scripts/ingest-sources.mjs` | List of approved public datasets that `scripts/ingest.mjs` loads |
+| `scripts/build-vocab.mjs`, `scripts/build-facts.mjs` | Rebuild normalized names; rebuild official facts and conflicts |
+| `scripts/promote-buildings.mjs` | Add public-data buildings by rule (dry run by default). On hold |
+| `scripts/suggest-locations.mjs` | Suggest map points for buildings without one |
+| `scripts/db-roundtrip.mjs` | Compare the database export with the files |
+| `scripts/wikidata-photos.py` | Publish Commons photos linked from Wikidata |
+| `scripts/viewing-spots.mjs`, `scripts/visibility.test.mjs` | Score viewing spots for `/views`; test for the scorer |
+| `scripts/map-3d-screenshots.mjs`, `scripts/map-pin-screenshots.mjs`, `scripts/profile-atlas-home.mjs` | Manual map screenshots and load timings |
+| `scripts/check-docs.mjs` | Fails when this file or another doc is out of step with the code |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |
 
 ## Test-only helpers

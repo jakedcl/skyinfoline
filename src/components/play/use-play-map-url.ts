@@ -9,7 +9,7 @@ import { atlasHomePath, readAtlasHomeParams } from "@/lib/atlas-selection-url";
 import { TIME_END } from "@/lib/play-time";
 import { viewPadding } from "./play-map-geometry";
 
-type UrlState = { filters: AtlasFilters; year: number; selectedId: string | null };
+type UrlState = { filters: AtlasFilters; year: number; selectedId: string | null; place?: unknown };
 
 export function usePlayMapUrl(live: RefObject<UrlState>) {
   /** Left out of the address until the map has moved. */
@@ -68,7 +68,7 @@ export function usePlayMapHistory<T extends UrlState>({
       });
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && live.current.selectedId) close();
+      if (event.key === "Escape" && !event.defaultPrevented && (live.current.selectedId || live.current.place)) close();
     };
     window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);

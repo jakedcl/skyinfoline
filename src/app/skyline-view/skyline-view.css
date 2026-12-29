@@ -1,0 +1,48 @@
+.sv-page { min-height: 100vh; background: #d8f1ff; color: var(--ink); }
+.sv-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px max(24px, calc((100vw - 1400px)/2)); background: #fff; border-bottom: var(--edge); }
+.sv-header h1 { margin: 0; }
+.sv-header p { margin: 4px 0 0; }
+.sv-header .eyebrow { margin: 0; font-size: 12px; }
+.sv-header .pl-btn { gap: 6px; white-space: nowrap; }
+.sv-layout { display: grid; grid-template-columns: minmax(300px, 35%) minmax(0, 1fr); gap: 16px; max-width: 1500px; margin: auto; padding: 18px; }
+.sv-map-panel, .sv-view-panel { min-width: 0; overflow: hidden; border: var(--edge); border-radius: 25px; background: #fff; box-shadow: var(--drop); }
+.sv-map { height: min(58vh, 600px); background: #e8f1ff; }
+.sv-map-error { padding: 10px 16px; background: #ffdddd; }
+.sv-map-tools, .sv-presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; }
+.sv-map-tools .pl-btn { gap: 6px; min-height: 44px; padding: 5px 11px; font-size: 14px; }
+.sv-presets button { min-height: 38px; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 16px; background: #e8f1ff; font: 800 13px/1.2 var(--sans); }
+.sv-presets button:hover { background: var(--yellow); }
+.sv-help { display: flex; align-items: flex-start; gap: 6px; margin: 12px 14px 16px; color: var(--muted); font-size: 13px; }
+.sv-help svg { flex: none; }
+.sv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 14px; }
+.sv-mode { display: flex; overflow: hidden; border: 2px solid var(--ink); border-radius: 16px; }
+.sv-mode button { display: flex; align-items: center; gap: 5px; min-height: 42px; padding: 5px 12px; border: 0; background: #fff; color: var(--ink); font: 800 14px/1 var(--sans); }
+.sv-mode button[aria-pressed="true"] { background: var(--yellow); }
+.sv-controls label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 800; }
+.sv-controls input { width: 105px; accent-color: #ff4f5e; }
+.sv-stage { position: relative; height: clamp(310px, 54vh, 590px); overflow: hidden; background: linear-gradient(#73c3fc 0%, #bce5ff calc(var(--sv-horizon) - 8%), #e0f1ff var(--sv-horizon), #bed5df var(--sv-horizon), #8aa5b6 100%); cursor: default; }
+.sv-stage.is-camera { background: #15243c; }
+.sv-stage video { width: 100%; height: 100%; object-fit: cover; }
+.sv-stage video[hidden] { display: none; }
+.sv-massing { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sv-horizon { position: absolute; top: var(--sv-horizon); width: 100%; border-top: 2px dashed #fff9; }
+.sv-compass { position: absolute; z-index: 3; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; padding: 3px 5px; border-radius: 6px; background: #d9eeffbd; color: var(--ink); font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px #fff; pointer-events: none; }
+.sv-target { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); color: var(--ink); text-decoration: none; white-space: nowrap; }
+.sv-target-dot { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #ff4f5e; box-shadow: 0 0 0 2px var(--ink); }
+.sv-target-label { max-width: 155px; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; padding: 4px 7px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: 0 2px 0 var(--ink); font-size: 12px; font-weight: 800; }
+.sv-target:hover .sv-target-label { background: var(--yellow); }
+.sv-empty { position: absolute; top: 45%; left: 50%; width: max-content; max-width: 90%; transform: translate(-50%, -50%); padding: 9px 12px; border-radius: 12px; background: #fff; text-align: center; font-weight: 800; }
+.sv-massing-status { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 6px 9px; border: 1px solid var(--ink); border-radius: 9px; background: #ffffffe8; font-size: 12px; font-weight: 800; }
+.sv-align-instruction { position: absolute; z-index: 3; left: 50%; bottom: 12px; width: max-content; max-width: 90%; transform: translateX(-50%); padding: 9px 13px; border: var(--edge); border-radius: 13px; background: var(--yellow); text-align: center; font-size: 14px; font-weight: 800; pointer-events: none; }
+.sv-align-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 14px; min-height: 70px; padding: 13px 16px; border-bottom: 2px solid var(--line); font-size: 13px; }
+.sv-align-controls p { margin: 0; color: var(--muted); }
+.sv-align-controls label { display: grid; flex: 1 1 250px; gap: 4px; font-weight: 800; }
+.sv-align-controls select { min-width: 0; width: 100%; min-height: 40px; padding: 5px 9px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font: 700 14px/1 var(--sans); }
+.sv-reset { display: flex; align-items: center; gap: 5px; min-height: 40px; padding: 5px 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-weight: 800; }
+.sv-list { padding: 12px 16px 18px; font-size: 13px; }
+.sv-list > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sv-list a { padding: 5px 8px; border: 1px solid var(--line); border-radius: 9px; background: #eef5ff; text-decoration: none; }
+.sv-list small { margin-left: 6px; color: var(--muted); }
+.sv-notice { margin: 8px 14px; color: #812c35; font-size: 13px; font-weight: 700; }
+@media (max-width: 900px) { .sv-layout { grid-template-columns: 1fr; } .sv-map { height: 270px; } .sv-header { padding: 15px; } .sv-header h1 { font-size: 28px; } .sv-header p:not(.eyebrow) { font-size: 13px; } }
+@media (max-width: 48rem) { .sv-page { padding-bottom: var(--tabbar); } .sv-layout { padding: 10px; gap: 12px; } .sv-map { height: 220px; } .sv-stage { height: 48vh; min-height: 270px; } .sv-target-label { max-width: 105px; font-size: 10px; } .sv-header .pl-btn { min-height: 40px; padding: 5px 8px; font-size: 12px; } .sv-controls { gap: 8px; } .sv-controls label { flex: 1 1 135px; } .sv-controls input { flex: 1; } }

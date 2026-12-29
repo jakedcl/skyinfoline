@@ -2,12 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Dices, Minus, Plus, Search, X } from "lucide-react";
+import { Dices, Minus, Plus, Search, Telescope, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
 import { buildingView, fitPoints, isPhone, meters, roofPosition, viewPadding } from "./play-map-geometry";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
+import { PlaceCard } from "@/components/play/place-card";
 import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
+import { bridgePlace, mapClickTarget, type MapPlace } from "@/lib/map-places";
 import { TimeBar } from "@/components/play/time-bar";
 import { MainTabs, Wordmark } from "@/components/site-header";
 import { placeCallouts, type Roof, type MapSpace } from "@/lib/play-callouts";
@@ -24,7 +26,7 @@ import { usePlayMapHistory, usePlayMapUrl } from "./use-play-map-url";
 import { readAtlasHomeParams } from "@/lib/atlas-selection-url";
 import { ensurePmtilesProtocol, NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER } from "@/lib/nyc-buildings-tiles";
 import {
-  BUILDINGS_LAYER, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
+  BUILDINGS_LAYER, BRIDGES_LAYER, bridgePaint, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
 } from "@/lib/play-map";
 import { finishedYear, TIME_END, TIME_START } from "@/lib/play-time";
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from "maplibre-gl";
@@ -82,6 +84,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [points, setPoints] = useState<AtlasPoint[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "flat" | "error">("loading");
   const [selectedId, setSelectedId] = useState(initialSel);
+  const [place, setPlace] = useState<MapPlace | null>(null);
   const [filters, setFilters] = useState(initialFilters);
   const [filterName, setFilterName] = useState(filterLabel);
   const [year, setYear] = useState(initialYear ?? TIME_END);
@@ -100,9 +103,9 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
 
   // Event handlers registered once on the map read the latest values from here.
-  const live = useRef({ points, shown, byId, filters, year, selectedId });
+  const live = useRef({ points, shown, byId, filters, year, selectedId, place });
   useEffect(() => {
-    live.current = { points, shown, byId, filters, year, selectedId };
+    live.current = { points, shown, byId, filters, year, selectedId, place };
   });
 
   const { cameraRef, back, syncUrl, setBack } = usePlayMapUrl(live);
@@ -139,23 +142,46 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
 
   const selectLive = useCallback((id: string | null) => {
     live.current.selectedId = id;
+    live.current.place = null;
     setSelectedId(id);
   }, []);
   const setLiveYear = useCallback((value: number) => {
     live.current.year = value;
     setYear(value);
   }, []);
+  // Picking a building or closing the card also clears any open bridge or complex.
+  const selectAndClearPlace = useCallback((id: string | null) => {
+    selectLive(id);
+    live.current.place = null;
+    setPlace(null);
+  }, [selectLive]);
   const { pick, close } = usePlaySelectionActions({
-    live, mapRef, rasterRef, visitedRef, setPlaying, setHover, setYear: setLiveYear, setSelectedId: selectLive, syncUrl,
+    live, mapRef, rasterRef, visitedRef, setPlaying, setHover, setYear: setLiveYear, setSelectedId: selectAndClearPlace, syncUrl,
   });
+
+  const pickPlace = useCallback((next: MapPlace) => {
+    setPlaying(false);
+    setHover(null);
+    if (next.year !== null && live.current.year < next.year) {
+      live.current.year = TIME_END;
+      setYear(TIME_END);
+    }
+    live.current.selectedId = null;
+    live.current.place = next;
+    setSelectedId(null);
+    setPlace(next);
+    mapRef.current?.setPadding(viewPadding(true));
+  }, []);
 
   const showFilter = useCallback((next: AtlasFilters, name: string | null) => {
     live.current.filters = next;
     live.current.selectedId = null;
+    live.current.place = null;
     setFilters(next);
     setFilterName(name);
     filterNames.current.set(JSON.stringify(next), name);
     setSelectedId(null);
+    setPlace(null);
     syncUrl(true);
     const matches = live.current.points.filter((point) => pointMatchesFilters(point, next));
     if (!filtersActive(next) || !matches.length) return;
@@ -253,16 +279,31 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         const id = mapFeatureId(feature?.properties ?? {});
         return typeof id === "string" && live.current.byId.has(id) ? { id, bid: feature?.properties?.bid as string | undefined } : null;
       };
-      const layers = [BUILDINGS_LAYER, DOTS_LAYER, LONE_DOTS_LAYER];
+      const layers = [BUILDINGS_LAYER, BRIDGES_LAYER, DOTS_LAYER, LONE_DOTS_LAYER];
       map.on("click", layers, (event) => {
+        const feature = event.features?.[0];
+        if (feature?.layer.id === BRIDGES_LAYER) {
+          const next = bridgePlace(String(feature.properties?.key ?? ""));
+          if (next) pickPlace(next);
+          return;
+        }
         const hit = catalogIdAt(event);
-        if (hit) pick(hit.id, { stay: map.getZoom() >= 15 });
+        if (hit) {
+          pick(hit.id, { stay: map.getZoom() >= 15 });
+          return;
+        }
+        const target = mapClickTarget(feature?.properties ?? {}, live.current.byId);
+        if (target?.type === "place") pickPlace(target.place);
       });
       if (canHover) {
         map.on("mousemove", layers, (event) => {
           if (map.isMoving()) return;
-          const hit = catalogIdAt(event);
-          map.getCanvas().style.cursor = hit ? "pointer" : "";
+          const feature = event.features?.[0];
+          const hit = feature?.layer.id === BRIDGES_LAYER ? null : catalogIdAt(event);
+          const placeHit = feature?.layer.id === BRIDGES_LAYER
+            ? bridgePlace(String(feature.properties?.key ?? ""))
+            : mapClickTarget(feature?.properties ?? {}, live.current.byId);
+          map.getCanvas().style.cursor = hit || placeHit ? "pointer" : "";
           const point = hit && live.current.byId.get(hit.id);
           if (point && wasThere(point, live.current.year)) {
             const roof = roofPosition(map, point);
@@ -342,7 +383,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       cancelled = true;
       dispose();
     };
-  }, [cameraRef, initialCamera, pick, refreshView, syncUrl]);
+  }, [cameraRef, initialCamera, pick, pickPlace, refreshView, syncUrl]);
 
   // Colors, heights and dots follow the loaded catalog and the filter.
   useEffect(() => {
@@ -352,6 +393,9 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     for (const [name, value] of Object.entries(buildingPaint(shown))) {
       map.setPaintProperty(BUILDINGS_LAYER, name as "fill-extrusion-color", value);
     }
+    for (const [name, value] of Object.entries(bridgePaint())) {
+      map.setPaintProperty(BRIDGES_LAYER, name as "fill-extrusion-color", value);
+    }
     map.getSource<GeoJSONSource>(DOTS_SOURCE)?.setData(dotCollection(shown));
     map.setPaintProperty(DOTS_LAYER, "circle-radius", dotRadius(shown.length));
     refreshView();
@@ -359,8 +403,11 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
 
   useEffect(() => {
     rasterRef.current?.refresh();
-    if (status === "ready") mapRef.current?.setGlobalStateProperty("picked", selectedId ?? "");
-  }, [selectedId, status]);
+    if (status === "ready") {
+      mapRef.current?.setGlobalStateProperty("picked", selectedId ?? "");
+      mapRef.current?.setGlobalStateProperty("place", place?.id ?? "");
+    }
+  }, [place, selectedId, status]);
 
   // The map repaints at its own pace, always ending on the year shown.
   const repaint = useRef({ timer: 0, at: 0 });
@@ -389,7 +436,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
 
   const togglePlay = () => {
     if (running) return setPlaying(false);
-    if (selectedId) close();
+    if (selectedId || place) close();
     if (year >= TIME_END) setYear(TIME_START);
     setPlaying(true);
   };
@@ -426,7 +473,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const countLabel = `${count.toLocaleString("en-US")} ${count === 1 ? "building" : "buildings"}${year < TIME_END ? " so far" : filtered ? "" : " to explore"}`;
 
   return (
-    <div className={`pl-map${selected ? " has-card" : ""}`}>
+    <div className={`pl-map${selected || place ? " has-card" : ""}`}>
       <div className="pl-canvas" ref={container} role="region" aria-label="3D map of New York City buildings, colored by age" />
 
       {callouts.map(({ point, x, y, tail, maxWidth, preview }, index) => {
@@ -452,7 +499,9 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
             <Dices size={22} strokeWidth={2.4} aria-hidden="true" /><span>Surprise me</span>
           </button>
         </div>
+        <Link className="pl-skyline-link" href="/skyline-view"><Telescope size={20} strokeWidth={2.5} aria-hidden="true" /> Skyline View <span>Identify the city from the ground</span></Link>
         <MainTabs className="pl-panel-tabs" />
+        <Link className="pl-btn pl-views-link" href="/views">Best viewing spots</Link>
         {filtered && (
           <div className="pl-filter">
             <span><strong>{filterName ?? "Your pick"}</strong> {points.length > 0 && `${shown.length.toLocaleString("en-US")} on the map`}</span>
@@ -477,6 +526,8 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           </section>
         )}
       </div>
+
+      {place && !selected && <PlaceCard place={place} onClose={close} />}
 
       {selected && (
         <BuildingCard
