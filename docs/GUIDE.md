@@ -58,7 +58,7 @@ select source, status, rows_added, rows_changed, rows_removed, finished_at from 
 ## Day to day
 
 - **Review a conflict:** `select catalog.review_conflict(<id>, 'dismissed', 'jake', 'why');` Use `dismissed` when our value is right, `accepted` when the city's is right (then the record is fixed). Decisions stick across rebuilds.
-- **Add a name merge:** add a line `spelling<TAB>canonical name` to `db/vocab/designer.tsv` (or `style.tsv`, and so on) in a PR.
+- **Add a name merge:** add a line `spelling<TAB>canonical name` to `db/vocab/designer.tsv` (or `style.tsv`, and so on) in a PR. For an architect or firm, add the same pair to `catalog/architect-aliases.json`; the site's architect pages read that file, not the database list.
 - **Backups:** before big changes I copy `main` to a Neon branch (`before-...`). The free plan allows only one snapshot, so branch copies serve as backups.
 
 ## Still open
