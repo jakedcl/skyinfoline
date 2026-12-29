@@ -39,8 +39,9 @@ Shared styles are in `src/app/globals.css`. The current look is in `src/app/play
 **A filter**
 1. The map and shared links use `src/lib/atlas-filters.ts`: the type, the empty value, reading, writing and matching.
 2. If it needs a new field on map points, add it in `src/lib/atlas.ts`. Then update both `src/lib/atlas-public.ts` (packs) and `src/lib/atlas-client-data.ts` (unpacks), or the browser won't see it.
-3. `/buildings` has its own version in `src/lib/buildings-index-url.ts` and `src/lib/buildings-index.ts`. Its controls are in `src/components/atlas-reference/`. Keep `mapHomePathFromBuildingsFilters` in step so "show on map" carries the filter over.
-4. Don't add it to `/explore`.
+3. The shared filter vocabulary and URL codec behind the map, `/buildings` and `/explore` live in `src/lib/catalog-filter-url.ts`. Each route keeps its own URL dialect. `src/lib/filter-query.ts` encodes the fields into a query string in order and leaves out empty values.
+4. `/buildings` has its own version in `src/lib/buildings-index-url.ts` and `src/lib/buildings-index.ts`. Its controls are in `src/components/atlas-reference/`. Keep `mapHomePathFromBuildingsFilters` in step so "show on map" carries the filter over.
+5. Don't add it to `/explore`.
 
 **A map layer or color on the home map**
 1. Layers, sources and paint are in `src/lib/play-map.ts`. Camera, clicks and page state are in `src/components/play/play-map.tsx`.
