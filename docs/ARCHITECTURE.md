@@ -44,7 +44,7 @@ Shared styles are in `src/app/globals.css`. The current look is in `src/app/play
 5. Don't add it to `/explore`.
 
 **A map layer or color on the home map**
-1. Layers, sources and paint are in `src/lib/play-map.ts`. Camera, clicks and page state are in `src/components/play/play-map.tsx`.
+1. Layers, sources and paint are in `src/lib/play-map.ts`. Camera, clicks and page state are in `src/components/play/play-map.tsx`. It hands parts of that work to `src/components/play/play-map-geometry.ts` (padding, distances, building camera, roof position, fit bounds), `src/components/play/use-play-map-url.ts` (address bar and Back/Forward history), `src/components/play/use-play-selection.ts` (picking, closing and the selection detail fetch) and `src/components/play/play-flat-map.ts` (starting the Leaflet fallback).
 2. Things on the map with no building page (bridges, complexes) resolve through `src/lib/map-places.ts` and open `src/components/play/place-card.tsx`.
 3. Check the no-WebGL fallback, `src/lib/atlas-raster.ts`.
 4. Run `scripts/play-map-e2e.mjs`.
