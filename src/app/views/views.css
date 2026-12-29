@@ -1,0 +1,30 @@
+.views { padding-block: 24px 48px; }
+.views h1 { margin: 16px 0 24px; }
+.view-grid { display: grid; grid-template-columns: minmax(300px, 360px) 1fr; gap: 16px 24px; }
+.view-grid select, .view-grid button, .view-map, .view-direction {
+  width: 100%; border: var(--edge); border-radius: 18px; color: var(--ink);
+  background: white; padding: 12px; font: 800 16px/1.35 var(--sans);
+}
+.view-grid select { background: var(--yellow); font-size: 18px; cursor: pointer; }
+.view-map { grid-area: 1 / 2 / 3; padding: 0; overflow: hidden; isolation: isolate; position: relative; box-shadow: var(--drop); }
+.view-map > div { position: absolute; inset: 0; }
+.view-map p { position: relative; z-index: 1100; background: white; padding: 8px; }
+.view-direction { display: grid; gap: 4px; background: var(--sky); font-size: 15px; }
+.view-direction strong { font-size: 18px; }
+.view-direction a { text-decoration: underline; }
+.view-grid h2 { margin: 18px 0 10px; }
+.view-grid ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.view-grid button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px; }
+.view-grid button:hover { background: var(--soft); }
+.view-grid button[aria-pressed=true] { background: var(--selbg); }
+.view-grid small { display: block; color: var(--muted); font-weight: 700; }
+.view-grid b, .view-map .view-pin { display: grid; place-items: center; background: white; border: var(--edge); border-radius: 50%; font: 20px var(--display); color: var(--ink); }
+.view-grid b { flex: 0 0 34px; height: 34px; }
+.view-map .active, .view-grid [aria-pressed=true] b { background: var(--yellow); }
+.view-map .goal { background: var(--ink); color: var(--yellow); font-size: 24px; }
+.views details { margin-top: 24px; max-width: 70ch; }
+.views summary { cursor: pointer; font-weight: 800; }
+@media (max-width: 760px) {
+  .view-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .view-map { grid-area: auto; height: clamp(240px, 36svh, 400px); }
+}

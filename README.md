@@ -11,6 +11,7 @@ Searchable field guide to New York City buildings, from Dutch New Amsterdam to c
 - **`/types`** — Building type collections with links to the filtered index and map.
 - **`/explore`** — Earlier list/map explore UI (still supported).
 - **`/lower-manhattan-3d`** — Lower Manhattan 3D district view.
+- **`/skyline-view`** — Ground viewpoint map and camera alignment for identifying skyline buildings. Enter from the map home.
 - **`/sources`**, **`/skyline`**, accessibility and privacy pages.
 
 The main tabs are Map and Browse. Browse opens Styles and links to Architects, Eras, Building types and All buildings. The footer links to building types, the historic skyline and the Lower Manhattan view.

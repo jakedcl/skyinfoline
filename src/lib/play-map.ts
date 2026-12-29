@@ -4,11 +4,16 @@ import type { AtlasPoint } from "./atlas";
 import { NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER, nycBuildingsVectorSourceSpec } from "./nyc-buildings-tiles";
 import { catalogIdExpression as CATALOG_ID } from "./tower-shapes";
 import { finishedYear, TIME_END, TIME_ERAS } from "./play-time";
+import { complexes, complexLinks } from "./complex-links";
+import { bridgeByKey, bridgeTowerLinks } from "./bridge-links";
 
 export const BUILDINGS_LAYER = "play-buildings";
+export const BRIDGES_LAYER = "play-bridges";
 export const DOTS_LAYER = "play-dots";
 export const LONE_DOTS_LAYER = "play-lone-dots";
 export const DOTS_SOURCE = "play-catalog";
+export const BRIDGES_SOURCE = "play-bridges";
+export const BRIDGE_DECKS_URL = "/nyc-bridge-decks.geojson";
 
 const INK = "#12224a";
 const WATER = "#38b6ff";
@@ -24,9 +29,11 @@ const NO_YEAR = 9999;
 
 const YEAR: ExpressionSpecification = ["global-state", "year"];
 const PICKED: ExpressionSpecification = ["global-state", "picked"];
+const PLACE: ExpressionSpecification = ["global-state", "place"];
 const isPicked: ExpressionSpecification = ["all", ["!=", PICKED, ""], ["==", CATALOG_ID, PICKED]];
+const BID: ExpressionSpecification = ["to-string", ["get", "bid"]];
 
-export const PLAY_MAP_STATE = { year: { default: TIME_END }, picked: { default: "" } };
+export const PLAY_MAP_STATE = { year: { default: TIME_END }, picked: { default: "" }, place: { default: "" } };
 
 export const PLAY_SKY = {
   "sky-color": "#7fd3ff",
@@ -64,24 +71,88 @@ export function mapYear(point: AtlasPoint): number | null {
   return year === null ? null : Math.min(year, TIME_END);
 }
 
+function matchByBid(table: Record<string, number>): ExpressionSpecification {
+  const entries = Object.entries(table);
+  if (!entries.length) return ["literal", NO_YEAR] as unknown as ExpressionSpecification;
+  return ["match", BID, ...entries.flatMap(([bid, year]) => [bid, year]), NO_YEAR] as unknown as ExpressionSpecification;
+}
+
+const COMPLEX_YEAR_BY_BID: Record<string, number> = Object.fromEntries(
+  Object.entries(complexLinks).map(([bid, key]) => [bid, complexes.find((complex) => complex.key === key)!.mapYear]),
+);
+const TOWER_YEAR_BY_BID: Record<string, number> = Object.fromEntries(
+  Object.entries(bridgeTowerLinks).map(([bid, key]) => [bid, bridgeByKey[key].year]),
+);
+
+/**
+ * Catalog year wins when the shape already has one. A complex year fills a member
+ * with no catalog id, or whose catalog building has no year. Linked towers take the bridge year.
+ */
+function buildingYear(points: AtlasPoint[]): ExpressionSpecification {
+  const catalogYear = yearByCatalogId(points);
+  const complexYear = matchByBid(COMPLEX_YEAR_BY_BID);
+  const towerYear = matchByBid(TOWER_YEAR_BY_BID);
+  return [
+    "case",
+    ["<", catalogYear, NO_YEAR], catalogYear,
+    ["<", complexYear, NO_YEAR], complexYear,
+    towerYear,
+  ] as unknown as ExpressionSpecification;
+}
+
+function isPlacePicked(): ExpressionSpecification {
+  const towerMatch = Object.entries(bridgeTowerLinks).flatMap(([bid, key]) => [bid, `bridge:${key}`]);
+  const complexMatch = Object.entries(complexLinks).flatMap(([bid, key]) => [bid, `complex:${key}`]);
+  return [
+    "all",
+    ["!=", PLACE, ""],
+    ["any",
+      ["==", PLACE, ["match", BID, ...towerMatch, ""]],
+      ["all", ["==", CATALOG_ID, ""], ["==", PLACE, ["match", BID, ...complexMatch, ""]]],
+    ],
+  ] as unknown as ExpressionSpecification;
+}
+
 /**
  * Building colors and heights. In a past year, buildings finished later, or with no date,
  * lie flat on the ground so the dated ones stand up out of the old city.
  */
 export function buildingPaint(points: AtlasPoint[]) {
-  const year = yearByCatalogId(points);
-  const standing: ExpressionSpecification = ["any", [">=", YEAR, TIME_END], ["<=", year, YEAR], isPicked];
+  const year = buildingYear(points);
+  const placePicked = isPlacePicked();
+  const standing: ExpressionSpecification = ["any", [">=", YEAR, TIME_END], ["<=", year, YEAR], isPicked, placePicked];
   return {
     "fill-extrusion-color": [
       "case",
       isPicked, SELECTED,
+      placePicked, SELECTED,
       ["==", ["feature-state", "hoveredId"], CATALOG_ID], HOVERED,
       ["!", standing], PLAIN,
       ["!=", PICKED, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
+      ["!=", PLACE, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
       eraColorStep(year),
     ] as unknown as ExpressionSpecification,
     "fill-extrusion-height": ["case", standing, ["coalesce", ["get", "h"], 8], 0.6] as ExpressionSpecification,
     "fill-extrusion-base": ["case", standing, ["coalesce", ["get", "mh"], 0], 0] as ExpressionSpecification,
+  };
+}
+
+/** Bridge decks and George Washington Bridge pylons, extruded like the buildings. */
+export function bridgePaint() {
+  const year: ExpressionSpecification = ["coalesce", ["to-number", ["get", "year"]], NO_YEAR];
+  const picked: ExpressionSpecification = ["==", PLACE, ["concat", "bridge:", ["get", "key"]]];
+  const standing: ExpressionSpecification = ["any", [">=", YEAR, TIME_END], ["<=", year, YEAR], picked];
+  return {
+    "fill-extrusion-color": [
+      "case",
+      picked, SELECTED,
+      ["!", standing], PLAIN,
+      ["!=", PICKED, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
+      ["!=", PLACE, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
+      eraColorStep(year),
+    ] as unknown as ExpressionSpecification,
+    "fill-extrusion-height": ["case", standing, ["coalesce", ["get", "height"], 3], 0.6] as ExpressionSpecification,
+    "fill-extrusion-base": ["case", standing, ["coalesce", ["get", "min_height"], 0], 0] as ExpressionSpecification,
   };
 }
 
@@ -122,6 +193,13 @@ function playLayers(): LayerSpecification[] {
       "source-layer": NYC_BUILDINGS_SOURCE_LAYER,
       minzoom: 13,
       paint: { ...buildingPaint([]), "fill-extrusion-vertical-gradient": true, "fill-extrusion-opacity": 1 },
+    },
+    {
+      id: BRIDGES_LAYER,
+      type: "fill-extrusion",
+      source: BRIDGES_SOURCE,
+      minzoom: 13,
+      paint: { ...bridgePaint(), "fill-extrusion-vertical-gradient": true, "fill-extrusion-opacity": 1 },
     },
     {
       // Citywide view, where buildings are too small to see.
@@ -190,6 +268,11 @@ export function playMapStyle(basemap: StyleSpecification | null): StyleSpecifica
         type: "geojson",
         data: { type: "FeatureCollection", features: [] },
         attribution: "Building locations: SkyInfoLine catalog sources",
+      },
+      [BRIDGES_SOURCE]: {
+        type: "geojson",
+        data: BRIDGE_DECKS_URL,
+        attribution: "Bridge outlines: © OpenStreetMap contributors",
       },
     },
     layers: [...layers, ...streets, ...playLayers(), ...labels],

@@ -40,28 +40,42 @@ const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 
 const { datasetInfo, pages, totalRows } = config.provider ?? socrata;
 let info, expected;
 const all = [];
+
+// An optional source (nrhp_nyc) must not stop the monthly refresh when its download fails.
+// Nothing has been written yet at this point, so the rows already in the database stay as they are.
+function skipOptionalFetch(error) {
+  if (!config.optional) throw error;
+  const message = `${name}: download failed (${error.message}). Keeping the existing ${name} data.`;
+  console.warn(message);
+  if (process.env.GITHUB_ACTIONS === "true") console.log(`::warning::${message}`);
+  process.exit(0);
+}
 const add = (raw) => {
   const kept = Object.fromEntries(Object.entries(raw).filter(([k]) => (config.keep ? config.keep.includes(k) : !(config.drop ?? []).includes(k))));
   const data = config.transform ? config.transform(raw, kept) : kept;
   all.push({ base: config.key(raw), data, row_hash: hash(canonical(data)) });
 };
-if (config.fetch) {
-  info = { name: config.title, updatedAt: new Date().toISOString() };
-  expected = null;
-  console.log(`${name}: ${config.title}\n  ${config.origin}, license: ${config.license}`);
-  for await (const batch of config.fetch({ log: (m) => console.log(`\n  ${m}`) })) {
-    for (const raw of batch) { if (all.length < limit) add(raw); }
-    process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);
-    if (all.length >= limit) break;
+try {
+  if (config.fetch) {
+    info = { name: config.title, updatedAt: new Date().toISOString() };
+    expected = null;
+    console.log(`${name}: ${config.title}\n  ${config.origin}, license: ${config.license}`);
+    for await (const batch of config.fetch({ log: (m) => console.log(`\n  ${m}`) })) {
+      for (const raw of batch) { if (all.length < limit) add(raw); }
+      process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);
+      if (all.length >= limit) break;
+    }
+  } else {
+    info = await datasetInfo(config.dataset);
+    expected = await totalRows(config.dataset, config.where);
+    console.log(`${name}: ${info.name}\n  dataset ${config.dataset}, ${expected.toLocaleString("en-US")} rows, updated ${info.updatedAt}, license: ${info.license ?? "NYC Open Data terms"}`);
+    for await (const batch of pages(config.dataset, { where: config.where, limit })) {
+      for (const raw of batch) add(raw);
+      process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);
+    }
   }
-} else {
-  info = await datasetInfo(config.dataset);
-  expected = await totalRows(config.dataset, config.where);
-  console.log(`${name}: ${info.name}\n  dataset ${config.dataset}, ${expected.toLocaleString("en-US")} rows, updated ${info.updatedAt}, license: ${info.license ?? "NYC Open Data terms"}`);
-  for await (const batch of pages(config.dataset, { where: config.where, limit })) {
-    for (const raw of batch) add(raw);
-    process.stdout.write(`\r  fetched ${all.length.toLocaleString("en-US")}`);
-  }
+} catch (error) {
+  skipOptionalFetch(error);
 }
 // Rows that share a key are numbered in a fixed order (by content hash), so keys are the same on every run.
 const groups = new Map();

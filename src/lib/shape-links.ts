@@ -60,4 +60,35 @@ export const shapeLinks: Record<string, string> = {
   "bin:1083350": "nyc-e0b15f8a-abe3-4e8d-8dbb-89530aaf9540", // 80 Gold Street
   "bin:3034357": "nyc-1b2a12ed-d10b-482f-bebe-6af8dba15322", // 1720 Bedford Avenue
   "bin:3058411": "nyc-0c8da710-2600-4370-a192-ae8ba13e69df", // 240 Willoughby Street
+  "bin:5145509": "nyc-45d11963-40e9-575e-8a39-0b7994cf27fb", // 70 Satterlee Street
+  "bin:5111450": "nyc-f15b20ab-532d-5686-a47a-1868fb5d0ca2", // Prince's Bay Lighthouse Complex (Carriage House)
+  "bin:5143399": "nyc-677c25c8-1d00-5f00-a368-ae9dbae8a45a", // New Dorp Light
+  "bin:5001380": "nyc-36ef0bf9-35b8-563e-8b12-d20476ba2f92", // Hamilton Park Cottage
+  "bin:5143080": "nyc-757ae786-5d92-598b-8044-5d2c571dcaf2", // 141 Nixon Avenue
+  "bin:5137879": "nyc-8db00eca-2fc4-55b5-bfa9-927cc4e938c4", // 92 Harrison Street
+  "bin:3337105": "nyc-b8dd413e-dfce-4b70-94f2-0554b8d93c13", // 4002 2nd Avenue
+  "bin:3337106": "nyc-459be0d9-f4c2-48d2-bf4f-0a3c95579aa9", // 4002 2nd Avenue
+  "bin:1080098": "nyc-59672b29-1664-48b5-9128-4bb651e925bd", // 19 West 4th Street
+  "bin:1090946": "nyc-4d853796-d52e-4d5d-942a-7723e00e3dd3", // 50 Bowery
+  "bin:1087916": "nyc-b6504802-513d-44d2-84e1-d61d4bc71b38", // 80 Gold Street
+  "bin:1077591": "nyc-69357643-0ef7-4c5a-a634-50d52cf4569b", // Knickerbocker Village (100 Cherry Street)
+  "bin:1077585": "nyc-abc2975b-8f05-45bd-b9a1-9454b58f91ad", // Knickerbocker Village (100 Cherry Street)
+  "bin:1018164": "nyc-3d224835-b072-4616-99c5-f241f1cd9bc2", // 121 East 27th Street
+  "bin:3000308": "nyc-1034d71f-2326-5ff0-a9c0-3c718a20b178", // Harriet and Thomas Truesdell House
+  "bin:1085588": "nyc-f891be95-2108-4f1c-9033-cd98663073d2", // East 30th Street
+  "bin:1086515": "nyc-2a144ac2-d1fa-406a-9f48-d302915e86f2", // Bellevue Hospital Center
+  "bin:1048310": "nyc-ba9b223e-5ddc-436f-950a-893af3cb7fcd", // 1393 Lexington Avenue
+  "bin:4439038": "nyc-316a5e6e-e274-4d2c-b612-0aeda2856e3a", // 45-40 Vernon Boulevard
+  "bin:4005023": "nyc-cfcd93c2-66f3-4c71-b512-cf71d0809975", // 41-21 28th Street
+  "bin:3035942": "nyc-4d4a0cba-c6a1-5cc7-93ba-a06ce05c266f", // Houses on Hunterfly Road, 1698 Bergen Street
+  "bin:2102050": "nyc-3f46740f-b3b3-5777-9bf0-a21bd8b9e413", // Alumni House
+  "bin:2097348": "nyc-a577cfcc-1ec1-5f80-b803-4222515c71df", // 2500 Westchester Avenue
+  "bin:4446247": "nyc-9b494d16-e74a-51db-b921-8299975d2902", // 39-24 to 39-26 213th Street
+  "way:70605978": "nyc-6bcfacc1-5b3c-4ed0-88fb-b587c53f08aa", // 99 Washington Street
+  "mrel:4463147": "nyc-4f53bf97-9f4b-4d20-8ee0-3ebfd459f095", // Via 57 West
+  "way:1237326694": "nyc-69b39544-e1e7-4332-a14a-af3dd6061394", // 70 Vestry
+  "way:700018143": "nyc-fe68ec08-dca8-4707-aebf-5ad2074a0f8a", // 1 Clinton Street
+  "way:301471961": "nyc-90cf72e1-5489-43d4-9841-cbb9d1e95245", // 231 East 43rd Street
+  "way:292852075": "nyc-ffcecec1-511c-498b-9346-594106d30722", // 32 West 29th Street
+  "way:241850431": "nyc-97d85576-2a94-40d1-8a1c-6bea58a3bbc8", // Battery Weed (Fort Richmond)
 };
