@@ -1,0 +1,1521 @@
+{
+ "retrieved": "2026-12-29",
+ "applied": false,
+ "new_buildings": [
+  {
+   "name": "Polo Grounds",
+   "borough": "Manhattan",
+   "address": null,
+   "status": "demolished",
+   "built": "1890, rebuilt 1911",
+   "ended": "1964",
+   "architects": [],
+   "building_type": "Stadium",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.83166667,
+   "lon": -73.93722222,
+   "point_source": "Wikipedia",
+   "wikidata": "Q1276360",
+   "source_url": "https://en.wikipedia.org/wiki/Polo_Grounds",
+   "source_revision": 1393386448,
+   "quote": "The third Polo Grounds, built in 1890, and renovated after a fire in 1911",
+   "fun_fact": "It was knocked down in 1964 with a wrecking ball painted to look like a baseball, the same one used on Ebbets Field.",
+   "fun_fact_quote": "a wrecking ball bomb painted to look like a baseball, the same one that had been used four years earlier on Ebbets Field",
+   "note": "Four ballparks used this name. This record is the last one, in Coogan's Hollow."
+  },
+  {
+   "name": "Barnum's American Museum",
+   "borough": "Manhattan",
+   "address": "Broadway, Park Row and Ann Street",
+   "status": "destroyed",
+   "built": "opened 1841",
+   "ended": "1865 (fire)",
+   "architects": [],
+   "building_type": "Museum",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.7112,
+   "lon": -74.0086,
+   "point_source": "Wikipedia",
+   "wikidata": "Q808531",
+   "source_url": "https://en.wikipedia.org/wiki/Barnum's_American_Museum",
+   "source_revision": 1384966205,
+   "quote": "located at the corner of Broadway, Park Row, and Ann Street",
+   "fun_fact": "P. T. Barnum's museum had a flea circus and a loom powered by a dog, and sold about 38 million tickets at 25 cents each.",
+   "fun_fact_quote": "Some 38 million customers paid the 25 cents admission to visit the museum between 1841 and 1865.",
+   "note": "1841 is when the museum opened, not the building's construction year."
+  },
+  {
+   "name": "Hotel Astor",
+   "borough": "Manhattan",
+   "address": "Broadway, West 44th to 45th Street",
+   "status": "demolished",
+   "built": "1904",
+   "ended": "1967",
+   "architects": [
+    "Clinton & Russell"
+   ],
+   "building_type": "Hotel",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.757778,
+   "lon": -73.986389,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5903297",
+   "source_url": "https://en.wikipedia.org/wiki/Hotel_Astor",
+   "source_revision": 1372382033,
+   "quote": "The hotel opened on September 9, 1904.",
+   "fun_fact": "The Astor family's Times Square hotel had 1,000 guest rooms, plus two underground levels with its own wine cellar.",
+   "fun_fact_quote": "It contained 1,000 guest rooms, with two more levels underground for its extensive \"backstage\" functions, such as the wine cellar.",
+   "note": "The same article also says \"built in 1905\". One Astor Plaza replaced it."
+  },
+  {
+   "name": "Metropolitan Opera House, 39th Street",
+   "borough": "Manhattan",
+   "address": "1411 Broadway",
+   "status": "demolished",
+   "built": "1883",
+   "ended": "1967",
+   "architects": [
+    "J. Cleaveland Cady"
+   ],
+   "building_type": "Opera house",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.75416667,
+   "lon": -73.9875,
+   "point_source": "Wikipedia",
+   "wikidata": "Q6825160",
+   "source_url": "https://en.wikipedia.org/wiki/Metropolitan_Opera_House_(39th_Street)",
+   "source_revision": 1378380370,
+   "quote": "Opened in 1883 and demolished in 1967, it was the first home of the Metropolitan Opera.",
+   "fun_fact": "Its plain, industrial-looking exterior earned it the nickname \"The Yellow Brick Brewery\".",
+   "fun_fact_quote": "Nicknamed \"The Yellow Brick Brewery\" for its industrial looking exterior",
+   "note": "The office tower that replaced it, 1411 Broadway, is a separate catalog record."
+  },
+  {
+   "name": "Lenox Library",
+   "borough": "Manhattan",
+   "address": "Fifth Avenue, East 70th to 71st Street",
+   "status": "demolished",
+   "built": "1877",
+   "ended": "1912",
+   "architects": [
+    "Richard Morris Hunt"
+   ],
+   "building_type": "Library",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.77138889,
+   "lon": -73.9675,
+   "point_source": "Wikipedia",
+   "wikidata": "Q28206312",
+   "source_url": "https://en.wikipedia.org/wiki/Lenox_Library_(New_York_City)",
+   "source_revision": 1364538369,
+   "quote": "The Lenox Library was demolished in 1912",
+   "fun_fact": "It held the first Gutenberg Bible to cross the Atlantic. The Frick mansion now stands on the site.",
+   "fun_fact_quote": "included the first Gutenberg Bible to cross the Atlantic",
+   "note": null
+  },
+  {
+   "name": "Cornelius Vanderbilt II House",
+   "borough": "Manhattan",
+   "address": "1 West 57th Street",
+   "status": "demolished",
+   "built": "1883",
+   "ended": "about 1926",
+   "architects": [
+    "George B. Post",
+    "Richard Morris Hunt"
+   ],
+   "building_type": "Mansion",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.76331111,
+   "lon": -73.97409722,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5171466",
+   "source_url": "https://en.wikipedia.org/wiki/Cornelius_Vanderbilt_II_House",
+   "source_revision": 1388938023,
+   "quote": "large mansion built in 1883 at 1 West 57th Street",
+   "fun_fact": "The article calls it the largest private home ever built in New York City. Before demolition, the public could tour it for 50 cents.",
+   "fun_fact_quote": "The mansion was, and remains, the largest private residence ever built in New York City.",
+   "note": "Sold in 1926. The exact demolition year needs a source. Bergdorf Goodman replaced it."
+  },
+  {
+   "name": "William A. Clark House",
+   "borough": "Manhattan",
+   "address": "962 Fifth Avenue",
+   "status": "demolished",
+   "built": "1911",
+   "ended": "1927",
+   "architects": [
+    "Lord, Hewlett & Hull"
+   ],
+   "building_type": "Mansion",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.77522222,
+   "lon": -73.96466667,
+   "point_source": "Wikipedia",
+   "wikidata": "Q8003926",
+   "source_url": "https://en.wikipedia.org/wiki/William_A._Clark_House",
+   "source_revision": 1378821453,
+   "quote": "mansion located at 962 Fifth Avenue on the northeast corner of its intersection with East 77th Street",
+   "fun_fact": "Senator Clark's 121-room house had 31 baths, four art galleries and its own underground rail line to bring in coal.",
+   "fun_fact_quote": "The mansion contained 121 rooms, 31 baths, four art galleries, a swimming pool, a concealed garage, and a private underground rail line",
+   "note": "960 Fifth Avenue replaced it."
+  },
+  {
+   "name": "Charles M. Schwab House",
+   "borough": "Manhattan",
+   "address": "Riverside Drive, West 73rd to 74th Street",
+   "status": "demolished",
+   "built": "1906",
+   "ended": "1948",
+   "architects": [
+    "Maurice Hébert"
+   ],
+   "building_type": "Mansion",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.7811,
+   "lon": -73.9845,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5080502",
+   "source_url": "https://en.wikipedia.org/wiki/Charles_M._Schwab_House",
+   "source_revision": 1364378110,
+   "quote": "It took four years to build the home (1902–1906)",
+   "fun_fact": "Schwab offered his 75-room mansion as the mayor's official home. Fiorello La Guardia turned it down: \"What, me in that?\"",
+   "fun_fact_quote": "turned it down, saying \"What, me in that?\"",
+   "note": null
+  },
+  {
+   "name": "Roxy Theatre",
+   "borough": "Manhattan",
+   "address": "153 West 50th Street",
+   "status": "demolished",
+   "built": "1927",
+   "ended": "1960",
+   "architects": [
+    "Walter W. Ahlschlager"
+   ],
+   "building_type": "Movie palace",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.760844,
+   "lon": -73.981783,
+   "point_source": "Wikipedia",
+   "wikidata": "Q2170757",
+   "source_url": "https://en.wikipedia.org/wiki/Roxy_Theatre_(New_York_City)",
+   "source_revision": 1384413194,
+   "quote": "It closed and was demolished in 1960.",
+   "fun_fact": "The 5,920-seat \"Cathedral of the Motion Picture\" was where the Roxyettes danced before they became the Rockettes.",
+   "fun_fact_quote": "Known as the \"Cathedral of the Motion Picture\"",
+   "note": null
+  },
+  {
+   "name": "Latting Observatory",
+   "borough": "Manhattan",
+   "address": "West 42nd Street, Fifth to Sixth Avenue",
+   "status": "destroyed",
+   "built": "1853",
+   "ended": "1856 (fire)",
+   "architects": [
+    "William Naugle"
+   ],
+   "building_type": "Observation tower",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.75416667,
+   "lon": -73.98222222,
+   "point_source": "Wikipedia",
+   "wikidata": "Q3348376",
+   "source_url": "https://en.wikipedia.org/wiki/Latting_Observatory",
+   "source_revision": 1384233896,
+   "quote": "was the tallest structure in New York City from the time it was constructed in 1853 until it was shortened in 1855",
+   "fun_fact": "This 315-foot wooden tower was the city's tallest structure in 1853, and is credited as an inspiration for the Eiffel Tower.",
+   "fun_fact_quote": "The Latting Observatory was an inspiration for the Eiffel Tower.",
+   "note": "Stood beside the Crystal Palace, which is already in the catalog."
+  },
+  {
+   "name": "Croton Distributing Reservoir",
+   "borough": "Manhattan",
+   "address": "Fifth Avenue and West 42nd Street",
+   "status": "demolished",
+   "built": "1842",
+   "ended": "1890s",
+   "architects": [],
+   "building_type": "Reservoir",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.75333333,
+   "lon": -73.9825,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5188981",
+   "source_url": "https://en.wikipedia.org/wiki/Croton_Distributing_Reservoir",
+   "source_revision": 1384322977,
+   "quote": "Construction began in May 1837, and filling began July 4, 1842",
+   "fun_fact": "People strolled on top of its 25-foot-thick walls. Part of its foundation survives inside the New York Public Library.",
+   "fun_fact_quote": "Some of the reservoir's original foundation can still be found in the South Court at the Main Branch.",
+   "note": "The library on this site is a separate catalog record."
+  },
+  {
+   "name": "The Tombs (Halls of Justice)",
+   "borough": "Manhattan",
+   "address": "Centre Street",
+   "status": "demolished",
+   "built": "1838",
+   "ended": "1902",
+   "architects": [
+    "John Haviland"
+   ],
+   "building_type": "Jail",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.71661111,
+   "lon": -74.00138889,
+   "point_source": "Wikipedia",
+   "wikidata": "Q7769545",
+   "source_url": "https://en.wikipedia.org/wiki/The_Tombs",
+   "source_revision": 1393594596,
+   "quote": "an Egyptian Revival design by John Haviland completed in 1838",
+   "fun_fact": "This Egyptian-style jail was built over a filled-in pond and began to sink soon after it opened.",
+   "fun_fact_quote": "the entire structure began to sink soon after it was opened",
+   "note": "Three later jails shared the nickname. This record is only the first. The address needs a better source."
+  },
+  {
+   "name": "Elephantine Colossus",
+   "borough": "Brooklyn",
+   "address": "Surf Avenue and West 12th Street",
+   "status": "destroyed",
+   "built": "1885",
+   "ended": "1896 (fire)",
+   "architects": [
+    "James V. Lafferty"
+   ],
+   "building_type": "Novelty building",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.57666667,
+   "lon": -73.97833333,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5359415",
+   "source_url": "https://en.wikipedia.org/wiki/Elephantine_Colossus",
+   "source_revision": 1392858671,
+   "quote": "stood above Surf Avenue and West 12th Street from 1885 to 1896, when it burned down",
+   "fun_fact": "A 122-foot building shaped like an elephant, with a cigar store in the front legs and the entrance in the back ones.",
+   "fun_fact_quote": "with the front legs serving as a cigar store while the back legs held the entrance, a circular stairway",
+   "note": null
+  },
+  {
+   "name": "Deutsche Bank Building",
+   "borough": "Manhattan",
+   "address": "130 Liberty Street",
+   "status": "demolished",
+   "built": "1974",
+   "ended": "2007-2011",
+   "architects": [
+    "Shreve, Lamb & Harmon"
+   ],
+   "building_type": "Office tower",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.70972222,
+   "lon": -74.01333333,
+   "point_source": "Wikipedia",
+   "wikidata": "Q440082",
+   "source_url": "https://en.wikipedia.org/wiki/Deutsche_Bank_Building",
+   "source_revision": 1388593628,
+   "quote": "was demolished between 2007 and 2011",
+   "fun_fact": "The South Tower's collapse tore a 24-story gash in it on September 11. It was contaminated and taken down floor by floor.",
+   "fun_fact_quote": "tore a 24-story gash into the facade of the building",
+   "note": "Formerly Bankers Trust Plaza."
+  },
+  {
+   "name": "Marriott World Trade Center",
+   "borough": "Manhattan",
+   "address": "3 World Trade Center",
+   "status": "destroyed",
+   "built": "1981",
+   "ended": "2001",
+   "architects": [
+    "Skidmore, Owings & Merrill"
+   ],
+   "building_type": "Hotel",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.71138889,
+   "lon": -74.01402778,
+   "point_source": "Wikipedia",
+   "wikidata": "Q1631191",
+   "source_url": "https://en.wikipedia.org/wiki/Marriott_World_Trade_Center",
+   "source_revision": 1390076898,
+   "quote": "It opened in April 1981 as the Vista International Hotel",
+   "fun_fact": "It was the first major hotel to open in Manhattan south of Canal Street since 1836.",
+   "fun_fact_quote": "the first major hotel since 1836 to open in Manhattan south of Canal Street",
+   "note": "The current 3 World Trade Center reuses the address and is a separate record."
+  },
+  {
+   "name": "Ziegfeld Theatre (1927)",
+   "borough": "Manhattan",
+   "address": "1341 Sixth Avenue",
+   "status": "demolished",
+   "built": "1927",
+   "ended": "1966",
+   "architects": [
+    "Joseph Urban",
+    "Thomas W. Lamb"
+   ],
+   "building_type": "Theater",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.76256,
+   "lon": -73.97873,
+   "point_source": "Wikipedia",
+   "wikidata": "Q198850",
+   "source_url": "https://en.wikipedia.org/wiki/Ziegfeld_Theatre_(1927)",
+   "source_revision": 1384438223,
+   "quote": "It was built in 1927 and despite public protests, it was razed in 1966.",
+   "fun_fact": "Show Boat opened here in 1927. A carved head from the facade still sits outside a house on East 80th Street.",
+   "fun_fact_quote": "A fragment of the Joseph Urban facade, a female head, can be seen in front of the private home at 52 East 80th Street.",
+   "note": null
+  },
+  {
+   "name": "Fifth Avenue Hotel",
+   "borough": "Manhattan",
+   "address": "Fifth Avenue, West 23rd to 24th Street",
+   "status": "demolished",
+   "built": "1859",
+   "ended": "1908",
+   "architects": [
+    "Griffith Thomas",
+    "William Washburn"
+   ],
+   "building_type": "Hotel",
+   "bin": null,
+   "bbl": null,
+   "lat": null,
+   "lon": null,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5447471",
+   "source_url": "https://en.wikipedia.org/wiki/Fifth_Avenue_Hotel",
+   "source_revision": 1384597425,
+   "quote": "The Fifth Avenue Hotel closed at midnight on April 4, 1908 and was demolished.",
+   "fun_fact": "Mocked as \"Eno's Folly\" for being too far uptown, it had the first passenger elevator in a US hotel.",
+   "fun_fact_quote": "the first passenger elevator installed in a hotel in the United States",
+   "note": "Two later hotels reused the name."
+  },
+  {
+   "name": "Madison Square Garden, third",
+   "borough": "Manhattan",
+   "address": "Eighth Avenue, West 49th to 50th Street",
+   "status": "demolished",
+   "built": "1925",
+   "ended": "1968",
+   "architects": [
+    "Thomas W. Lamb"
+   ],
+   "building_type": "Arena",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.7624,
+   "lon": -73.9877,
+   "point_source": "Wikipedia",
+   "wikidata": "Q6728098",
+   "source_url": "https://en.wikipedia.org/wiki/Madison_Square_Garden_(1925)",
+   "source_revision": 1389633361,
+   "quote": "Built in 1925 and closed in 1968",
+   "fun_fact": "Marilyn Monroe sang \"Happy Birthday\" to President Kennedy here in 1962.",
+   "fun_fact_quote": "where Marilyn Monroe memorably sang \"Happy Birthday",
+   "note": "The catalog already has the first, second and current Gardens. This fills the gap."
+  },
+  {
+   "name": "New York Biltmore Hotel",
+   "borough": "Manhattan",
+   "address": "335 Madison Avenue",
+   "status": "demolished",
+   "built": "1913",
+   "ended": "1981 onward",
+   "architects": [
+    "Warren and Wetmore"
+   ],
+   "building_type": "Hotel",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.75361111,
+   "lon": -73.97805556,
+   "point_source": "Wikipedia",
+   "wikidata": "Q14707071",
+   "source_url": "https://en.wikipedia.org/wiki/New_York_Biltmore_Hotel",
+   "source_revision": 1393820854,
+   "quote": "operated from 1913 to 1981",
+   "fun_fact": "Couples met \"under the clock\" here. The clock was later put in the lobby of the office building that replaced the hotel.",
+   "fun_fact_quote": "the Palm Court's clock was reinstalled in 335 Madison Avenue's lobby",
+   "note": "The steel frame survives inside the replacement building, which the catalog has as 333 Madison Avenue. Decide whether to link the two records."
+  },
+  {
+   "name": "Drake Hotel",
+   "borough": "Manhattan",
+   "address": "440 Park Avenue",
+   "status": "demolished",
+   "built": "1926",
+   "ended": "after 2006",
+   "architects": [],
+   "building_type": "Hotel",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.76111111,
+   "lon": -73.97138889,
+   "point_source": "Wikipedia",
+   "wikidata": "Q5305604",
+   "source_url": "https://en.wikipedia.org/wiki/Drake_Hotel_(New_York_City)",
+   "source_revision": 1389667215,
+   "quote": "It was sold in 2006 and demolished to make way for a residential skyscraper called 432 Park Avenue.",
+   "fun_fact": "Led Zeppelin had $203,000 in cash stolen from a safe deposit box here in July 1973.",
+   "fun_fact_quote": "Led Zeppelin had $203,000 in cash stolen from a safe deposit box at the hotel",
+   "note": "432 Park Avenue replaced it. The exact demolition year needs a source."
+  },
+  {
+   "name": "Vessel",
+   "borough": "Manhattan",
+   "address": "Hudson Yards Public Square",
+   "status": "standing",
+   "built": "2019",
+   "ended": null,
+   "architects": [
+    "Thomas Heatherwick"
+   ],
+   "building_type": "Climbable structure",
+   "bin": null,
+   "bbl": "1007020175",
+   "lat": 40.7537728,
+   "lon": -74.0020986,
+   "point_source": "city footprint",
+   "wikidata": "Q27988215",
+   "source_url": "https://en.wikipedia.org/wiki/Vessel_(structure)",
+   "source_revision": 1387421247,
+   "quote": "opened to the public on March 15, 2019",
+   "fun_fact": "It has 154 flights of stairs, about 2,500 steps and 80 landings, and is modeled on Indian stepwells.",
+   "fun_fact_quote": "modeled after Indian stepwells",
+   "note": "City data has two footprints here (BIN 1090391 and 1090967). Pick one before adding."
+  },
+  {
+   "name": "The Shed",
+   "borough": "Manhattan",
+   "address": "Beside 15 Hudson Yards",
+   "status": "standing",
+   "built": "2019",
+   "ended": null,
+   "architects": [
+    "Diller Scofidio + Renfro",
+    "Rockwell Group"
+   ],
+   "building_type": "Arts center",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.753328,
+   "lon": -74.002898,
+   "point_source": "Wikipedia",
+   "wikidata": "Q15961661",
+   "source_url": "https://en.wikipedia.org/wiki/The_Shed_(arts_center)",
+   "source_revision": 1378526828,
+   "quote": "Opened on April 5, 2019",
+   "fun_fact": "Its 8-million-pound outer shell rolls open or closed on wheels in about five minutes.",
+   "fun_fact_quote": "The shell can close and open within 5 minutes",
+   "note": "City data merges it with the 15 Hudson Yards footprint (BIN 1089411), so it has no BIN of its own."
+  },
+  {
+   "name": "Belvedere Castle",
+   "borough": "Manhattan",
+   "address": "Central Park",
+   "status": "standing",
+   "built": "1869",
+   "ended": null,
+   "architects": [
+    "Calvert Vaux",
+    "Jacob Wrey Mould"
+   ],
+   "building_type": "Folly",
+   "bin": "1083837",
+   "bbl": "1011110001",
+   "lat": 40.7794654,
+   "lon": -73.9691355,
+   "point_source": "city footprint",
+   "wikidata": "Q816268",
+   "source_url": "https://en.wikipedia.org/wiki/Belvedere_Castle",
+   "source_revision": 1392638911,
+   "quote": "Belvedere Castle was designed by Calvert Vaux and Jacob Wrey Mould in 1867.",
+   "fun_fact": "Central Park's weather readings have been taken at this mock castle since 1919.",
+   "fun_fact_quote": "since 1919 has housed Central Park's official weather station",
+   "note": "Built year is unsettled: designed 1867, in use by 1869, city footprint says 1872."
+  },
+  {
+   "name": "New York State Pavilion, Tent of Tomorrow",
+   "borough": "Queens",
+   "address": "Flushing Meadows-Corona Park",
+   "status": "standing",
+   "built": "1964",
+   "ended": null,
+   "architects": [
+    "Philip Johnson",
+    "Richard Foster"
+   ],
+   "building_type": "World's Fair pavilion",
+   "bin": "4464054",
+   "bbl": "4020180001",
+   "lat": 40.743714,
+   "lon": -73.8446916,
+   "point_source": "city footprint",
+   "wikidata": "Q4571746",
+   "source_url": "https://en.wikipedia.org/wiki/New_York_State_Pavilion",
+   "source_revision": 1391733029,
+   "quote": "Constructed for the 1964 New York World's Fair, it was designed by the architects Philip Johnson and Richard Foster",
+   "fun_fact": "Its floor was a giant terrazzo highway map of New York State.",
+   "fun_fact_quote": "a terrazzo highway map of New York state on its floor",
+   "note": "City footprint name: \"FMCP-NYS Pavilion-Tent of Tomorrow\". The towers next to it are already in the catalog under an address."
+  },
+  {
+   "name": "Arthur Ashe Stadium",
+   "borough": "Queens",
+   "address": "Flushing Meadows-Corona Park",
+   "status": "standing",
+   "built": "1997",
+   "ended": null,
+   "architects": [],
+   "building_type": "Stadium",
+   "bin": "4467715",
+   "bbl": "4020180001",
+   "lat": 40.7498855,
+   "lon": -73.84704,
+   "point_source": "city footprint",
+   "wikidata": "Q609551",
+   "source_url": "https://en.wikipedia.org/wiki/Arthur_Ashe_Stadium",
+   "source_revision": 1387383002,
+   "quote": "The facility, which opened in 1997",
+   "fun_fact": "It is the largest tennis stadium in the world, with 23,771 seats.",
+   "fun_fact_quote": "making it the largest tennis stadium in the world",
+   "note": "City footprint name: \"Arthur Ashe Stadium\". Rossetti designed the 2016 roof. The original architect needs a source."
+  },
+  {
+   "name": "Perelman Performing Arts Center",
+   "borough": "Manhattan",
+   "address": "251 Fulton Street",
+   "status": "standing",
+   "built": "2023",
+   "ended": null,
+   "architects": [
+    "REX",
+    "Davis Brody Bond"
+   ],
+   "building_type": "Performing arts center",
+   "bin": "1090954",
+   "bbl": "1000580001",
+   "lat": 40.7126352,
+   "lon": -74.0122741,
+   "point_source": "city footprint",
+   "wikidata": "Q18152059",
+   "source_url": "https://en.wikipedia.org/wiki/Perelman_Performing_Arts_Center",
+   "source_revision": 1383637406,
+   "quote": "opened on September 13, 2023",
+   "fun_fact": "Its walls are 5,000 panels of Portuguese marble that glow amber at night.",
+   "fun_fact_quote": "The panels contain lozenge-shaped patterns and turn an amber color at night.",
+   "note": "The street address needs a source. City data agrees on 2023 and 140 ft."
+  },
+  {
+   "name": "St. Nicholas Greek Orthodox Church and National Shrine",
+   "borough": "Manhattan",
+   "address": "Liberty Park",
+   "status": "standing",
+   "built": "2022",
+   "ended": null,
+   "architects": [
+    "Santiago Calatrava"
+   ],
+   "building_type": "Church",
+   "bin": "1089707",
+   "bbl": "1000560015",
+   "lat": 40.7105037,
+   "lon": -74.0139781,
+   "point_source": "city footprint",
+   "wikidata": "Q18157",
+   "source_url": "https://en.wikipedia.org/wiki/St._Nicholas_Greek_Orthodox_Church_(Manhattan)",
+   "source_revision": 1387103502,
+   "quote": "The church was consecrated on July 4, 2022.",
+   "fun_fact": "It replaces a church in an 1830s house and former tavern that was destroyed on September 11, 2001.",
+   "fun_fact_quote": "a three-story tavern at 155 Cedar Street that was originally built in the 1830s as a private home",
+   "note": "City footprint says 2016, when the frame was topped out."
+  },
+  {
+   "name": "Ellis Island Main Building",
+   "borough": "Manhattan",
+   "address": "Ellis Island",
+   "status": "standing",
+   "built": "1900",
+   "ended": null,
+   "architects": [
+    "Boring & Tilton"
+   ],
+   "building_type": "Immigration station",
+   "bin": "1085964",
+   "bbl": "1000010201",
+   "lat": 40.6996006,
+   "lon": -74.0399818,
+   "point_source": "city footprint",
+   "wikidata": "Q202175",
+   "source_url": "https://en.wikipedia.org/wiki/Ellis_Island",
+   "source_revision": 1392924379,
+   "quote": "The new immigration station opened on December 17, 1900, without ceremony.",
+   "fun_fact": "The Black Tom explosion of 1916 brought down its roof. The tiled ceiling there now is the replacement.",
+   "fun_fact_quote": "The main building's roof was replaced with a Guastavino-tiled arched ceiling by 1918.",
+   "note": "The island is split between New York and New Jersey."
+  },
+  {
+   "name": "Little Red Lighthouse",
+   "borough": "Manhattan",
+   "address": "Fort Washington Park",
+   "status": "standing",
+   "built": "1921 (moved here)",
+   "ended": null,
+   "architects": [],
+   "building_type": "Lighthouse",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.85025,
+   "lon": -73.94697,
+   "point_source": "Wikipedia",
+   "wikidata": "Q3739789",
+   "source_url": "https://en.wikipedia.org/wiki/Little_Red_Lighthouse",
+   "source_revision": 1391588632,
+   "quote": "officially Jeffrey's Hook Light",
+   "fun_fact": "It was due to be auctioned off until young fans of a 1942 children's book protested.",
+   "fun_fact_quote": "largely from children who were fans of the 1942 children's book",
+   "note": "First stood at Sandy Hook, New Jersey. City landmark since 1991. No city footprint found; the map point is approximate."
+  },
+  {
+   "name": "Studio Museum in Harlem",
+   "borough": "Manhattan",
+   "address": "144 West 125th Street",
+   "status": "standing",
+   "built": "2025",
+   "ended": null,
+   "architects": [],
+   "building_type": "Museum",
+   "bin": "1091054",
+   "bbl": "1019090009",
+   "lat": 40.8082385,
+   "lon": -73.947687,
+   "point_source": "city footprint",
+   "wikidata": "Q903403",
+   "source_url": "https://en.wikipedia.org/wiki/Studio_Museum_in_Harlem",
+   "source_revision": 1383309365,
+   "quote": "the building opened on November 15, 2025",
+   "fun_fact": "Its new five-story home stands on the site of the museum's old building.",
+   "fun_fact_quote": "Inside are five stories of exhibit spaces covering 82,000 square feet",
+   "note": "David Adjaye was commissioned in 2015 and the museum cut ties by 2023, so the architect credit needs a decision."
+  },
+  {
+   "name": "Hall of Fame for Great Americans",
+   "borough": "Bronx",
+   "address": "Bronx Community College",
+   "status": "standing",
+   "built": "1901",
+   "ended": null,
+   "architects": [
+    "Stanford White"
+   ],
+   "building_type": "Colonnade",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.85880556,
+   "lon": -73.91413889,
+   "point_source": "Wikipedia",
+   "wikidata": "Q1508557",
+   "source_url": "https://en.wikipedia.org/wiki/Hall_of_Fame_for_Great_Americans",
+   "source_revision": 1391598753,
+   "quote": "Designed by Stanford White and built in 1901",
+   "fun_fact": "It was the first hall of fame in the United States: a 630-foot colonnade that also hides a retaining wall.",
+   "fun_fact_quote": "it was the first hall of fame in the United States",
+   "note": "It wraps around Gould Memorial Library, which is a separate record. No footprint of its own."
+  },
+  {
+   "name": "Washington Square Arch",
+   "borough": "Manhattan",
+   "address": "Washington Square Park",
+   "status": "standing",
+   "built": "1895 (dedicated)",
+   "ended": null,
+   "architects": [
+    "Stanford White"
+   ],
+   "building_type": "Monumental arch",
+   "bin": null,
+   "bbl": null,
+   "lat": 40.7312355,
+   "lon": -73.9971028,
+   "point_source": "Wikipedia",
+   "wikidata": "Q2550491",
+   "source_url": "https://en.wikipedia.org/wiki/Washington_Square_Arch",
+   "source_revision": 1389934245,
+   "quote": "The Arch was dedicated in 1895.",
+   "fun_fact": "Workers digging its foundation found human remains, a coffin and a gravestone dated 1803.",
+   "fun_fact_quote": "human remains, a coffin, and a gravestone dated 1803 were uncovered",
+   "note": "Nearest footprint (BIN 1088400, 25 m away, city year 2013) is not confirmed as the arch."
+  }
+ ],
+ "record_fixes": [
+  {
+   "building_id": "nyc-d14debfa-f41d-490f-81f8-22fbf698657b",
+   "current": {
+    "name": "7 Avenue",
+    "status": "standing",
+    "construction": {
+     "end": "1917",
+     "start": "1917",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 304
+   },
+   "problem": "Named \"7 Avenue\" and marked standing. It is the Hotel Pennsylvania: city footprint BIN 1015191 is named \"Pennsylvania Hotel\".",
+   "proposed": "Rename to Hotel Pennsylvania; opened January 25, 1919; status demolished, 2023. The month demolition finished still needs a source.",
+   "source_url": "https://en.wikipedia.org/wiki/Hotel_Pennsylvania",
+   "source_revision": 1392837390,
+   "quote": "After years of unsuccessful preservation battles, it was demolished in 2023."
+  },
+  {
+   "building_id": "nyc-18750236-abf9-5510-8095-648c92167f0a",
+   "current": {
+    "name": "Reformed Church of South Bushwick",
+    "status": "standing",
+    "construction": {},
+    "roof_ft": 42.57
+   },
+   "problem": "Marked standing. It burned on June 19, 2026, the steeple fell, and the city ordered it demolished.",
+   "proposed": "Status destroyed by fire, June 19, 2026. Whether anything is left standing still needs checking.",
+   "source_url": "https://en.wikipedia.org/wiki/South_Bushwick_Reformed_Church",
+   "source_revision": 1391638480,
+   "quote": "The original church building, dating from 1853, burned down in 2026 and is planned to be rebuilt.",
+   "other_sources": [
+    "https://www.brownstoner.com/interiors-renovation/city-demolition-south-bushwick-church-855-bushwick-avenue/",
+    "https://www.brooklynpaper.com/city-demolish-south-bushwick-reformed-church/"
+   ]
+  },
+  {
+   "building_id": "nyc-5c7690ca-720c-4898-bf7e-d5f8be30e669",
+   "current": {
+    "name": "56-01 Grand Central Pkwy",
+    "status": "standing",
+    "construction": {
+     "end": "1964",
+     "start": "1964",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 211
+   },
+   "problem": "Named \"56-01 Grand Central Pkwy\". City footprint BIN 4541449 is named \"FMCP-NYS Pavilion-Observation Towers\".",
+   "proposed": "Rename to New York State Pavilion, Observation Towers; tallest tower 226 ft; architects Philip Johnson and Richard Foster.",
+   "source_url": "https://en.wikipedia.org/wiki/New_York_State_Pavilion",
+   "source_revision": 1391733029,
+   "quote": "There are three observation towers, the tallest of which is 226 feet (69 m) high."
+  },
+  {
+   "building_id": "nyc-37dd59f2-0d34-4937-932c-ea82a5cb3645",
+   "current": {
+    "name": "Sidewalk Clock, 783 Fifth Avenue",
+    "status": "standing",
+    "construction": {
+     "end": "1927",
+     "start": "1927",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 530.9
+   },
+   "problem": "The hotel tower is named after the sidewalk clock in front of it.",
+   "proposed": "Rename to The Sherry-Netherland; architects Schultze & Weaver with Buchman & Kahn.",
+   "source_url": "https://en.wikipedia.org/wiki/The_Sherry-Netherland",
+   "source_revision": 1393845620,
+   "quote": "It was designed by  Schultze & Weaver with Buchman & Kahn."
+  },
+  {
+   "building_id": "nyc-d47388c4-fe15-43e9-b076-eac3382a9860",
+   "current": {
+    "name": "Carnegie Hall",
+    "status": "standing",
+    "construction": {
+     "end": "1988",
+     "start": "1988",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 753.42
+   },
+   "problem": "Named \"Carnegie Hall\", so there are two records with that name. This one is the 1990 skyscraper next door.",
+   "proposed": "Rename to Carnegie Hall Tower; 757 ft; 1990; architect César Pelli.",
+   "source_url": "https://en.wikipedia.org/wiki/Carnegie_Hall_Tower",
+   "source_revision": 1393826015,
+   "quote": "Completed in 1990 and designed by César Pelli, the building measures 757 feet (231 m) tall with 60 stories."
+  },
+  {
+   "building_id": "nyc-3f474c0d-cf7a-40ab-8783-f53c2ffa5d16",
+   "current": {
+    "name": "254 West 54th Street",
+    "status": "standing",
+    "construction": {
+     "end": "1926",
+     "start": "1926",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 205.22
+   },
+   "problem": "Named \"254 West 54th Street\".",
+   "proposed": "Rename to Studio 54; opened November 8, 1927; architect Eugene De Rosa. The 205 ft height may belong to the office section.",
+   "source_url": "https://en.wikipedia.org/wiki/Studio_54",
+   "source_revision": 1390509391,
+   "quote": "The Gallo Opera House opened November 8, 1927"
+  },
+  {
+   "building_id": "nyc-5412b787-62f4-5f0c-98c2-a99473dc120d",
+   "current": {
+    "name": "768 Fifth Avenue and 2 Central Park South",
+    "status": "standing",
+    "construction": {
+     "end": "1907",
+     "start": "1905",
+     "precision": "range",
+     "approximate": false
+    },
+    "roof_ft": 279
+   },
+   "problem": "Named by its address.",
+   "proposed": "Rename to Plaza Hotel. A second record, nyc-68efbcc6-96fd-55a5-a9fa-4de0073757fb, has the same address name and a different footprint: decide what it is first.",
+   "source_url": "https://en.wikipedia.org/wiki/Plaza_Hotel",
+   "source_revision": 1393803493,
+   "quote": "The building was designed by Henry Janeway Hardenbergh in 1907"
+  },
+  {
+   "building_id": "nyc-c84197a3-227e-4085-bce3-c601525ab903",
+   "current": {
+    "name": "Metropolitan Life Insurance Company Tower",
+    "status": "standing",
+    "construction": {
+     "end": "1932",
+     "start": "1932",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 233
+   },
+   "problem": "1932 and 233 ft describe another part of the complex, not the tower.",
+   "proposed": "Built 1905 to 1909; 700 ft.",
+   "source_url": "https://en.wikipedia.org/wiki/Metropolitan_Life_Insurance_Company_Tower",
+   "source_revision": 1393824495,
+   "quote": "The tower was a later addition to the original building, constructed between 1905 and 1909."
+  },
+  {
+   "building_id": "nyc-0d2cfb14-c20f-45fc-b8c1-ae75d7f6f202",
+   "current": {
+    "name": "10 Hudson Yards",
+    "status": "standing",
+    "construction": {
+     "end": "2013",
+     "start": "2013",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 149
+   },
+   "problem": "149 ft is far too low. 2013 is not when it opened.",
+   "proposed": "878 ft; opened May 31, 2016. Wikidata says 896 ft: keep both.",
+   "source_url": "https://en.wikipedia.org/wiki/10_Hudson_Yards",
+   "source_revision": 1386890827,
+   "quote": "The tower was opened on May 31, 2016",
+   "infobox": {
+    "text": "roof = {{convert|878|ft",
+    "revision": 1386890827
+   }
+  },
+  {
+   "building_id": "nyc-3879ba5a-359e-4359-b996-c8fe8afd2eb9",
+   "current": {
+    "name": "55 Hudson Yards",
+    "status": "standing",
+    "construction": {
+     "end": "2015",
+     "start": "2015",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 80
+   },
+   "problem": "80 ft is far too low. Work only began in 2015.",
+   "proposed": "Completed early 2019; 780 ft in the infobox, 710 ft in the article text. Needs a better height source.",
+   "source_url": "https://en.wikipedia.org/wiki/55_Hudson_Yards",
+   "source_revision": 1393836017,
+   "quote": "55 Hudson Yards was completed by early 2019",
+   "infobox": {
+    "text": "{{convert|780|ft",
+    "revision": 1393836017
+   }
+  },
+  {
+   "building_id": "nyc-a5ee781c-3db9-40a7-a961-82a39fbf39b4",
+   "current": {
+    "name": "Sky",
+    "status": "standing",
+    "construction": {
+     "end": "2016",
+     "start": "2016",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 87
+   },
+   "problem": "87 ft is far too low.",
+   "proposed": "676 ft; architects Goldstein, Hill & West.",
+   "source_url": "https://en.wikipedia.org/wiki/Sky_(skyscraper)",
+   "source_revision": 1382205851,
+   "quote": "It was designed by Goldstein, Hill & West Architects, and at 676 feet (206 m)"
+  },
+  {
+   "building_id": "nyc-4f53bf97-9f4b-4d20-8ee0-3ebfd459f095",
+   "current": {
+    "name": "Via 57 West",
+    "status": "standing",
+    "construction": {
+     "end": "2013",
+     "start": "2013",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 50
+   },
+   "problem": "50 ft is far too low.",
+   "proposed": "467 ft. The catalog year, 2013, also needs checking.",
+   "source_url": "https://en.wikipedia.org/wiki/Via_57_West",
+   "source_revision": 1358089401,
+   "quote": "rises 467 ft (142 m) and is 35-stories tall"
+  },
+  {
+   "building_id": "nyc-a02705e5-cf27-490a-bde6-cf8e317f0e23",
+   "current": {
+    "name": "425 Park Avenue",
+    "status": "standing",
+    "construction": {
+     "end": "1957",
+     "start": "1957",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 388.53
+   },
+   "problem": "1957 and 389 ft describe the building it replaced.",
+   "proposed": "Completed October 2022; 860 ft; architect Foster + Partners.",
+   "source_url": "https://en.wikipedia.org/wiki/425_Park_Avenue",
+   "source_revision": 1393823311,
+   "quote": "the building was completed in October 2022",
+   "infobox": {
+    "text": "{{convert|860|ft",
+    "revision": 1393823311
+   }
+  },
+  {
+   "building_id": "nyc-cfe5d2a0-8c87-40f9-ac8e-fd52d97cacc3",
+   "current": {
+    "name": "20 Times Square",
+    "status": "standing",
+    "construction": {
+     "end": "1909",
+     "start": "1909",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 124
+   },
+   "problem": "1909 and 124 ft describe the building it replaced.",
+   "proposed": "Opened February 2019; 42 stories. Height and architect need a source.",
+   "source_url": "https://en.wikipedia.org/wiki/20_Times_Square",
+   "source_revision": 1341259347,
+   "quote": "It opened in February 2019."
+  },
+  {
+   "building_id": "nyc-e7a4034e-2c42-4910-8f4f-60064ffcd9c0",
+   "current": {
+    "name": "450 Lexington Avenue",
+    "status": "standing",
+    "construction": {
+     "end": "1992",
+     "start": "1992",
+     "precision": "year",
+     "approximate": false
+    },
+    "roof_ft": 90
+   },
+   "problem": "90 ft is the old post office at the base.",
+   "proposed": "173 m (about 568 ft); tower by Skidmore, Owings & Merrill over the Warren & Wetmore post office.",
+   "source_url": "https://en.wikipedia.org/wiki/450_Lexington_Avenue",
+   "source_revision": 1393826905,
+   "quote": "The tower was built within and on top of the preexisting Grand Central Post Office",
+   "infobox": {
+    "text": "{{convert|173|m|ft}}",
+    "revision": 1393826905
+   }
+  },
+  {
+   "building_id": "nyc-92307d10-6798-4927-93bb-817543f879dc",
+   "current": {
+    "name": "The Parachute Jump",
+    "status": "standing",
+    "construction": {
+     "end": "2000",
+     "start": "2000",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 33
+   },
+   "problem": "2000 and 33 ft are wrong for the ride. They may describe a small building at its base.",
+   "proposed": "Built for the 1939 World's Fair, moved here 1941; 250 ft.",
+   "source_url": "https://en.wikipedia.org/wiki/Parachute_Jump",
+   "source_revision": 1391606228,
+   "quote": "The Parachute Jump is 250 feet (76 m) tall."
+  },
+  {
+   "building_id": "nyc-5850de22-a6d0-4ade-8e1d-d4d4ae001562",
+   "current": {
+    "name": "Trump Palace Condominiums",
+    "status": "standing",
+    "construction": {
+     "end": "1950",
+     "start": "1950",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 592
+   },
+   "problem": "1950 is too early.",
+   "proposed": "Completed 1991.",
+   "source_url": "https://en.wikipedia.org/wiki/Trump_Palace_Condominiums",
+   "source_revision": 1393867836,
+   "quote": "It was completed in 1991 and has 54 floors."
+  },
+  {
+   "building_id": "nyc-4e8373ac-3229-4e5e-89d5-acca4a237509",
+   "current": {
+    "name": "Jacob K. Javits Convention Center",
+    "status": "standing",
+    "construction": {
+     "end": "1963",
+     "start": "1963",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 175.74
+   },
+   "problem": "1963 is too early.",
+   "proposed": "Built 1979 to 1986; opened April 3, 1986; architect James Ingo Freed.",
+   "source_url": "https://en.wikipedia.org/wiki/Javits_Center",
+   "source_revision": 1387400772,
+   "quote": "The center was opened on April 3, 1986."
+  },
+  {
+   "building_id": "nyc-e4406ab1-6659-4fa9-8349-d76ba40ea704",
+   "current": {
+    "name": "Fulton Center",
+    "status": "standing",
+    "construction": {
+     "end": "1910",
+     "start": "1910",
+     "precision": "year",
+     "approximate": true
+    },
+    "roof_ft": 131.01
+   },
+   "problem": "1910 is too early for the transit center. It may be the older building next door that was kept.",
+   "proposed": "Opened November 10, 2014.",
+   "source_url": "https://en.wikipedia.org/wiki/Fulton_Center",
+   "source_revision": 1391478167,
+   "quote": "The complex officially opened on November 10, 2014"
+  }
+ ],
+ "fun_facts": [
+  {
+   "building_id": "nyc-dec828ec-dc99-5f57-9dac-7e702766d997",
+   "building": "Empire State Building",
+   "field": "/fun_facts",
+   "value": [
+    "The top was planned as a docking mast for airships. High winds made that impossible."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Empire_State_Building",
+   "source_revision": 1393793350,
+   "quote": "was originally intended to serve as a mooring mast for zeppelins and other airships"
+  },
+  {
+   "building_id": "nyc-86fdfbd6-c018-5e60-8992-539ab94b9b20",
+   "building": "Chrysler Building",
+   "field": "/fun_facts",
+   "value": [
+    "After its first section was in place, the rest of the spire was raised and riveted within 90 minutes."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Chrysler_Building",
+   "source_revision": 1393802725,
+   "quote": "within 90 minutes the rest of the spire's pieces were raised and riveted in sequence"
+  },
+  {
+   "building_id": "nyc-0fd47b65-8199-59d7-83cb-0e650efb7f07",
+   "building": "Flatiron Building",
+   "field": "/fun_facts",
+   "value": [
+    "Locals doubted it would stay up and called it \"Burnham's Folly\", after its architect."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Flatiron_Building",
+   "source_revision": 1393809431,
+   "quote": "it was sometimes called \"Burnham's Folly\""
+  },
+  {
+   "building_id": "nyc-c708a9a6-7741-55cd-83ce-df67ea09271e",
+   "building": "Grand Central Terminal",
+   "field": "/fun_facts",
+   "value": [
+    "Whisper into one corner of the arched landing by the ramps, and someone in the opposite corner can hear you."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Grand_Central_Terminal",
+   "source_revision": 1391549287,
+   "quote": "a person standing in one corner can hear another speaking softly in the diagonally opposite corner"
+  },
+  {
+   "building_id": "nyc-89a0fcbf-c37d-5697-a202-c9a60afd1ad6",
+   "building": "Solomon R. Guggenheim Museum",
+   "field": "/fun_facts",
+   "value": [
+    "Before it opened, 21 artists signed a letter protesting having their work shown in the building."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Solomon_R._Guggenheim_Museum",
+   "source_revision": 1393792421,
+   "quote": "21 artists signed a letter protesting the display of their work in such a space"
+  },
+  {
+   "building_id": "nyc-8ac6c90c-3066-5eaf-97a0-7b0f62b6801f",
+   "building": "Citicorp Center",
+   "field": "/fun_facts",
+   "value": [
+    "An engineering student's question in 1978 led the engineer to find a serious wind weakness, and the joints were welded after the tower was built."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Citigroup_Center",
+   "source_revision": 1393816836,
+   "quote": "In June 1978, after an inquiry from engineering student Diane Hartley, LeMessurier recalculated the wind loads"
+  },
+  {
+   "building_id": "nyc-d961b317-24b7-557b-84ec-7845ff7c2264",
+   "building": "Seagram Building",
+   "field": "/fun_facts",
+   "value": [
+    "It was the first office building in the world with extruded bronze on its facade."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Seagram_Building",
+   "source_revision": 1393809224,
+   "quote": "the first office building in the world to use extruded bronze on a facade"
+  },
+  {
+   "building_id": "nyc-1fbe4143-b439-59d3-b080-e3432251ccac",
+   "building": "Carnegie Hall",
+   "field": "/fun_facts",
+   "value": [
+    "It was nearly torn down in the 1950s. A public campaign led by violinist Isaac Stern saved it."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Carnegie_Hall",
+   "source_revision": 1393324368,
+   "quote": "was saved by a public campaign led by Isaac Stern"
+  },
+  {
+   "building_id": "nyc-a99d588e-52e5-5aa1-b8a4-88255977f887",
+   "building": "New York City Hall",
+   "field": "/fun_facts",
+   "value": [
+    "To save money, the back was built in cheaper brownstone instead of marble. Both were replaced with limestone in the 1950s."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/New_York_City_Hall",
+   "source_revision": 1393068292,
+   "quote": "used brownstone at the rear of the building to lower costs"
+  },
+  {
+   "building_id": "nyc-995e93a6-07e7-5291-95dc-b00ae3b30c45",
+   "building": "Saint Patrick's Cathedral",
+   "field": "/fun_facts",
+   "value": [
+    "It opened without its spires because the money ran short. They were added in 1888."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/St._Patrick's_Cathedral_(New_York_City)",
+   "source_revision": 1392799156,
+   "quote": "the spires were added in 1888"
+  },
+  {
+   "building_id": "nyc-1d98816a-ed39-591c-b47f-5e2b81aa55cd",
+   "building": "33 Thomas Street",
+   "field": "/fun_facts",
+   "value": [
+    "This windowless telephone tower was designed to run on its own for up to two weeks after a nuclear blast."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/33_Thomas_Street",
+   "source_revision": 1393292780,
+   "quote": "protected from nuclear fallout for up to two weeks after a nuclear blast"
+  },
+  {
+   "building_id": "nyc-d4712242-924a-4fa4-9ed9-7e7b72b97f24",
+   "building": "One Times Square",
+   "field": "/fun_facts",
+   "value": [
+    "Its New Year's Eve party used fireworks at first. The falling ball replaced them in 1908."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/One_Times_Square",
+   "source_revision": 1393809989,
+   "quote": "In 1908, Ochs replaced the fireworks display with the lowering of a lit ball"
+  },
+  {
+   "building_id": "nyc-1be1149f-79eb-50cf-8bed-ad59bcbbbe52",
+   "building": "Manhattan Company Building",
+   "field": "/fun_facts",
+   "value": [
+    "It was the world's tallest building for one month, until the Chrysler Building beat it."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/40_Wall_Street",
+   "source_revision": 1393816520,
+   "quote": "which made it the world's tallest building for one month upon its completion"
+  },
+  {
+   "building_id": "nyc-c84197a3-227e-4085-bce3-c601525ab903",
+   "building": "Metropolitan Life Insurance Company Tower",
+   "field": "/fun_facts",
+   "value": [
+    "It copies the bell tower of St Mark's in Venice but is older than the one there now, which was rebuilt in 1912."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Metropolitan_Life_Insurance_Company_Tower",
+   "source_revision": 1393824495,
+   "quote": "The tower is older than its model, since St Mark's Campanile had collapsed in 1902 and was replaced in 1912"
+  },
+  {
+   "building_id": "nyc-6208a9cf-6072-5c0f-8d93-41789cdf60fc",
+   "building": "Equitable Building",
+   "field": "/fun_facts",
+   "value": [
+    "It cast a 7-acre shadow. The outcry helped bring in the city's first zoning law, in 1916."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Equitable_Building_(Manhattan)",
+   "source_revision": 1391592202,
+   "quote": "cast a 7-acre (28,000 m2) shadow on its surroundings"
+  },
+  {
+   "building_id": "nyc-aa27ce68-778c-58ff-94ce-1fdae61b9758",
+   "building": "Park Row Building",
+   "field": "/fun_facts",
+   "value": [
+    "It was the city's tallest building until the Singer Building passed it in 1908."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Park_Row_Building",
+   "source_revision": 1391590931,
+   "quote": "Until the completion of the Singer Building in 1908"
+  },
+  {
+   "building_id": "nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6",
+   "building": "30 Rockefeller Plaza",
+   "field": "/fun_facts",
+   "value": [
+    "Diego Rivera's lobby mural was covered up over its communist imagery and destroyed in 1934."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/30_Rockefeller_Plaza",
+   "source_revision": 1393805051,
+   "quote": "was controversial because of its communist imagery and was destroyed in 1934"
+  },
+  {
+   "building_id": "nyc-28bdecdf-560d-4509-ab0c-84d8c8eb81c8",
+   "building": "Ed Sullivan Theater",
+   "field": "/fun_facts",
+   "value": [
+    "Its auditorium was designed to look like a cathedral, unlike other Broadway theaters."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Ed_Sullivan_Theater",
+   "source_revision": 1393435234,
+   "quote": "The auditorium was purposely designed to resemble a cathedral"
+  },
+  {
+   "building_id": "nyc-3f474c0d-cf7a-40ab-8783-f53c2ffa5d16",
+   "building": "254 West 54th Street (Studio 54)",
+   "field": "/fun_facts",
+   "value": [
+    "The famous disco opened in what had been a 1927 opera house and then a CBS studio."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Studio_54",
+   "source_revision": 1390509391,
+   "quote": "Opened as the Gallo Opera House in 1927, it served as a CBS broadcast studio in the mid-20th century."
+  },
+  {
+   "building_id": "nyc-6f1065da-a4de-52da-968b-2c91505aa4a1",
+   "building": "Trinity Church",
+   "field": "/fun_facts",
+   "value": [
+    "This church was the tallest building in the United States until 1869, and the tallest in New York until 1890."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Trinity_Church_(Manhattan)",
+   "source_revision": 1392798924,
+   "quote": "was the tallest building in the United States until 1869, as well as the tallest in New York City until 1890"
+  },
+  {
+   "building_id": "nyc-c25c78df-3580-5306-9b30-7aa0ef7b1e6d",
+   "building": "Cathedral Church of St. John the Divine",
+   "field": "/fun_facts",
+   "value": [
+    "Construction began in 1892, and only two-thirds of the planned cathedral has been built."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Cathedral_of_St._John_the_Divine",
+   "source_revision": 1391548209,
+   "quote": "with only two-thirds of the proposed building completed"
+  },
+  {
+   "building_id": "nyc-698c572c-58c4-5aa6-a083-7d6e47a839fb",
+   "building": "Hearst Tower",
+   "field": "/fun_facts",
+   "value": [
+    "The stone base was finished in 1928 to carry a future tower. The glass tower came nearly 80 years later."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Hearst_Tower_(Manhattan)",
+   "source_revision": 1393810626,
+   "quote": "Completed in 1928 and intended as the base of a future tower"
+  },
+  {
+   "building_id": "nyc-c306dc5e-a44a-5ea2-a9d6-75988400517c",
+   "building": "Ansonia Hotel",
+   "field": "/fun_facts",
+   "value": [
+    "The owner kept a small farm on the roof, with a cattle elevator to reach it."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/The_Ansonia",
+   "source_revision": 1391603007,
+   "quote": "The hotel's roof included a small farm, where Stokes kept farm animals next to his personal apartment, as well as a cattle elevator"
+  },
+  {
+   "building_id": "nyc-92307d10-6798-4927-93bb-817543f879dc",
+   "building": "The Parachute Jump",
+   "field": "/fun_facts",
+   "value": [
+    "It was a ride at the 1939 World's Fair in Queens before it was moved to Coney Island in 1941."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Parachute_Jump",
+   "source_revision": 1391606228,
+   "quote": "In 1941, after the World's Fair, it was moved again to the Steeplechase amusement park on Coney Island."
+  },
+  {
+   "building_id": "nyc-f9b87a04-f770-59c1-990a-3a92c56095d7",
+   "building": "American Radiator Building",
+   "field": "/fun_facts",
+   "value": [
+    "The heating company's colors tell a story: black brick for coal and gold trim for fire."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/American_Radiator_Building",
+   "source_revision": 1393831012,
+   "quote": "The primary color of black was used to signify coal, while gold-coated decorations were used to symbolize fire."
+  },
+  {
+   "building_id": "nyc-fb69b228-63b4-5138-af9f-b86887d30450",
+   "building": "Bank of America Tower, One Bryant Park",
+   "field": "/fun_facts",
+   "value": [
+    "A plant in the basement makes ice at night, when power is cheaper."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Bank_of_America_Tower_(Manhattan)",
+   "source_revision": 1393806459,
+   "quote": "There is an ice-storage plant in the basement, which creates ice at night"
+  },
+  {
+   "building_id": "nyc-fe8774de-2192-514f-91d2-63fa3c94b294",
+   "building": "Apollo Theater",
+   "field": "/fun_facts",
+   "value": [
+    "It began as a burlesque house that admitted only white patrons."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Apollo_Theater",
+   "source_revision": 1393177098,
+   "quote": "as a burlesque venue in 1913, and originally served only white patrons"
+  },
+  {
+   "building_id": "nyc-1cd67894-96ad-5a2f-8fd8-cf6658c15ef0",
+   "building": "Waldorf-Astoria Hotel",
+   "field": "/fun_facts",
+   "value": [
+    "It was the world's tallest hotel until 1957, when one in Moscow passed it."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Waldorf_Astoria_New_York",
+   "source_revision": 1393803055,
+   "quote": "The building was the world's tallest hotel until 1957, when it was surpassed by Moscow's Hotel Ukraina."
+  },
+  {
+   "building_id": "nyc-b4a2f07f-b6d7-5994-bdb4-2860e6129db1",
+   "building": "One Liberty Plaza",
+   "field": "/fun_facts",
+   "value": [
+    "The Singer Building, once the world's tallest, was torn down to make room for it."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/One_Liberty_Plaza",
+   "source_revision": 1393830955,
+   "quote": "were demolished from 1967 to 1968 to clear land for One Liberty Plaza's construction"
+  },
+  {
+   "building_id": "nyc-9f4319c6-dad0-5772-9882-48ab3dff064a",
+   "building": "Hotel Chelsea",
+   "field": "/fun_facts",
+   "value": [
+    "It opened as a housing cooperative, and was the city's tallest apartment building when finished."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Hotel_Chelsea",
+   "source_revision": 1391585790,
+   "quote": "it was the city's tallest apartment building"
+  },
+  {
+   "building_id": "nyc-016760f6-b26c-54bc-be50-6d45df9a1c50",
+   "building": "Williamsburgh Savings Bank Tower, Hanson Place",
+   "field": "/fun_facts",
+   "value": [
+    "By the late 20th century, dentists' offices filled much of this bank tower."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Williamsburgh_Savings_Bank_Tower",
+   "source_revision": 1393876419,
+   "quote": "By the late 20th century, dentists' offices occupied much of the structure."
+  },
+  {
+   "building_id": "nyc-794d3b60-7f55-52f8-b8ac-6a6f5678eb5a",
+   "building": "Barclay-Vesey Building",
+   "field": "/fun_facts",
+   "value": [
+    "Some critics call this telephone building the first Art Deco skyscraper."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Barclay–Vesey_Building",
+   "source_revision": 1391640124,
+   "quote": "some architectural critics describe the Barclay–Vesey Building as being the first Art Deco skyscraper"
+  },
+  {
+   "building_id": "nyc-d47388c4-fe15-43e9-b076-eac3382a9860",
+   "building": "Carnegie Hall (the tower next door)",
+   "field": "/fun_facts",
+   "value": [
+    "It is only 50 feet wide on 57th Street, squeezed between its neighbors."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/Carnegie_Hall_Tower",
+   "source_revision": 1393826015,
+   "quote": "the tower is only 50 feet (15 m) wide on 57th Street"
+  },
+  {
+   "building_id": "nyc-e7a4034e-2c42-4910-8f4f-60064ffcd9c0",
+   "building": "450 Lexington Avenue",
+   "field": "/fun_facts",
+   "value": [
+    "The tower rises out of the old Grand Central Post Office, finished in 1909."
+   ],
+   "source_url": "https://en.wikipedia.org/wiki/450_Lexington_Avenue",
+   "source_revision": 1393826905,
+   "quote": "The tower was built within and on top of the preexisting Grand Central Post Office"
+  }
+ ]
+}
