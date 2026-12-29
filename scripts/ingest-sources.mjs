@@ -139,6 +139,8 @@ export const sources = {
   // architect, style or significance fields (those live only in the nomination documents).
   nrhp_nyc: {
     dataset: "nps-nrhp-locations-points",
+    // The NPS layer sometimes refuses the fetch (HTTP 403 from GitHub runners). Skip this source then and keep the rows already loaded.
+    optional: true,
     title: "National Register of Historic Places, NYC listings (National Park Service)",
     provider: arcgisProvider({
       layer: "https://mapservices.nps.gov/arcgis/rest/services/cultural_resources/nrhp_locations/MapServer/0",
