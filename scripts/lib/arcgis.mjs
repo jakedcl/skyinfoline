@@ -3,14 +3,16 @@
 // pages) so scripts/ingest.mjs can use either: a source config with a `provider` uses it instead of Socrata.
 // NOTE: another branch (source-wikidata) adds a generic `fetch` async-generator option to ingest.mjs; the two
 // should be reconciled into one mechanism (see docs/DATABASE.md).
-const UA = "SkyInfoLine-ingest/1.0";
+// Browser-like headers: the NPS layer has returned HTTP 403 to GitHub Actions runners for the old script User-Agent.
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const HEADERS = { "User-Agent": UA, Accept: "application/json" };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url, params, label) {
   const body = new URLSearchParams({ ...params, f: "json" });
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
-      const res = await fetch(`${url}?${body}`, { headers: { "User-Agent": UA } });
+      const res = await fetch(`${url}?${body}`, { headers: HEADERS });
       if (res.ok) {
         const json = await res.json();
         if (!json.error) return json;
