@@ -499,6 +499,7 @@ export function buildBuildingReference(id: string): BuildingReference | null {
       })),
     });
   };
+  addNoteSection("fun-facts", "Fun facts", "/fun_facts", building.fun_facts);
   addNoteSection("history", "History", "/cultural_history", building.cultural_history);
   addNoteSection("look-for", "What to look for", "/visual_identifiers", building.visual_identifiers);
   addNoteSection("design", "Design", "/architecture/design_features", building.architecture?.design_features);

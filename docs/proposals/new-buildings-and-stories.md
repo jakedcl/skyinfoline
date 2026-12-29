@@ -1,6 +1,6 @@
 # Proposal: new buildings, record fixes and stories
 
-Review only. Nothing here is applied: no database rows, catalog files or pages were changed.
+**Applied to the database on 29 Dec 2026, after Jake approved it.** All 32 buildings, 19 fixes and 34 fun facts went in, plus 201 of the 202 `ready` architects. The one left out is [1260 6 Avenue](https://skyinfoline.dcldev.com/buildings/nyc-64fb266e-e65d-5f8f-85d9-a7d02e819ff4), whose identity is unclear. The rows that need a person to check were not applied. The text below is the proposal as reviewed.
 
 Retrieved 29 Dec 2026 from Wikipedia, Wikidata, city building footprints and, for the South Bushwick church, local news.
 
@@ -34,7 +34,7 @@ None of these matched an existing record by name, address or location. Close mat
 | [Hotel Astor](https://en.wikipedia.org/wiki/Hotel_Astor), Manhattan | 1904 to 1967 | Clinton & Russell | The Astor family's Times Square hotel had 1,000 guest rooms, plus two underground levels with its own wine cellar. | The same article also says "built in 1905". One Astor Plaza replaced it. |
 | [Metropolitan Opera House, 39th Street](https://en.wikipedia.org/wiki/Metropolitan_Opera_House_%2839th_Street%29), Manhattan | 1883 to 1967 | J. Cleaveland Cady | Its plain, industrial-looking exterior earned it the nickname "The Yellow Brick Brewery". | The office tower that replaced it, 1411 Broadway, is a separate catalog record. |
 | [Lenox Library](https://en.wikipedia.org/wiki/Lenox_Library_%28New_York_City%29), Manhattan | 1877 to 1912 | Richard Morris Hunt | It held the first Gutenberg Bible to cross the Atlantic. The Frick mansion now stands on the site. |  |
-| [Cornelius Vanderbilt II House](https://en.wikipedia.org/wiki/Cornelius_Vanderbilt_II_House), Manhattan | 1883 to about 1926 | George B. Post, Richard Morris Hunt | The article calls it the largest private home ever built in New York City. Before demolition, the public could tour it for 50 cents. | Sold in 1926. The exact demolition year needs a source. Bergdorf Goodman replaced it. |
+| [Cornelius Vanderbilt II House](https://en.wikipedia.org/wiki/Cornelius_Vanderbilt_II_House), Manhattan | 1883 to about 1926 | George B. Post, Richard Morris Hunt | It was the largest private home ever built in New York City. Before demolition, the public could tour it for 50 cents. | Sold in 1926. The exact demolition year needs a source. Bergdorf Goodman replaced it. |
 | [William A. Clark House](https://en.wikipedia.org/wiki/William_A._Clark_House), Manhattan | 1911 to 1927 | Lord, Hewlett & Hull | Senator Clark's 121-room house had 31 baths, four art galleries and its own underground rail line to bring in coal. | 960 Fifth Avenue replaced it. |
 | [Charles M. Schwab House](https://en.wikipedia.org/wiki/Charles_M._Schwab_House), Manhattan | 1906 to 1948 | Maurice Hébert | Schwab offered his 75-room mansion as the mayor's official home. Fiorello La Guardia turned it down: "What, me in that?" |  |
 | [Roxy Theatre](https://en.wikipedia.org/wiki/Roxy_Theatre_%28New_York_City%29), Manhattan | 1927 to 1960 | Walter W. Ahlschlager | The 5,920-seat "Cathedral of the Motion Picture" was where the Roxyettes danced before they became the Rockettes. |  |

@@ -1,6 +1,6 @@
 {
  "retrieved": "2026-12-29",
- "applied": false,
+ "applied": "2026-12-29",
  "new_buildings": [
   {
    "name": "Polo Grounds",
@@ -139,7 +139,7 @@
    "source_url": "https://en.wikipedia.org/wiki/Cornelius_Vanderbilt_II_House",
    "source_revision": 1388938023,
    "quote": "large mansion built in 1883 at 1 West 57th Street",
-   "fun_fact": "The article calls it the largest private home ever built in New York City. Before demolition, the public could tour it for 50 cents.",
+   "fun_fact": "It was the largest private home ever built in New York City. Before demolition, the public could tour it for 50 cents.",
    "fun_fact_quote": "The mansion was, and remains, the largest private residence ever built in New York City.",
    "note": "Sold in 1926. The exact demolition year needs a source. Bergdorf Goodman replaced it."
   },
