@@ -914,7 +914,8 @@
    "proposed": "Built 1905 to 1909; 700 ft.",
    "source_url": "https://en.wikipedia.org/wiki/Metropolitan_Life_Insurance_Company_Tower",
    "source_revision": 1393824495,
-   "quote": "The tower was a later addition to the original building, constructed between 1905 and 1909."
+   "quote": "The tower was a later addition to the original building, constructed between 1905 and 1909.",
+   "outcome": "Applied by mistake to a hidden duplicate, then restored. The 700 ft height went to nyc-eaf14cd2-449a-5c17-9b96-f8f6acbcb903."
   },
   {
    "building_id": "nyc-0d2cfb14-c20f-45fc-b8c1-ae75d7f6f202",
@@ -1287,7 +1288,7 @@
    "quote": "which made it the world's tallest building for one month upon its completion"
   },
   {
-   "building_id": "nyc-c84197a3-227e-4085-bce3-c601525ab903",
+   "building_id": "nyc-eaf14cd2-449a-5c17-9b96-f8f6acbcb903",
    "building": "Metropolitan Life Insurance Company Tower",
    "field": "/fun_facts",
    "value": [
