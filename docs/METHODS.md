@@ -1,6 +1,6 @@
 # Methods: adding buildings and finding photos
 
-One place for the working methods behind the catalog. `AGENTS.md` has the rules and data model; this file has the steps. Update it when a method changes.
+One place for the working methods behind the catalog. `AGENTS.md` has the rules, `docs/PHOTOS.md` has the photo data model, and this file has the steps. Update it when a method changes.
 
 ## Sources
 
@@ -17,6 +17,8 @@ One place for the working methods behind the catalog. `AGENTS.md` has the rules 
 Network access to NYC Open Data and GeoSearch works from the cloud sessions. Expect occasional 503s from Open Data; retry with backoff.
 
 ## Adding or verifying a building
+
+**The database is now the source of truth.** Steps 1–4 and 6 still apply. Steps 5 and 7–10 describe the older research-folder workflow. To add a building now, use a candidate and `accept_candidate`, as described under "How agents grow the catalog" in [DATABASE.md](DATABASE.md).
 
 1. **Find the candidate.** Search the full research catalog by name, alias and address first. Many "missing" buildings already exist under another name, or are linked through a different footprint on the same lot.
 2. **Resolve identity.** GeoSearch the address, then read PLUTO for the lot and the footprint for the BIN. Confirm the name against an independent source (LPC, Wikipedia, an agency or the architect).
@@ -61,9 +63,9 @@ Not allowed: Google Images, Street View, real-estate sites. Never contact photog
 1. Convert to WebP, at most 1200 px on the long side, quality 80. Apply EXIF orientation, then strip metadata.
 2. Upload to R2 bucket `skyinfoline-photos` (account "jakedcl") at `building-photos/<building id>/<file>.webp`, with `Cache-Control: public, max-age=31536000, immutable`. Never overwrite a key; use a new file name. Use the bucket-scoped R2 API token through an S3 client.
 3. HEAD-check every uploaded URL at concurrency 8 or less. A 429 is throttling.
-4. Add rows to `catalog/building-photos.jsonl` with every field. The first row per building is the lead photo: modern photo(s) first, then the 1940s tax photo, then the 1980s one.
+4. Add a `photo_candidates` row. An owner publishes it with `publish_photo()`, which takes the photo's fields (listed in [PHOTOS.md](PHOTOS.md)). Don't edit `catalog/building-photos.jsonl`; it's an export. The first photo per building is the lead photo: modern photo(s) first, then the 1940s tax photo, then the 1980s one.
 5. `depicted_date` uses `YYYY`, `YYYY-MM` or `YYYY-MM-DD` only. Never `00` for an unknown month or day: it breaks the build.
-6. Open a PR and check the preview pages.
+6. After the next build, check the building's page.
 
 ## Status files
 

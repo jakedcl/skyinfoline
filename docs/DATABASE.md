@@ -284,6 +284,22 @@ The rules in `AGENTS.md` and `docs/METHODS.md` still apply to everything an agen
 
 The Dec 9 photo review is already in the workflow layer as `agent_runs` #1: 1,029 `photo_candidates` (72 published in PR #34, 745 rejected, 31 good photos not shipped, 181 `maybe` waiting for a decision).
 
+## Logins and Neon branches
+
+Neon project `gentle-moon-60630290`. Values are never in this repo.
+
+| Login | Where |
+| --- | --- |
+| Owner (full access), used as `NEON_DATABASE_URL` for `db:*` commands | Neon console |
+| Site, read-only (`CATALOG_DATABASE_URL`) | Vercel, Production and Preview |
+| Monthly refresh (`INGEST_DATABASE_URL`) | GitHub Actions secret |
+| R2 upload keys | Jake's Cloudflare "jakedcl" account |
+
+- `main` is production. `staging` is where migrations run first, and Vercel previews read it.
+- Reset `staging` from `main` when previews drift from the live site, for example when most buildings on the map turn into dots. **A reset also replaces the `site_reader` password on `staging`.** Set a new one there (`alter role site_reader password '...'`, on `staging` only) and save the new connection string in the Vercel Preview variable `CATALOG_DATABASE_URL`. Preview builds fail until that's done.
+- After `create or replace function` on a `security definer` function, re-apply its `alter function` settings and grants. Migration 0016 shows the pattern.
+- Evidence text is searched for "BIN 1234567", so never put BIN or BBL numbers in locators or notes.
+
 ## Backups
 
 Neon keeps point-in-time history (6 hours on the free plan). The catalog can always be reloaded from the JSONL files. The workflow tables cannot, so before large agent runs, take a Neon snapshot or branch (`branch from main`) or export `agent_runs`, `tasks`, `candidates`, `proposed_claims` and `photo_candidates`.

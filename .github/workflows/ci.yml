@@ -23,5 +23,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - run: node scripts/check-docs.mjs
       - run: npm ci
       - run: npm run build
