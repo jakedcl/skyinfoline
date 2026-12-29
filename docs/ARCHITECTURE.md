@@ -51,7 +51,7 @@ Shared styles are in `src/app/globals.css`. The current look is in `src/app/play
 
 **Search results or spelling:** ranking is in `src/lib/atlas-search.ts` and text matching is in `src/lib/search-text.ts`. Tests are in `src/lib/atlas.search.check.ts`.
 
-**An architect or style that appears twice:** fix the name in `db/vocab/`, not in code. See "Normalized names" in [DATABASE.md](DATABASE.md).
+**An architect or style that appears twice:** fix the name in `db/vocab/`, not in code. For architects, add the same pair to `catalog/architect-aliases.json`, which the architect pages read. See "Normalized names" in [DATABASE.md](DATABASE.md).
 
 **The database's structure:** add the next numbered file in `db/migrations/`, and never edit one that has been applied. Check open PRs first so two don't use the same number.
 

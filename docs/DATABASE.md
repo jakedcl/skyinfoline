@@ -77,7 +77,7 @@ npm run db:vocab                                     # rebuild the tables (run a
 ```
 
 - **Rules** (in `scripts/lib/vocab.mjs`) merge only spellings that differ in case, punctuation, accents or "&" vs "and", and read `;` lists, `(builder)` roles, `[Person]` members and `(or)` alternatives. `&` is never split: it is usually one firm.
-- **Reviewed merges** live in `db/vocab/<kind>.tsv` (`spelling<TAB>canonical`). They are the place for typos and well-known name variants and are approved in a PR like any code.
+- **Reviewed merges** live in `db/vocab/<kind>.tsv` (`spelling<TAB>canonical`). They are the place for typos and well-known name variants and are approved in a PR like any code. Architect merges also go in `catalog/architect-aliases.json`, which the site reads at build time.
 - **Not guessed:** near-duplicates the rules cannot decide (for example `Jr.` vs `Sr.`, which are different people) are listed in the review report and stay separate until someone adds a line to the file.
 - The tables are derived from the profiles and these files, so they are safe to rebuild and are never edited by hand.
 
