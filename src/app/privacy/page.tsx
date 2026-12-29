@@ -20,6 +20,11 @@ export default function PrivacyPage() {
         <p><a href="https://openfreemap.org/privacy/">OpenFreeMap privacy policy</a></p>
       </section>
 
+      <section aria-labelledby="privacy-skyline">
+        <h2 id="privacy-skyline">Skyline View</h2>
+        <p>Skyline View can request your location, camera, and phone orientation with browser permission. The camera image and sensor readings stay on your device; SkyInfoLine does not upload or record them. The viewpoint coordinates and viewing direction appear in the page URL so you can share a view. A shared URL reveals that chosen location to whoever receives it.</p>
+      </section>
+
       <section aria-labelledby="privacy-external">
         <h2 id="privacy-external">External links</h2>
         <p>Building citations and photo credits link to archives and other websites. Those websites apply their own privacy policies when you visit them.</p>
