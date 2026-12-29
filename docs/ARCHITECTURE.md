@@ -76,6 +76,7 @@ flowchart TB
     viewsPage["src/app/views/page.tsx<br/>/views"]
     districtPage["src/app/lower-manhattan-3d/page.tsx<br/>/lower-manhattan-3d"]
     skylinePage["src/app/skyline/page.tsx<br/>/skyline"]
+    skylineViewPage["src/app/skyline-view/page.tsx<br/>/skyline-view"]
     sourcesPage["src/app/sources/page.tsx<br/>/sources"]
     privacyPage["src/app/privacy/page.tsx<br/>/privacy"]
     accessibilityPage["src/app/accessibility/page.tsx<br/>/accessibility"]
@@ -402,6 +403,7 @@ flowchart TB
 | `/lower-manhattan-3d` | `src/app/lower-manhattan-3d/page.tsx` | Lower Manhattan 3D district view |
 | `/views` | `src/app/views/page.tsx` | Best public spots to see four landmarks |
 | `/skyline` | `src/app/skyline/page.tsx` | Historic skyline photo |
+| `/skyline-view` | `src/app/skyline-view/page.tsx` | Ground viewpoint and camera alignment; client reads `/data/points.json` |
 | `/sources` | `src/app/sources/page.tsx` | Source list and refresh dates |
 | `/privacy` | `src/app/privacy/page.tsx` | Privacy |
 | `/accessibility` | `src/app/accessibility/page.tsx` | Accessibility |
