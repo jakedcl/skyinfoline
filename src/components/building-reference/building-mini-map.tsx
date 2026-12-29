@@ -10,7 +10,7 @@ import {
   withExploreBasemapBuildings,
 } from "@/lib/map-basemap-3d";
 import { addCatalogPinLayers, attachCatalogPinHandlers } from "@/lib/map-pins";
-import { baseStyle, blankStyle } from "@/lib/map-style";
+import { bootstrapLegacyMap } from "@/lib/map-bootstrap";
 import type { CatalogMarkers, CatalogOutlines } from "@/lib/types";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
@@ -29,22 +29,15 @@ export function BuildingMiniMap({ markers, outlines, buildingId, mapHref }: Prop
     const element = container.current;
     if (!element) return;
 
-    let cancelled = false;
-    let dispose: (() => void) | undefined;
-    const basemapRequest = new AbortController();
+    let detachPins: (() => void) | undefined;
+    const feature = markers.features[0];
+    const coordinates: [number, number] = feature?.geometry.type === "Point"
+      ? [feature.geometry.coordinates[0], feature.geometry.coordinates[1]]
+      : [-74, 40.7];
 
-    void import("maplibre-gl").then((maplibre) => {
-      if (cancelled) return;
-      maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
-
-      const feature = markers.features[0];
-      const coordinates: [number, number] = feature?.geometry.type === "Point"
-        ? [feature.geometry.coordinates[0], feature.geometry.coordinates[1]]
-        : [-74, 40.7];
-
-      const map = new maplibre.Map({
+    return bootstrapLegacyMap({
+      options: () => ({
         container: element,
-        style: blankStyle,
         center: coordinates,
         zoom: 16.2,
         pitch: EXPLORE_3D_PITCH,
@@ -54,83 +47,57 @@ export function BuildingMiniMap({ markers, outlines, buildingId, mapHref }: Prop
         cooperativeGestures: true,
         touchPitch: false,
         attributionControl: { compact: true },
-      });
-      map.dragRotate.enable();
-      map.touchZoomRotate.enableRotation();
+      }),
+      setup(map, _maplibre, lifecycle) {
+        map.dragRotate.enable();
+        map.touchZoomRotate.enableRotation();
 
-      let failed = false;
-      let initialized = false;
+        let initialized = false;
 
-      dispose = () => {
-        basemapRequest.abort();
-        window.clearTimeout(basemapTimeout);
-        detachPins?.();
-        map.remove();
-      };
+        const apply3d = (target: MapLibreMap) => {
+          syncExplore3dLayers(target, true, null);
+          applyExplore3dCamera(target, true, false);
+          setExplore3dHighlight(target, null);
+        };
 
-      const apply3d = (target: MapLibreMap) => {
-        syncExplore3dLayers(target, true, null);
-        applyExplore3dCamera(target, true, false);
-        setExplore3dHighlight(target, null);
-      };
-
-      let detachPins: (() => void) | undefined;
-      const addLayers = () => {
-        if (map.getSource("catalog")) return;
-        if (outlines) {
-          map.addSource("catalog-outline", { type: "geojson", data: outlines });
-          map.addLayer({
-            id: "catalog-outline-fill", source: "catalog-outline", type: "fill",
-            paint: { "fill-color": "#ae4d30", "fill-opacity": 0.22 },
+        const addLayers = () => {
+          if (map.getSource("catalog")) return;
+          if (outlines) {
+            map.addSource("catalog-outline", { type: "geojson", data: outlines });
+            map.addLayer({
+              id: "catalog-outline-fill", source: "catalog-outline", type: "fill",
+              paint: { "fill-color": "#ae4d30", "fill-opacity": 0.22 },
+            });
+            map.addLayer({
+              id: "catalog-outline-line", source: "catalog-outline", type: "line",
+              paint: { "line-color": "#8c3521", "line-width": 1.5 },
+            });
+          }
+          map.addSource("catalog", {
+            type: "geojson",
+            data: markers,
+            promoteId: "id",
           });
-          map.addLayer({
-            id: "catalog-outline-line", source: "catalog-outline", type: "line",
-            paint: { "line-color": "#8c3521", "line-width": 1.5 },
-          });
-        }
-        map.addSource("catalog", {
-          type: "geojson",
-          data: markers,
-          promoteId: "id",
-        });
-        addCatalogPinLayers(map);
-        detachPins = attachCatalogPinHandlers(map, "catalog", { initialSelectedId: buildingId });
-        apply3d(map);
-      };
+          addCatalogPinLayers(map);
+          detachPins = attachCatalogPinHandlers(map, "catalog", { initialSelectedId: buildingId });
+          apply3d(map);
+        };
 
-      const ready = () => {
-        if (cancelled || initialized) return;
-        initialized = true;
-        addLayers();
-        setLoadState(failed ? "fallback" : "ready");
-      };
+        const ready = () => {
+          if (lifecycle.cancelled || initialized) return;
+          initialized = true;
+          addLayers();
+          setLoadState(lifecycle.failed ? "fallback" : "ready");
+        };
 
-      map.on("style.load", ready);
+        map.on("style.load", ready);
 
-      const fallBack = () => {
-        if (cancelled || failed) return;
-        failed = true;
-        setLoadState("fallback");
-      };
-
-      const basemapTimeout = window.setTimeout(() => {
-        basemapRequest.abort();
-        fallBack();
-      }, 3500);
-
-      void fetch(baseStyle, { signal: basemapRequest.signal }).then((response) => {
-        if (!response.ok) throw new Error("Basemap unavailable");
-        return response.json() as Promise<import("maplibre-gl").StyleSpecification>;
-      }).then((style) => {
-        if (cancelled || failed) return;
-        map.setStyle(withExploreBasemapBuildings(style), { diff: false });
-      }).catch(fallBack).finally(() => window.clearTimeout(basemapTimeout));
+      },
+      transformStyle: withExploreBasemapBuildings,
+      onFallback: () => setLoadState("fallback"),
+      onError: () => setLoadState("fallback"),
+      onDispose: () => detachPins?.(),
     });
-
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
   }, [buildingId, markers, outlines]);
 
   return (

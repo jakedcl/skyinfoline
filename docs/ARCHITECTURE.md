@@ -262,6 +262,7 @@ flowchart TB
     district3d["src/components/district-3d.tsx"]
     mapBasemap3d["src/lib/map-basemap-3d.ts"]
     mapPins["src/lib/map-pins.ts"]
+    mapBootstrap["src/lib/map-bootstrap.ts"]
   end
 
   homePage --> playMap
@@ -313,7 +314,7 @@ The six map implementations:
 | Lower Manhattan 3D | `src/components/district-3d.tsx` | `/lower-manhattan-3d` |
 | Viewing spots | `src/app/views/spot-map.tsx` | `/views`; Leaflet, loaded with a dynamic import. Not in the diagram above |
 
-`play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` each start MapLibre on `blankStyle` from `src/lib/map-style.ts` and fetch `baseStyle` (OpenFreeMap positron). `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
+`play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` share their MapLibre startup through `src/lib/map-bootstrap.ts`: it lazy-loads MapLibre, sets the worker, creates the map on `blankStyle` from `src/lib/map-style.ts`, fetches `baseStyle` (OpenFreeMap positron) with a 3.5-second abort, and handles fallback and disposal. Cameras, layers, controls and selection stay in each caller. `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
 
 ### Browse and building reference
 

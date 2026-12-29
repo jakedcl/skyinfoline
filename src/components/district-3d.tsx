@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExpressionSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
-import { baseStyle, blankStyle } from "@/lib/map-style";
+import { bootstrapLegacyMap } from "@/lib/map-bootstrap";
 import { PIN_SELECTED_COLOR } from "@/lib/map-pins";
 import { buildingPath } from "@/lib/presentation";
 import type { DistrictBuilding, DistrictShapes } from "@/lib/district";
@@ -115,118 +115,86 @@ export function District3D({ buildings, shapes, boundary, initialId }: Props) {
   useEffect(() => {
     const element = container.current;
     if (!element) return;
-    let cancelled = false;
-    let dispose: (() => void) | undefined;
+    const saved = readCamera();
+    const start = buildings.find((building) => building.id === selectedRef.current);
+    const camera = saved ?? (start ? { ...defaultCamera, center: start.center, zoom: 16 } : defaultCamera);
 
-    void import("maplibre-gl").then((maplibre) => {
-      if (cancelled) return;
-      maplibre.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
-      const saved = readCamera();
-      const start = buildings.find((building) => building.id === selectedRef.current);
-      const camera = saved ?? (start ? { ...defaultCamera, center: start.center, zoom: 16 } : defaultCamera);
-
-      const map = new maplibre.Map({
+    return bootstrapLegacyMap({
+      options: () => ({
         container: element,
-        style: blankStyle,
         ...camera,
         maxPitch: 75,
         scrollZoom: false,
         cooperativeGestures: true,
         attributionControl: { compact: true },
-      });
-      mapRef.current = map;
-      let failed = false;
-      let online = false;
-      let initialized = false;
-      const request = new AbortController();
-      const timeout = window.setTimeout(() => { request.abort(); fallBack(); }, 3500);
-      dispose = () => {
-        request.abort();
-        window.clearTimeout(timeout);
-        mapRef.current = null;
-        map.remove();
-      };
+      }),
+      setup(map, maplibre, lifecycle) {
+        mapRef.current = map;
+        let initialized = false;
 
-      map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), "top-right");
+        map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), "top-right");
 
-      const addDistrictLayers = () => {
-        if (map.getSource("district")) return;
-        map.addSource("district-boundary", {
-          type: "geojson",
-          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: boundary } },
+        const addDistrictLayers = () => {
+          if (map.getSource("district")) return;
+          map.addSource("district-boundary", {
+            type: "geojson",
+            data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: boundary } },
+          });
+          map.addLayer({
+            id: "district-boundary", source: "district-boundary", type: "line",
+            paint: { "line-color": "#2f5b52", "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.7 },
+          });
+          map.addSource("district", {
+            type: "geojson", data: shapes,
+            attribution: "Outlines and roof heights: NYC Office of Technology and Innovation",
+          });
+          map.addLayer({
+            id: "district-buildings", source: "district", type: "fill-extrusion",
+            paint: {
+              "fill-extrusion-color": colorFor(selectedRef.current),
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 0.94,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          });
+        };
+
+        map.on("style.load", () => {
+          if (lifecycle.cancelled) return;
+          addDistrictLayers();
+          if (initialized || (!lifecycle.online && !lifecycle.failed)) return;
+          initialized = true;
+          map.once("idle", () => {
+            if (!lifecycle.cancelled) setLoadState(lifecycle.failed ? "fallback" : "ready");
+          });
         });
-        map.addLayer({
-          id: "district-boundary", source: "district-boundary", type: "line",
-          paint: { "line-color": "#2f5b52", "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.7 },
+
+        map.on("click", "district-buildings", (event) => {
+          const id = event.features?.[0]?.properties.id;
+          if (typeof id === "string") select(id, false);
         });
-        map.addSource("district", {
-          type: "geojson", data: shapes,
-          attribution: "Outlines and roof heights: NYC Office of Technology and Innovation",
+        map.on("mouseenter", "district-buildings", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "district-buildings", () => { map.getCanvas().style.cursor = ""; });
+        map.on("moveend", () => {
+          const center = map.getCenter();
+          storeCamera({ center: [center.lng, center.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
         });
-        map.addLayer({
-          id: "district-buildings", source: "district", type: "fill-extrusion",
-          paint: {
-            "fill-extrusion-color": colorFor(selectedRef.current),
-            "fill-extrusion-height": ["get", "height"],
-            "fill-extrusion-base": 0,
-            "fill-extrusion-opacity": 0.94,
-            "fill-extrusion-vertical-gradient": true,
-          },
+
+        map.on("error", ({ error }) => {
+          if (/worker failed to load|webgl/i.test(error.message)) {
+            setLoadState("error");
+            return;
+          }
+          if (lifecycle.online && !map.getSource("district")) lifecycle.fallBack();
         });
-      };
-
-      map.on("style.load", () => {
-        if (cancelled) return;
-        addDistrictLayers();
-        if (initialized || (!online && !failed)) return;
-        initialized = true;
-        map.once("idle", () => {
-          if (!cancelled) setLoadState(failed ? "fallback" : "ready");
-        });
-      });
-
-      map.on("click", "district-buildings", (event) => {
-        const id = event.features?.[0]?.properties.id;
-        if (typeof id === "string") select(id, false);
-      });
-      map.on("mouseenter", "district-buildings", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "district-buildings", () => { map.getCanvas().style.cursor = ""; });
-      map.on("moveend", () => {
-        const center = map.getCenter();
-        storeCamera({ center: [center.lng, center.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() });
-      });
-
-      function fallBack() {
-        if (cancelled || failed) return;
-        failed = true;
-        setLoadState("fallback");
-        if (online) map.setStyle(blankStyle, { diff: false });
-      }
-
-      void fetch(baseStyle, { signal: request.signal }).then((response) => {
-        if (!response.ok) throw new Error("Basemap unavailable");
-        return response.json() as Promise<StyleSpecification>;
-      }).then((style) => {
-        if (cancelled || failed) return;
-        online = true;
-        map.setStyle(withContextBuildings(style, selectedRef.current), { diff: false });
-      }).catch(fallBack).finally(() => window.clearTimeout(timeout));
-
-      map.on("error", ({ error }) => {
-        if (/worker failed to load|webgl/i.test(error.message)) {
-          setLoadState("error");
-          return;
-        }
-        if (online && !map.getSource("district")) fallBack();
-      });
-    }).catch(() => {
-      if (!cancelled) setLoadState("error");
+      },
+      transformStyle: (style) => withContextBuildings(style, selectedRef.current),
+      onFallback: () => setLoadState("fallback"),
+      onError: () => setLoadState("error"),
+      onDispose: () => { mapRef.current = null; },
+      resetOnFallback: true,
     });
-
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
   }, [boundary, buildings, select, shapes]);
 
   return (
