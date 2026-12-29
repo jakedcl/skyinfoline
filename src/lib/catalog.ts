@@ -3,7 +3,8 @@ import { catalogFiles } from "./catalog-files";
 import { typeGroup, typeGroups } from "./building-types";
 import { commonNameFor, historicDistrict, officialFactsFor } from "./official-facts";
 import { displayAddress, showDate, statusGroups } from "./presentation";
-import { fuzzyMatch, normalize, normalizeAddress, wordStartMatch } from "./search-text";
+import type { SearchFilters } from "./catalog-filter-url";
+import { fuzzyMatch, matchSearchText, normalize, normalizeAddress } from "./search-text";
 import type {
   CatalogGeometry, CatalogMarkers, CatalogOutlines, Building, BuildingPhoto, BuildingSummary, Evidence, Source, StatusEvent, Viewpoint,
 } from "./types";
@@ -121,8 +122,7 @@ function score(entry: Searchable, query: string, addressQuery: string) {
   }
   if (entry.recorded && entry.recorded.includes(query)) return { rank: 2, alias: undefined };
   const haystack = [entry.name, ...entry.aliases.map((value) => value.text), ...entry.addresses].join(" ");
-  const tokens = addressQuery.split(" ");
-  return { rank: tokens.every((token) => haystack.includes(token)) ? 2 : 0, alias: undefined };
+  return { rank: matchSearchText("substring-words", addressQuery, haystack) ? 2 : 0, alias: undefined };
 }
 
 const tierPoints: Record<string, number> = { iconic: 6, significant: 2.5, locally_significant: 0 };
@@ -148,22 +148,7 @@ function compareBuildings(a: Building, b: Building) {
 }
 
 
-export type SearchFilters = {
-  q: string;
-  borough: string;
-  status: string;
-  era: string;
-  type: string;
-  designation: string;
-  /** When "words", require word-start matches (atlas palette parity). */
-  match?: string;
-};
-
-export const designationNames: Record<string, string> = {
-  landmark: "Individual or interior landmark",
-  district: "In a historic district",
-  nrhp: "National Register of Historic Places",
-};
+export { designationNames, type SearchFilters } from "./catalog-filter-url";
 
 // Which official designations a building carries, from public-record facts (empty in local builds without them).
 export function designationsFor(id: string) {
@@ -199,7 +184,7 @@ export function searchBuildings(filters: SearchFilters) {
           entry.record.canonical_name,
           ...(entry.record.aliases ?? []).map((alias) => alias.name),
         ];
-        return wordStartMatch(filters.q, nameParts.join(" "));
+        return matchSearchText("word-start", filters.q, nameParts.join(" "));
       })
       .map((entry) => ({ record: entry.record, rank: 4 as const, alias: undefined as string | undefined }));
     return matches.sort((a, b) => compareBuildings(a.record, b.record));

@@ -1,3 +1,4 @@
+import { encodeFilterQuery } from "./filter-query";
 import type { CatalogDate } from "./types";
 
 export const boroughs = ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"] as const;
@@ -105,8 +106,7 @@ export function isHistorical(status: string) {
 }
 
 export function explorePath(input: Record<string, string> = {}) {
-  const supported = Object.entries(input).filter(([, value]) => value);
-  const query = new URLSearchParams(supported).toString();
+  const query = encodeFilterQuery(input);
   return "/explore" + (query ? "?" + query : "");
 }
 
