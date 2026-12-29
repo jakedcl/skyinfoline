@@ -1,6 +1,6 @@
 # Guide: what's built and how to use it
 
-Plain-language version, for Jake. Details are in `docs/DATABASE.md`; the plan is in `docs/ROADMAP.md`.
+Plain-language version, for Jake. What was decided, and what is still waiting on you, is in `docs/DECISIONS.md`. Details are in `docs/DATABASE.md`; the plan is in `docs/ROADMAP.md`.
 
 ## The short version
 
@@ -19,17 +19,14 @@ Plain-language version, for Jake. Details are in `docs/DATABASE.md`; the plan is
 | Normalized names (architects, styles, types) | Live |
 | Official facts and the conflict list | Live (about 38,500 facts) |
 | Public Sources page (`/sources`) | Live |
-| Atlas map home (`/`), buildings index (`/buildings`), architect/style/era indexes | Live on the atlas-reference stack (preview until merged) |
+| Atlas map home (`/`), buildings index (`/buildings`), architect/style/era indexes | Live |
 | Legacy explore (`/explore`) and Lower Manhattan 3D (`/lower-manhattan-3d`) | Still available |
-| Monthly refresh job | Built; waits for the login and secret below |
+| Monthly refresh job | Set up; needs one successful run (see below) |
 
 ## What you still need to do
 
-1. **Create the refresh login** in the Neon SQL editor (branch `main`, database `neondb`):
-   `create role ingest_bot login password '<24+ letters and digits>'; grant catalog_ingest to ingest_bot;`
-   Use SQL, not the console's "Add role" button (that grants more power).
-2. **Save it as a GitHub secret** named `INGEST_DATABASE_URL`, in the form `postgresql://ingest_bot:YOUR_PASSWORD@ep-floral-cake-aqxokypx-pooler.c-8.us-east-1.aws.neon.tech/neondb?sslmode=require`.
-3. **Run the workflow once** (GitHub → Actions → "Monthly data refresh" → Run workflow) and tell me how it went. After that it runs by itself on the 3rd of each month.
+1. **Run the monthly refresh again** (GitHub → Actions → "Monthly data refresh" → Run workflow). The login and secrets are in place, but the Dec 29, 2026 run failed. #113 changed how it handles a failed National Register download, and no run has finished since. After a good run, it repeats by itself on the 3rd of each month.
+2. **Answer the open questions** in `docs/DECISIONS.md`.
 
 ## How to check things yourself
 
