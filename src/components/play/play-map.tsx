@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Dices, Minus, Plus, Search, X } from "lucide-react";
+import { Dices, Minus, Plus, Search, X, Map as MapIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
 import { buildingView, fitPoints, isPhone, meters, roofPosition, viewPadding } from "./play-map-geometry";
@@ -600,6 +600,18 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const count = points.length ? countInTime : totalCount;
   const countLabel = `${count.toLocaleString("en-US")} ${count === 1 ? "building" : "buildings"}${year < TIME_END ? " so far" : filtered ? "" : " to explore"}`;
 
+  // This is already the map, so its tab is the little person instead. Out on the street, it leads back.
+  const flyTab = status === "flat" || status === "error" ? undefined : stand ? (
+    <button type="button" onClick={leaveStreet}><MapIcon size={22} strokeWidth={2.4} aria-hidden="true" />Map</button>
+  ) : (
+    <StreetGuyButton
+      busy={busy}
+      disabled={!map}
+      onDrop={(x, y) => { if (!map) return; const box = map.getContainer().getBoundingClientRect(); dropAt(map.unproject([x - box.left, y - box.top])); }}
+      onTap={() => { if (map) dropAt(map.getCenter()); }}
+    />
+  );
+
   return (
     <div className={`pl-map${selected || place ? " has-card" : ""}${stand ? " is-street" : ""}${night ? " is-night" : ""}${about ? " is-about" : ""}`}>
       <div className="pl-canvas" ref={container} role="region" aria-label="3D map of New York City buildings, colored by age" />
@@ -627,7 +639,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
             <Dices size={22} strokeWidth={2.4} aria-hidden="true" /><span>Surprise me</span>
           </button>
         </div>
-        <MainTabs className="pl-panel-tabs" />
+        <MainTabs className="pl-panel-tabs" first={flyTab} />
         {filtered && (
           <div className="pl-filter">
             <span><strong>{filterName ?? "Your pick"}</strong> {points.length > 0 && `${shown.length.toLocaleString("en-US")} on the map`}</span>
@@ -698,13 +710,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           />
         </section>
       )}
-      {map && !stand && (
-        <StreetGuyButton
-          busy={busy}
-          onDrop={(x, y) => { const box = map.getContainer().getBoundingClientRect(); dropAt(map.unproject([x - box.left, y - box.top])); }}
-          onTap={() => dropAt(map.getCenter())}
-        />
-      )}
+      <MainTabs className="phone-tabs" first={flyTab} />
       {map && !stand && notice && <p className="pl-status" role="status">{notice} <button type="button" className="pl-textbtn" onClick={() => setNotice(null)}>OK</button></p>}
       {status === "loading" && <p className="pl-status" role="status">Building the city…</p>}
       {status === "error" && (

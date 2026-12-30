@@ -11,13 +11,16 @@ export function Wordmark() {
 
 const BROWSE_ROUTES = ["/styles", "/architects", "/eras", "/types", "/buildings", "/explore"];
 
-/** Map and Browse. Shown in the header, in the map's panel, and along the bottom on phones. */
-export function MainTabs({ className }: { className: string }) {
+/**
+ * Map and Browse. Shown in the header, in the map's panel, and along the bottom on phones.
+ * The home map is already the map, so it passes its own button to go in the Map tab's place.
+ */
+export function MainTabs({ className, first }: { className: string; first?: React.ReactNode }) {
   const pathname = usePathname();
   const browsing = BROWSE_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   return (
     <nav className={`main-tabs ${className}`} aria-label="Main">
-      <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><MapIcon size={22} strokeWidth={2.4} aria-hidden="true" />Map</Link>
+      {first ?? <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><MapIcon size={22} strokeWidth={2.4} aria-hidden="true" />Map</Link>}
       <Link href="/styles" className={browsing ? "is-current" : undefined} aria-current={pathname === "/styles" ? "page" : undefined}>
         <LayoutGrid size={22} strokeWidth={2.4} aria-hidden="true" />Browse
       </Link>
