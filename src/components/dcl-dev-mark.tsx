@@ -1,13 +1,8 @@
-type Props = {
-  className?: string;
-};
-
-/** Linked “by DCL Dev” agency mark (shared by the site footer and map home). */
-export function DclDevMark({ className }: Props) {
-  const classes = className ? `footer-mark ${className}` : "footer-mark";
+/** Linked “by DCL Dev” agency mark in the site footer. */
+export function DclDevMark() {
   return (
     <a
-      className={classes}
+      className="footer-mark"
       href="https://dcldev.com"
       target="_blank"
       rel="noopener noreferrer"

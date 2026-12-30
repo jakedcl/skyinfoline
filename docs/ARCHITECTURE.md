@@ -188,7 +188,7 @@ flowchart TB
   districtTs --> catalogTs
 ```
 
-`src/app/layout.tsx` wraps every page. It imports `src/components/atlas-search-provider.tsx`, `src/components/site-header.tsx`, and `src/components/site-footer.tsx`. `src/components/dcl-dev-mark.tsx` is the linked DCL Dev agency image; `src/components/site-footer.tsx` and `src/components/play/play-map.tsx` render it. `src/app/privacy/page.tsx` imports `src/lib/site-metadata.ts`. `src/app/accessibility/page.tsx` imports that helper and `next/link`.
+`src/app/layout.tsx` wraps every page. It imports `src/components/atlas-search-provider.tsx`, `src/components/site-header.tsx`, and `src/components/site-footer.tsx`. `src/components/dcl-dev-mark.tsx` is the linked DCL Dev agency image used in `src/components/site-footer.tsx`. `src/app/privacy/page.tsx` imports `src/lib/site-metadata.ts`. `src/app/accessibility/page.tsx` imports that helper and `next/link`.
 
 `src/app/explore/page.tsx` still imports `src/components/map-panel.tsx`. A request with `view=map` redirects to `/` before that map can render, so the explore list is what `/explore` currently shows.
 
