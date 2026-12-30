@@ -10,7 +10,7 @@ The running site reads catalog files. It does not query Neon. `scripts/pull-cata
 
 | Area | Status | Main files |
 | --- | --- | --- |
-| Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts`. The little street person and "Where can I see it?" are under "How the street person and the light work" |
+| Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts`. The little street person and "Where can I see it?" are under "How the street person and the light work", and the far zooms under "How the zoomed-out toy city works" |
 | Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
 | Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
 | Viewing spots (`/views`) | Active | `src/app/views/view-finder.tsx` (the page), `src/lib/sightlines.ts` (the math). See "How viewing spots work" |
@@ -49,7 +49,7 @@ Shared styles are in `src/app/globals.css`. The current look is in `src/app/play
 3. Check the no-WebGL fallback, `src/lib/atlas-raster.ts`.
 4. Run `scripts/play-map-e2e.mjs`.
 
-**A building whose 3D shape is wrong or unlinked:** add a reviewed link in `src/lib/shape-links.ts`. Special cases are in `src/lib/tower-shapes.ts`. `scripts/map-coverage.mjs` shows what's still unlinked.
+**A building whose 3D shape is wrong or unlinked:** add a reviewed link in `src/lib/shape-links.ts`, then run `npm run toy-shapes`. Special cases are in `src/lib/tower-shapes.ts`. `scripts/map-coverage.mjs` shows what's still unlinked.
 
 **Search results or spelling:** ranking is in `src/lib/atlas-search.ts` and text matching is in `src/lib/search-text.ts`. Tests are in `src/lib/atlas.search.check.ts`.
 
@@ -325,6 +325,17 @@ The home map does what `/skyline-view` and `/views` do, without leaving the map.
 - **Together.** With both on, the panel says how much of the lit building the person can see.
 - **Address.** `stand=lng,lat,bearing` is the person and `light=whole`, `close` or `far` is the light (`src/lib/atlas-selection-url.ts`). Escape closes the street panel, then the light, then the card.
 
+### How the zoomed-out toy city works
+
+The 3D tiles start at zoom 13. Below that the home map draws a cartoon of the city instead of thousands of dots.
+
+- **Who stands.** `src/lib/toy-city.ts` gives each patch of ground to its tallest or best-known building. There are eight sets of toys, one for every half zoom from 9 to 13, and closer sets have smaller patches. In a past year a patch goes to whatever led it then. A filter chooses again from the matching buildings only.
+- **What they look like.** The outlines are the real ones, simplified, from `public/toy-shapes.json`. The browser fetches that file the first time someone zooms out past 14. A building with no shape is a plain block. Projects, and buildings that may be gone, are flat slabs.
+- **How tall.** `STRETCH` and `LIFT` in the same file exaggerate heights when far out. The real buildings and bridges share the stretch, which ends at zoom 15. At night it is off, because the light is worked out from true heights.
+- **Swapping sets.** `showToys` in `src/lib/play-map.ts` fades between them. The unused ones are still on the map but see-through, so clicks and hovers skip them.
+
+Rewrite the shapes with `npm run toy-shapes` after changing the tiles, `src/lib/shape-links.ts` or `src/lib/tower-shapes.ts`.
+
 ### How viewing spots work
 
 Everything on `/views` is worked out in the visitor's browser, so there is no server cost. The MCP server can't run it per request, so its four landmarks come from `src/lib/viewing-spots.json`. Rewrite that file with `npm run viewing-spots` after changing the math or the building tiles.
@@ -481,6 +492,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/atlas-device.ts` | Detects missing WebGL |
 | `src/lib/atlas-home-map-data.ts` | Turns a map point into a home list row |
 | `src/lib/bridge-links.ts` | Reviewed bridge records and tower links. Deck shapes are in `public/nyc-bridge-decks.geojson` |
+| `src/lib/toy-city.ts` | The zoomed-out home map: which buildings stand, their shapes and exaggerated heights. Tested in `src/lib/toy-city.check.ts` |
 | `src/lib/complex-links.ts` | Reviewed housing-complex member links |
 | `src/lib/map-places.ts` | Resolves clicks on bridges and complexes |
 | `src/lib/sightlines.ts` | How much of a building each place can see, scoring, best spots and compass directions. Pure math, tested in `src/lib/sightlines.check.ts` |
@@ -547,6 +559,7 @@ Read-only MCP endpoint for AI tools at `/api/mcp` (Streamable HTTP, stateless, n
 | `src/app/api/mcp/route.ts` | Endpoint: body-size guard, rate limit, then `mcp-handler` |
 | `src/lib/mcp-server.ts` | Tool and resource registration, input schemas, JSON output |
 | `src/lib/mcp-rate-limit.ts` | Best-effort per-instance rate limit by IP |
+| `scripts/toy-shapes.mts` | Rewrites `public/toy-shapes.json`, the outlines for the zoomed-out home map (`npm run toy-shapes`) |
 | `scripts/viewing-spots.mts` | Rewrites the MCP server's viewing spots (`npm run viewing-spots`) |
 | `scripts/mcp-smoke.mjs` | End-to-end check against local, preview or production (`npm run mcp:smoke -- <url>`) |
 

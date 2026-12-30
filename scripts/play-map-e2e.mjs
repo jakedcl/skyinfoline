@@ -151,6 +151,35 @@ const mapTour = (phone) => async ({ page, check, shot }) => {
   }
 };
 
+// Zoomed out: oversized buildings that can be pointed at and opened, in any year.
+const toyTour = (phone) => async ({ page, check, shot }) => {
+  await page.goto(`${base}/?at=-73.99,40.73,11.6,50,0`);
+  await mapReady(page);
+  const find = () => page.waitForFunction(() => {
+    const map = window.__playMap;
+    const layers = map.getLayersOrder().filter((id) => id.startsWith("play-toys") && map.getPaintProperty(id, "fill-extrusion-opacity") === 1);
+    if (layers.length !== 1) return null;
+    for (let y = 100; y < innerHeight - 200; y += 6) for (let x = 20; x < innerWidth - 100; x += 6) {
+      if (document.elementFromPoint(x, y)?.tagName !== "CANVAS") continue;
+      const [toy] = map.queryRenderedFeatures([x, y], { layers });
+      if (toy?.properties.h > 150) return { x, y, id: toy.properties.id, layer: layers[0] };
+    }
+    return null;
+  }).then((handle) => handle.jsonValue());
+  const toy = await find();
+  await shot("1-far");
+  check("toys match the zoom", toy.layer === "play-toys-11.5", toy.layer);
+  if (phone) await page.touchscreen.tap(toy.x, toy.y); else await page.mouse.click(toy.x, toy.y);
+  await page.locator(".pl-card h1").waitFor();
+  check("a toy opens its building", param(page, "sel") === toy.id);
+  await still(page);
+  await page.waitForFunction(() => window.__playMap.getLayersOrder().filter((id) => id.startsWith("play-toys")).every((id) => window.__playMap.getPaintProperty(id, "fill-extrusion-opacity") === 0));
+  await page.goto(`${base}/?at=-73.99,40.73,11.6,50,0&year=1935`);
+  await mapReady(page);
+  await find();
+  await shot("2-1935");
+};
+
 // The little person: drop, look, meet a building, light it up, walk, and step back out.
 const streetTour = (phone) => async ({ page, check, shot }) => {
   await page.goto(`${base}/?at=-73.9857,40.758,16,50,0`);
@@ -279,6 +308,10 @@ await Promise.all([
   scenario("map-desktop", DESKTOP, mapTour(false)),
   scenario("map-phone", PHONE, mapTour(true)),
   scenario("time-phone", PHONE, timeTour),
+]);
+await Promise.all([
+  scenario("far-desktop", DESKTOP, toyTour(false)),
+  scenario("far-phone", PHONE, toyTour(true)),
 ]);
 await Promise.all([
   scenario("street-desktop", DESKTOP, streetTour(false)),

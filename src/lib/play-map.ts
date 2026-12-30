@@ -1,15 +1,17 @@
-import type { FeatureCollection, Point } from "geojson";
-import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
+import type { FeatureCollection, Point, Polygon } from "geojson";
+import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import type { AtlasPoint } from "./atlas";
 import { NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER, nycBuildingsVectorSourceSpec } from "./nyc-buildings-tiles";
 import { catalogIdExpression as CATALOG_ID } from "./tower-shapes";
 import { finishedYear, TIME_END, TIME_ERAS } from "./play-time";
 import { complexes, complexLinks } from "./complex-links";
 import { bridgeByKey, bridgeTowerLinks } from "./bridge-links";
+import { chooseToys, REAL_ZOOM, stretched, toyCollection, toyFilter, TOY_STEP, TOY_ZOOMS, type Toy, type ToyShapes } from "./toy-city";
 
 export const BUILDINGS_LAYER = "play-buildings";
 export const BRIDGES_LAYER = "play-bridges";
-export const DOTS_LAYER = "play-dots";
+export const TOYS_SOURCE = "play-toys";
+export const TOY_LAYERS = TOY_ZOOMS.map((zoom) => `play-toys-${zoom}`);
 export const LONE_DOTS_LAYER = "play-lone-dots";
 export const DOTS_SOURCE = "play-catalog";
 export const BRIDGES_SOURCE = "play-bridges";
@@ -26,6 +28,14 @@ const HOVERED = "#ff8fc7";
 
 /** Stands in for "no year": buildings outside the catalog, and catalog buildings without a date. */
 const NO_YEAR = 9999;
+
+const HEIGHT: ExpressionSpecification = ["coalesce", ["get", "h"], 8];
+const BASE: ExpressionSpecification = ["coalesce", ["get", "mh"], 0];
+const DECK_HEIGHT: ExpressionSpecification = ["coalesce", ["get", "height"], 3];
+const DECK_BASE: ExpressionSpecification = ["coalesce", ["get", "min_height"], 0];
+/** True to life, without the stretch that far zooms get. */
+export const TRUE_BUILDINGS = { "fill-extrusion-height": HEIGHT, "fill-extrusion-base": BASE };
+export const TRUE_BRIDGES = { "fill-extrusion-height": DECK_HEIGHT, "fill-extrusion-base": DECK_BASE };
 
 const YEAR: ExpressionSpecification = ["global-state", "year"];
 const PICKED: ExpressionSpecification = ["global-state", "picked"];
@@ -135,8 +145,8 @@ export function buildingPaint(points: AtlasPoint[]) {
       ["!=", PLACE, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
       eraColorStep(year),
     ] as unknown as ExpressionSpecification,
-    "fill-extrusion-height": ["case", standing, ["coalesce", ["get", "h"], 8], 0.6] as ExpressionSpecification,
-    "fill-extrusion-base": ["case", standing, ["coalesce", ["get", "mh"], 0], 0] as ExpressionSpecification,
+    "fill-extrusion-height": stretched(HEIGHT, standing, 0.6),
+    "fill-extrusion-base": stretched(BASE, standing, 0),
   };
 }
 
@@ -154,8 +164,8 @@ export function bridgePaint() {
       ["!=", PLACE, ""], ["case", ["<", year, NO_YEAR], RESTING, PLAIN],
       eraColorStep(year),
     ] as unknown as ExpressionSpecification,
-    "fill-extrusion-height": ["case", standing, ["coalesce", ["get", "height"], 3], 0.6] as ExpressionSpecification,
-    "fill-extrusion-base": ["case", standing, ["coalesce", ["get", "min_height"], 0], 0] as ExpressionSpecification,
+    "fill-extrusion-height": stretched(DECK_HEIGHT, standing, 0.6),
+    "fill-extrusion-base": stretched(DECK_BASE, standing, 0),
   };
 }
 
@@ -181,51 +191,72 @@ const dotPaint = {
   "circle-stroke-color": INK,
 };
 
-/** Fewer buildings get bigger dots, so a filter is easy to see from far away. */
-export function dotRadius(count: number): ExpressionSpecification {
-  const extra = count < 400 ? 3.5 : 0;
-  return ["interpolate", ["linear"], ["zoom"], 9, 2 + extra, 11, 3.2 + extra, 13, 6 + extra / 2];
+/** The toy city for one set of buildings, and who stands in it at each zoom. */
+export function toyCity(points: AtlasPoint[], shapes: ToyShapes): { toys: Toy[]; data: FeatureCollection<Polygon> } {
+  const toys = chooseToys(points, shapes, mapYear);
+  return { toys, data: toyCollection(toys, shapes, NO_YEAR) };
+}
+
+/** One layer per zoom step. `showToys` picks the one in use; the rest stay ready but see-through. */
+function toyLayers(): LayerSpecification[] {
+  const picked: ExpressionSpecification = ["all", ["!=", PICKED, ""], ["==", ["get", "id"], PICKED]];
+  return TOY_ZOOMS.map((zoom, step) => {
+    return {
+      id: TOY_LAYERS[step],
+      type: "fill-extrusion",
+      source: TOYS_SOURCE,
+      minzoom: Math.max(0, zoom - 1),
+      maxzoom: zoom + TOY_STEP + 1,
+      filter: toyFilter(step, YEAR),
+      paint: {
+        "fill-extrusion-color": [
+          "case",
+          picked, SELECTED,
+          ["==", ["feature-state", "hoveredId"], ["get", "id"]], HOVERED,
+          ["any", ["!=", PICKED, ""], ["!=", PLACE, ""]], ["case", ["<", ["get", "y"], NO_YEAR], RESTING, PLAIN],
+          eraColorStep(["get", "y"]),
+        ] as unknown as ExpressionSpecification,
+        "fill-extrusion-height": stretched(["get", "h"], ["literal", true] as unknown as ExpressionSpecification, 0, true),
+        "fill-extrusion-base": stretched(["get", "mh"], ["literal", true] as unknown as ExpressionSpecification, 0, [">", ["get", "mh"], 0]),
+        "fill-extrusion-vertical-gradient": true,
+        "fill-extrusion-opacity": 0,
+        "fill-extrusion-opacity-transition": { duration: 280 },
+      },
+    } satisfies LayerSpecification;
+  });
+}
+
+/** Fades to the toys for one zoom step, or to none of them. */
+export function showToys(map: MapLibreMap, step: number | null) {
+  TOY_LAYERS.forEach((layer, index) => map.setPaintProperty(layer, "fill-extrusion-opacity", index === step ? 1 : 0));
 }
 
 function playLayers(): LayerSpecification[] {
   return [
     {
+      // The few catalog buildings with no 3D shape of their own. They lie on the ground, so real buildings stand in front.
+      id: LONE_DOTS_LAYER,
+      type: "circle",
+      source: DOTS_SOURCE,
+      minzoom: REAL_ZOOM,
+      filter: loneDotsFilter([]),
+      paint: { ...dotPaint, "circle-radius": 6, "circle-stroke-width": 2.5, "circle-pitch-alignment": "map" },
+    },
+    ...toyLayers(),
+    {
       id: BUILDINGS_LAYER,
       type: "fill-extrusion",
       source: NYC_BUILDINGS_SOURCE,
       "source-layer": NYC_BUILDINGS_SOURCE_LAYER,
-      minzoom: 13,
+      minzoom: REAL_ZOOM,
       paint: { ...buildingPaint([]), "fill-extrusion-vertical-gradient": true, "fill-extrusion-opacity": 1 },
     },
     {
       id: BRIDGES_LAYER,
       type: "fill-extrusion",
       source: BRIDGES_SOURCE,
-      minzoom: 13,
+      minzoom: 12,
       paint: { ...bridgePaint(), "fill-extrusion-vertical-gradient": true, "fill-extrusion-opacity": 1 },
-    },
-    {
-      // Citywide view, where buildings are too small to see.
-      id: DOTS_LAYER,
-      type: "circle",
-      source: DOTS_SOURCE,
-      maxzoom: 13.2,
-      filter: dotsInTime,
-      layout: { "circle-sort-key": ["get", "fame"] },
-      paint: {
-        ...dotPaint,
-        "circle-radius": dotRadius(Infinity),
-        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 13, 2],
-      },
-    },
-    {
-      // The few catalog buildings with no 3D shape of their own.
-      id: LONE_DOTS_LAYER,
-      type: "circle",
-      source: DOTS_SOURCE,
-      minzoom: 13.2,
-      filter: loneDotsFilter([]),
-      paint: { ...dotPaint, "circle-radius": 6, "circle-stroke-width": 2.5 },
     },
   ];
 }
@@ -272,6 +303,7 @@ export function playMapStyle(basemap: StyleSpecification | null): StyleSpecifica
         data: { type: "FeatureCollection", features: [] },
         attribution: "Building locations: SkyInfoLine catalog sources",
       },
+      [TOYS_SOURCE]: { type: "geojson", data: { type: "FeatureCollection", features: [] }, promoteId: "id", maxzoom: REAL_ZOOM },
       [BRIDGES_SOURCE]: {
         type: "geojson",
         data: BRIDGE_DECKS_URL,
