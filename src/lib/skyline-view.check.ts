@@ -1,53 +1,74 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AtlasPoint } from "./atlas";
-import { angleDifference, calibrate, projectTarget, skylineCandidates, targetFrom } from "./skyline-view";
-import { projectMassing } from "./skyline-massing";
+import { angleDifference, bearingTo, cameraPose, placeLabels, readView, screenX, screenY, type Frame } from "./skyline-view";
+import { massAt, projectFootprint, visibleMasses } from "./skyline-massing";
 
-const viewpoint = { lng: -74, lat: 40.7 };
-const point = (id: string, lng: number, lat: number, roofFt: number, statusGroup = "standing") => ({
-  id, lng, lat, roofFt, statusGroup, fame: 1,
-}) as AtlasPoint;
+const view = { lng: -74, lat: 40.7 };
+const near = (actual: number, expected: number, within: number) => assert.ok(Math.abs(actual - expected) < within, `${actual} is not near ${expected}`);
+const block = (lat: number, height: number, id: string, lng = -74, half = 0.0005) => ({
+  rings: [[[lng - half, lat], [lng + half, lat], [lng + half, lat + 0.0005], [lng - half, lat + 0.0005]] as [number, number][]], height, base: 0, id,
+});
 
-test("viewpoint directions wrap correctly around north", () => {
-  const north = targetFrom(viewpoint, point("north", -74, 40.71, 1000));
-  const west = targetFrom(viewpoint, point("west", -74.01, 40.7, 1000));
-  assert.equal(north.bearing, 0);
-  assert.ok(Math.abs(west.bearing - 270) < 0.01);
+test("directions wrap around north", () => {
+  near(bearingTo(view, -74, 40.71), 0, 0.01);
+  near(bearingTo(view, -74.01, 40.7), 270, 0.01);
   assert.equal(angleDifference(2, 358), 4);
+  assert.equal(angleDifference(358, 2), -4);
 });
 
-test("two matched camera targets recover direction and field of view", () => {
-  const trueBearing = 302;
-  const truePitch = 1.5;
-  const trueFov = 54;
-  const aspect = 1.7;
-  const targets = [{ bearing: 291, elevation: 6 }, { bearing: 317, elevation: 4 }];
-  const anchors = targets.map(target => ({ ...target, ...projectTarget(target, trueBearing, truePitch, trueFov, aspect) }));
-  const result = calibrate(anchors, 60, aspect);
-  assert.ok(result);
-  assert.ok(Math.abs(angleDifference(result.bearing, trueBearing)) < 0.2);
-  assert.ok(Math.abs(result.fov - trueFov) < 0.5);
-  assert.ok(Math.abs(result.pitch - truePitch) < 0.2);
+test("shared links are read, and bad values fall back", () => {
+  assert.deepEqual(readView({ lat: "40.75", lng: "-73.96", bearing: "370", fov: "60", pitch: "5" }), { view: { lat: 40.75, lng: -73.96 }, bearing: 10, fov: 60, pitch: 5 });
+  const fallback = readView({ lat: "51", lng: "0", fov: "900" });
+  assert.equal(fallback.bearing, 303);
+  assert.equal(fallback.fov, null);
+  assert.equal(fallback.pitch, null);
 });
 
-test("skyline candidates exclude demolished, low and distant records", () => {
-  const points = [
-    point("tall", -74.01, 40.71, 1000),
-    point("short", -74.01, 40.71, 80),
-    point("lost", -74.01, 40.71, 1000, "lost"),
-    point("far", -73.6, 40.7, 1000),
-  ];
-  assert.deepEqual(skylineCandidates(points, viewpoint).map(item => item.id), ["tall"]);
+test("an upright phone reports where its back camera points", () => {
+  const north = cameraPose({ alpha: 0, beta: 90, gamma: 0, absolute: true });
+  const east = cameraPose({ alpha: 270, beta: 90, gamma: 0, absolute: true });
+  const up = cameraPose({ alpha: 0, beta: 110, gamma: 0, absolute: true });
+  assert.ok(north && east && up);
+  near(angleDifference(north.bearing, 0), 0, 0.01);
+  near(east.bearing, 90, 0.01);
+  near(up.pitch, 20, 0.01);
+  assert.equal(cameraPose({ alpha: 0, beta: 90, gamma: 0, absolute: false }), null);
+  assert.equal(cameraPose({ alpha: 0, beta: 90, gamma: 0, absolute: false, compass: 123 })?.bearing, 123);
 });
 
-test("ground skyline shapes follow the same bearing and pitch as tower labels", () => {
-  const building = { rings: [[[-74.001, 40.7099], [-73.999, 40.7099], [-73.999, 40.7101], [-74.001, 40.7101]] as [number, number][]], height: 100, base: 0 };
-  const straight = projectMassing(building, viewpoint, 0, 0, 60, 1.6);
-  const tilted = projectMassing(building, viewpoint, 0, 8, 60, 1.6);
-  assert.ok(straight && tilted);
-  assert.ok(straight.left < 0.5 && straight.right > 0.5);
-  assert.ok(straight.top < 0.5 && straight.bottom > straight.top);
-  assert.ok(tilted.top > straight.top);
-  assert.equal(projectMassing(building, viewpoint, 180, 0, 60, 1.6), null);
+test("buildings hidden behind taller nearer ones are left out", () => {
+  const front = projectFootprint(block(40.705, 100, "front"), view)!;
+  const hidden = projectFootprint(block(40.71, 100, "hidden"), view)!;
+  const tall = projectFootprint(block(40.715, 400, "tall"), view)!;
+  assert.deepEqual(visibleMasses([hidden, tall, front]).visible.map((mass) => mass.id), ["tall", "front"]);
+  assert.equal(projectFootprint(block(40.6998, 100, "inside"), view), null);
+});
+
+test("wall shapes do not depend on ring direction, and cross north cleanly", () => {
+  const shape = block(40.705, 100, "a");
+  const forward = projectFootprint(shape, view)!;
+  const reversed = projectFootprint({ ...shape, rings: shape.rings.map((ring) => [...ring].reverse()) }, view)!;
+  assert.equal(forward.walls.length, reversed.walls.length);
+  near(forward.right - forward.left, 8.7, 0.3);
+});
+
+test("a tap finds the nearest building under it", () => {
+  const frame: Frame = { width: 1000, height: 600, bearing: 0, horizon: 400, scale: 20 };
+  const front = projectFootprint(block(40.705, 100, "front"), view)!;
+  const tall = projectFootprint(block(40.715, 400, "tall"), view)!;
+  const { visible } = visibleMasses([front, tall]);
+  assert.equal(massAt(visible, frame, screenX(frame, 0), 390)?.id, "front");
+  assert.equal(massAt(visible, frame, screenX(frame, 0), screenY(frame, tall.top) + 4)?.id, "tall");
+  assert.equal(massAt(visible, frame, screenX(frame, 0), 5), null);
+});
+
+test("labels never overlap and the chosen building always gets one", () => {
+  const targets = Array.from({ length: 40 }, (_, index) => ({ id: `t${index}`, azimuth: (350 + index * 0.7) % 360, slope: 0.1, text: "Some Tower", score: 40 - index }));
+  const placed = placeLabels(targets, 20, 4, () => 100, "t39");
+  assert.ok(placed.some((label) => label.id === "t39"));
+  assert.ok(placed.length > 4 && placed.length < 40);
+  for (const a of placed) for (const b of placed) {
+    if (a === b || a.lift !== b.lift) continue;
+    assert.ok(Math.abs(angleDifference(a.azimuth, b.azimuth)) * 20 >= 100);
+  }
 });
