@@ -23,24 +23,29 @@
     "db:facts": "node scripts/build-facts.mjs",
     "db:locations": "node scripts/suggest-locations.mjs",
     "db:promote": "node scripts/promote-buildings.mjs",
-    "map:coverage": "node scripts/map-coverage.mjs"
+    "map:coverage": "node scripts/map-coverage.mjs",
+    "mcp:smoke": "node scripts/mcp-smoke.mjs"
   },
   "engines": {
     "node": "^22.0.0 || ^24.0.0"
   },
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.87.0",
     "maplibre-gl": "^6.21.0",
+    "mcp-handler": "^2.6.0",
     "next": "16.5.0",
     "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^22.0.0",

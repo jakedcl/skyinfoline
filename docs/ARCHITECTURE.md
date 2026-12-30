@@ -509,6 +509,17 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/check-docs.mjs` | Fails when this file or another doc is out of step with the code |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |
 
+### MCP server
+
+Read-only MCP endpoint for AI tools at `/api/mcp` (Streamable HTTP, stateless, no Redis). Human docs are at `/mcp`. It serves the same build-time snapshot as the pages and never queries the database.
+
+| File | Role |
+| --- | --- |
+| `src/app/api/mcp/route.ts` | Endpoint: body-size guard, rate limit, then `mcp-handler` |
+| `src/lib/mcp-server.ts` | Tool and resource registration, input schemas, JSON output |
+| `src/lib/mcp-rate-limit.ts` | Best-effort per-instance rate limit by IP |
+| `scripts/mcp-smoke.mjs` | End-to-end check against local, preview or production (`npm run mcp:smoke -- <url>`) |
+
 ## Test-only helpers
 
 `src/lib/atlas-filter-map.ts` and `src/lib/atlas-filter-facets.ts` are exercised by `atlas.check.ts` but have no current live page or component callers. PR #95 removed the old atlas footprint, columns, and map-selection modules. The two client payloads were compacted in #94; the Leaflet CSS is loaded with the fallback.
