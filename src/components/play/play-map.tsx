@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Dices, Minus, Plus, Search, Telescope, X } from "lucide-react";
+import { Dices, Minus, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
 import { buildingView, fitPoints, isPhone, meters, roofPosition, viewPadding } from "./play-map-geometry";
@@ -584,9 +584,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
             <Dices size={22} strokeWidth={2.4} aria-hidden="true" /><span>Surprise me</span>
           </button>
         </div>
-        <Link className="pl-skyline-link" href="/skyline-view"><Telescope size={20} strokeWidth={2.5} aria-hidden="true" /> Skyline View <span>Identify the city from the ground</span></Link>
         <MainTabs className="pl-panel-tabs" />
-        <Link className="pl-btn pl-views-link" href="/views">Best viewing spots</Link>
         {filtered && (
           <div className="pl-filter">
             <span><strong>{filterName ?? "Your pick"}</strong> {points.length > 0 && `${shown.length.toLocaleString("en-US")} on the map`}</span>

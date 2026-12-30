@@ -33,7 +33,7 @@ What SkyInfoLine is for, what has been decided, and what you may decide yourself
 | No owner or applicant names from public datasets | They can identify private people | Roadmap, Phase 4 |
 | The home map uses our own NYC 3D tiles, with OpenFreeMap as the basemap | Reliable selection of a whole building | #82 |
 | Viewing spots are calculated for any building, and shown as light the building casts down on the streets that can see it | A short hand-picked list wasn't useful | Jake |
-| The home map becomes one playground: drop a little person on a street to look around, and light up a building to see where it shows. `/views` and `/skyline-view` stay until Jake has tried it | One map beats several separate modes | Jake, Dec 2026 |
+| The home map becomes one playground: drop a little person on a street to look around, and light up a building to see where it shows. He is the only button for looking around, labeled "Skyline View", so the map has no buttons to `/views` or `/skyline-view`. The street panel links to Skyline View for the quiz, time slider and camera until those move into the panel | One map beats several separate modes | Jake, Dec 2026 |
 | Buildings with no known date stay white, and lie flat in past years | Don't imply a date we don't have | #88, #89 |
 | A free, read-only MCP server at /api/mcp serves the build-time snapshot to AI tools | Lets assistants look things up with sources and photo credits, at no cost and with no database load | Jake, Dec 30 2026 |
 

@@ -11,7 +11,7 @@ Searchable field guide to New York City buildings, from Dutch New Amsterdam to c
 - **`/types`** — Building type collections with links to the filtered index and map.
 - **`/explore`** — Earlier list/map explore UI (still supported).
 - **`/lower-manhattan-3d`** — Lower Manhattan 3D district view.
-- **`/skyline-view`** — The skyline from the ground: drag to look around, tap a building or bridge, watch the skyline grow year by year, take a quiz, or hold up your phone camera. Enter from the map home.
+- **`/skyline-view`** — The skyline from the ground: drag to look around, tap a building or bridge, watch the skyline grow year by year, take a quiz, or hold up your phone camera. Open it from the street panel on the map.
 - **`/sources`**, **`/skyline`**, accessibility and privacy pages.
 - **`/mcp`** — How to connect AI tools to the read-only MCP server.
 

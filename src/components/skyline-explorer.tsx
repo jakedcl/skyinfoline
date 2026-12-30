@@ -2,6 +2,7 @@
 
 import { ArrowUp, Camera, CircleHelp, Compass, Crosshair, History, Minus, Move, Plus, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
 import { PlaceCard } from "@/components/play/place-card";
@@ -832,6 +833,7 @@ export function SkylineExplorer({ initialQuery, street }: Props) {
           {stageView}
           {compass}
           {messages}
+          <Link className="sv-more" href={`/skyline-view?${new URLSearchParams({ lat: view.lat.toFixed(5), lng: view.lng.toFixed(5), bearing: String(Math.round(bearing)) })}`}>Quiz &amp; camera</Link>
           <div className="sv-steps">
             <button type="button" className="pl-round" onClick={() => walk(1)} aria-label="Walk forward"><ArrowUp size={26} strokeWidth={3} /></button>
           </div>

@@ -168,6 +168,7 @@ const streetTour = (phone) => async ({ page, check, shot }) => {
   await page.waitForFunction(() => /^-73\.98\d+,40\.7\d+,\d+$/.test(new URL(location.href).searchParams.get("stand") ?? ""));
   await page.locator(".sv-label button").first().waitFor();
   await still(page);
+  check("quiz link starts from the same spot", /lat=40\.7\d+&lng=-73\.98\d+&bearing=\d+$/.test(await page.locator(".sv-more").getAttribute("href")));
   await shot("1-street");
   const before = param(page, "stand");
   await page.locator(".sv-steps button").click();
