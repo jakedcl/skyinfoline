@@ -3,6 +3,8 @@
 // footprint bin:3000080 is a catalog building, not the span, and is not linked here.
 // George Washington Bridge pylons are drawn from the GeoJSON; they are not in the tiles.
 
+import type { Shape } from "./sightlines";
+
 export type BridgeRecord = {
   key: string;
   name: string;
@@ -83,4 +85,19 @@ export function bridgeFromKey(key: string | null | undefined) {
 export function bridgeFromTowerBid(bid: unknown) {
   const key = typeof bid === "string" ? bridgeTowerLinks[bid] : undefined;
   return key ? bridgeByKey[key] ?? null : null;
+}
+
+/** Shape of public/nyc-bridge-decks.geojson. */
+export type BridgeFile = { features: { geometry: { coordinates: [number, number][][] }; properties: { key: string; kind: string; height: number; min_height: number } }[] };
+
+/** A bridge's roadways and towers from that file, and the point in the middle of its roadways. */
+export function bridgeShapes(key: string, { features }: BridgeFile) {
+  const decks: Shape[] = [], towers: Shape[] = [];
+  for (const { geometry, properties } of features) {
+    if (properties.key !== key) continue;
+    (properties.kind === "tower" ? towers : decks).push({ rings: geometry.coordinates, base: properties.min_height, height: properties.height });
+  }
+  const points = decks.flatMap((deck) => deck.rings.flat());
+  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  return { decks, towers, lng: middle(points.map(([lng]) => lng)), lat: middle(points.map(([, lat]) => lat)) };
 }

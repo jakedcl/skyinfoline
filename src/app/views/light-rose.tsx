@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ROSE_SLICES, type Peak, type Slice } from "@/lib/sightlines";
+import { ROSE_SLICES, type Best } from "@/lib/sightlines";
 import { compassName } from "@/lib/skyline-view";
 import { brightness, lightCss } from "./light";
 
@@ -11,20 +11,28 @@ function wedge(index: number, radius: number) {
   return `M${point(from, HOLE)} L${point(from, radius)} A${radius} ${radius} 0 0 1 ${point(to, radius)} L${point(to, HOLE)} Z`;
 }
 
+type Props = {
+  slices: Best["slices"];
+  /** Directions out from the building, in degrees, to its best spot and to where the visitor stands. */
+  toward: number;
+  standing: number | null;
+  onPick: (index: number) => void;
+};
+
 /** The best view out in each direction from the building. A longer, brighter slice is a better side to see it from. */
-export function LightRose({ slices, top, standing, onPick }: { slices: Slice[]; top: number; standing: number | null; onPick: (peak: Peak) => void }) {
+export function LightRose({ slices, toward, standing, onPick }: Props) {
   const [hover, setHover] = useState<number | null>(null);
-  const best = slices.reduce((most, slice, index) => slice.score > slices[most].score ? index : most, 0);
+  const best = Math.round(toward / WIDTH) % ROSE_SLICES, top = Math.max(0.01, ...slices.map((slice) => slice?.score ?? 0));
   const shown = hover ?? best;
-  const percent = Math.round(Math.min(1, slices[shown].score / top) * 100);
+  const percent = Math.round(Math.min(1, (slices[shown]?.score ?? 0) / top) * 100);
   return (
     <div className="vf-rose">
       <svg viewBox="-100 -100 200 200" role="img" aria-label={`Best side: ${compassName(best * WIDTH)} of the building`} onPointerLeave={() => setHover(null)}>
         {[1 / 3, 2 / 3, 1].map((ring) => <circle key={ring} r={HOLE + (REACH - HOLE) * ring} className="vf-ring" />)}
-        {slices.map(({ score, peak }, index) => {
-          const share = Math.min(1, score / top);
+        {slices.map((place, index) => {
+          const score = place?.score ?? 0, share = score / top;
           return (
-            <g key={index} onPointerEnter={() => setHover(index)} onClick={() => peak && onPick(peak)} className={peak ? "is-open" : undefined}>
+            <g key={index} onPointerEnter={() => setHover(index)} onClick={() => place && onPick(place.index)} className={place ? "is-open" : undefined}>
               <path d={wedge(index, REACH)} fill="transparent" />
               <path d={wedge(index, HOLE + 2 + (REACH - HOLE - 2) * share)} fill={lightCss(brightness(score, top))} stroke={hover === index ? "#fff" : "none"} strokeWidth={1.5} />
             </g>
@@ -37,7 +45,7 @@ export function LightRose({ slices, top, standing, onPick }: { slices: Slice[]; 
       <div>
         <h2>Which side?</h2>
         <p>{hover === null ? "Best side to see it from:" : "From this side:"} <strong>{compassName(shown * WIDTH)}</strong></p>
-        <small>{hover === null ? "Pick a slice to stand on that side." : slices[shown].peak ? `${percent}% as good as the best spot` : "No clear view"}</small>
+        <small>{hover === null ? "Pick a slice to stand on that side." : slices[shown] ? `${percent}% as good as the best spot` : "No clear view"}</small>
       </div>
     </div>
   );

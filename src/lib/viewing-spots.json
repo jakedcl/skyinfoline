@@ -1,0 +1,214 @@
+[
+  {
+    "name": "Woolworth Building",
+    "lng": -74.008139,
+    "lat": 40.712462,
+    "subject": "whole building",
+    "spots": [
+      {
+        "label": "Avenue of the Finest, near Park Row",
+        "lng": -74.002688,
+        "lat": 40.71198,
+        "metres": 480,
+        "bearing": 277,
+        "visible": 100,
+        "rise": 27
+      },
+      {
+        "label": "Chambers Street, near Broadway",
+        "lng": -74.005629,
+        "lat": 40.71391,
+        "metres": 280,
+        "bearing": 233,
+        "visible": 56,
+        "rise": 42
+      },
+      {
+        "label": "Park Row, near Beekman Street",
+        "lng": -74.006454,
+        "lat": 40.711735,
+        "metres": 178,
+        "bearing": 300,
+        "visible": 100,
+        "rise": 57
+      },
+      {
+        "label": "Duane Street at Hudson Street",
+        "lng": -74.009288,
+        "lat": 40.717363,
+        "metres": 552,
+        "bearing": 170,
+        "visible": 37,
+        "rise": 23
+      },
+      {
+        "label": "City Hall Park, near Broadway",
+        "lng": -74.006705,
+        "lat": 40.712605,
+        "metres": 139,
+        "bearing": 263,
+        "visible": 100,
+        "rise": 64
+      }
+    ]
+  },
+  {
+    "name": "Empire State Building",
+    "lng": -73.985656,
+    "lat": 40.748441,
+    "subject": "whole building",
+    "spots": [
+      {
+        "label": "West 34th Street, near 9th Avenue",
+        "lng": -73.995555,
+        "lat": 40.753175,
+        "metres": 987,
+        "bearing": 122,
+        "visible": 59,
+        "rise": 24
+      },
+      {
+        "label": "1st Avenue, near East 30th Street",
+        "lng": -73.974759,
+        "lat": 40.741794,
+        "metres": 1180,
+        "bearing": 309,
+        "visible": 55,
+        "rise": 21
+      },
+      {
+        "label": "East 34th Street, near Lexington Avenue",
+        "lng": -73.979188,
+        "lat": 40.746338,
+        "metres": 594,
+        "bearing": 293,
+        "visible": 57,
+        "rise": 37
+      },
+      {
+        "label": "West 28th Street at 6th Avenue",
+        "lng": -73.990735,
+        "lat": 40.74604,
+        "metres": 504,
+        "bearing": 58,
+        "visible": 59,
+        "rise": 42
+      },
+      {
+        "label": "7th Avenue at West 33rd Street",
+        "lng": -73.991295,
+        "lat": 40.750287,
+        "metres": 518,
+        "bearing": 113,
+        "visible": 57,
+        "rise": 41
+      }
+    ]
+  },
+  {
+    "name": "Chrysler Building",
+    "lng": -73.975315,
+    "lat": 40.751664,
+    "subject": "whole building",
+    "spots": [
+      {
+        "label": "Robert Moses Playground, near East 42nd Street",
+        "lng": -73.96901,
+        "lat": 40.748284,
+        "metres": 650,
+        "bearing": 305,
+        "visible": 48,
+        "rise": 26
+      },
+      {
+        "label": "East 42nd Street, near Madison Avenue",
+        "lng": -73.980131,
+        "lat": 40.753026,
+        "metres": 433,
+        "bearing": 110,
+        "visible": 45,
+        "rise": 36
+      },
+      {
+        "label": "Lexington Avenue, near East 38th Street",
+        "lng": -73.978205,
+        "lat": 40.748686,
+        "metres": 406,
+        "bearing": 36,
+        "visible": 38,
+        "rise": 38
+      },
+      {
+        "label": "Lexington Avenue at East 49th Street",
+        "lng": -73.973054,
+        "lat": 40.755761,
+        "metres": 500,
+        "bearing": 203,
+        "visible": 32,
+        "rise": 32
+      },
+      {
+        "label": "East 47th Street, near 2nd Avenue",
+        "lng": -73.96925,
+        "lat": 40.752807,
+        "metres": 530,
+        "bearing": 256,
+        "visible": 31,
+        "rise": 31
+      }
+    ]
+  },
+  {
+    "name": "Brooklyn Bridge",
+    "lng": -73.996357,
+    "lat": 40.705691,
+    "subject": "whole bridge",
+    "spots": [
+      {
+        "label": "South Street, near Robert F. Wagner Sr. Place",
+        "lng": -73.998713,
+        "lat": 40.708778,
+        "metres": 397,
+        "bearing": 150,
+        "visible": 100,
+        "rise": 28
+      },
+      {
+        "label": "South Street, near Peck Slip",
+        "lng": -74.00067,
+        "lat": 40.707129,
+        "metres": 398,
+        "bearing": 114,
+        "visible": 100,
+        "rise": 25
+      },
+      {
+        "label": "Pier 1, near Brooklyn Bridge Park Greenway",
+        "lng": -73.996151,
+        "lat": 40.703246,
+        "metres": 273,
+        "bearing": 356,
+        "visible": 98,
+        "rise": 27
+      },
+      {
+        "label": "Empire Fulton Ferry, near Old Dock Street",
+        "lng": -73.992551,
+        "lat": 40.704656,
+        "metres": 341,
+        "bearing": 290,
+        "visible": 98,
+        "rise": 30
+      },
+      {
+        "label": "South Street at Catherine Slip",
+        "lng": -73.995837,
+        "lat": 40.70898,
+        "metres": 369,
+        "bearing": 187,
+        "visible": 98,
+        "rise": 17
+      }
+    ]
+  }
+]

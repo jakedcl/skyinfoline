@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeName, type Street } from "./public-ground";
+import { GROUND_ZOOM, placeName, placeNames, publicGround, type BasemapTile, type Street } from "./public-ground";
+import { shapeFits } from "./sightlines-study";
 import {
-  cellAt, cellCenter, compassRose, EYE, findPeaks, framing, makeGrid, nearestGround, NOT_PUBLIC, pickUprights, raiseRoofs, scoreGrid,
+  bestPlaces, cellAt, cellCenter, EYE, framing, makeGrid, nearestGround, NOT_PUBLIC, pickUprights, raiseRoofs, scoreGrid,
   STANDING, toLngLat, toMeters, traceSightlines, type Grid, type Shape,
 } from "./sightlines";
+import { checkSight, listWalls } from "./true-outlines";
 
 const near = (actual: number, expected: number, within: number) => assert.ok(Math.abs(actual - expected) <= within, `${actual} is not near ${expected}`);
 const center = { lng: -73.98, lat: 40.75 };
@@ -91,6 +93,39 @@ test("the fast method agrees with checking every line in a crowded city", () => 
   assert.ok(error / compared < 5, `average error ${error / compared}`);
 });
 
+test("the true outlines give the share of the building above whatever is in front", () => {
+  const wall = box(grid, 90, 0, 10, 400, 30), walls = listWalls(grid, [], [tower], [wall]);
+  // The same 30 m wall as above, worked out by hand.
+  near(checkSight(walls, 115, 0).seen, Math.max(0, (98.3 / 100 - 28.3 / 20) / (98.3 / 100)) * 100, 1);
+  near(checkSight(walls, 400, 0).seen, (98.3 / 385 - 28.3 / 300) / (98.3 / 385) * 100, 1);
+  assert.deepEqual([checkSight(walls, -150, 0).seen, Math.round(checkSight(walls, -115, 0).rise)], [100, 45]);
+  // Narrower than the tower, so it hides the bottom of the middle only.
+  near(checkSight(listWalls(grid, [], [tower], [box(grid, 60, 0, 1, 10, 500)]), 115, 0).seen, 100 - 100 * (10 / 54.5) / (30 / 100), 3);
+});
+
+test("roofs behind the building or the viewer never hide it", () => {
+  const others = [box(grid, -80, 0, 30, 300, 400), box(grid, 160, 0, 20, 300, 400), box(grid, 60, 90, 20, 100, 400)];
+  assert.equal(checkSight(listWalls(grid, [], [tower], others), 115, 0).seen, 100);
+});
+
+test("a bridge deck doesn't hide its own towers, and can be seen over a low wall", () => {
+  const deck = { ...box(grid, 0, 0, 20, 300, 44), base: 41 };
+  assert.equal(checkSight(listWalls(grid, [deck], [box(grid, 0, 100, 20, 10, 90)], []), 200, 0).seen, 100);
+  assert.equal(checkSight(listWalls(grid, [deck], [], [box(grid, 100, 0, 5, 600, 15)]), 200, 0).seen, 100);
+  assert.equal(checkSight(listWalls(grid, [deck], [], [box(grid, 100, 0, 5, 600, 30)]), 200, 0).seen, 0);
+});
+
+test("a spot that only works from one exact point is passed over", () => {
+  const { grid, ground, sight } = trace([tower], []);
+  const lucky = (x: number, y: number) => {
+    const { rise } = checkSight(listWalls(grid, [], [tower], []), x, y);
+    // East is clear only on exact cell centers that a step to the side misses.
+    return { rise, seen: x > 0 ? (Math.abs(((y + grid.radius) / grid.cell) % 1 - 0.5) < 0.01 && Math.abs(((x + grid.radius) / grid.cell) % 1 - 0.5) < 0.01 ? 100 : 0) : 90 };
+  };
+  const { spots } = bestPlaces(grid, scoreGrid(sight, "whole"), ground, "whole", lucky);
+  assert.ok(spots[0].x < 0);
+});
+
 test("each kind of view favors its own distance", () => {
   near(framing("whole", 27), 1, 0.001);
   assert.ok(framing("whole", 27) > framing("whole", 60) && framing("whole", 27) > framing("whole", 8));
@@ -101,15 +136,12 @@ test("each kind of view favors its own distance", () => {
 test("the best spots are on public ground, spread out, and best first", () => {
   const { grid, ground, sight } = trace([tower], []);
   for (let index = 0; index < ground.length; index++) if (cellCenter(grid, index).x > 0) ground[index] = 1;
-  const scores = scoreGrid(sight, "whole"), peaks = findPeaks(grid, scores, ground);
+  const walls = listWalls(grid, [], [tower], []);
+  const { spots: peaks, slices } = bestPlaces(grid, scoreGrid(sight, "whole"), ground, "whole", (x, y) => checkSight(walls, x, y));
   assert.ok(peaks.length > 1);
-  peaks.forEach((peak, index) => {
-    assert.ok(peak.x <= 0, "nobody is told to stand in the road");
-    if (index) assert.ok(peak.score <= peaks[index - 1].score);
-  });
-  const rose = compassRose(grid, scores, ground);
-  assert.equal(rose[9].peak, null);
-  assert.ok(rose[27].score > 0.9);
+  for (const peak of peaks) assert.ok(peak.x <= 0, "nobody is told to stand in the road");
+  assert.equal(slices[9], null);
+  assert.ok(slices[27]!.score > 0.9);
 });
 
 test("a tap snaps to the nearest public place, or to nothing", () => {
@@ -131,4 +163,42 @@ test("places are named by their cross street, not the next street over", () => {
   assert.equal(placeName(grid, ground, cellAt(grid, 50, 5)), "West 34th Street at 7th Avenue");
   ground.parkAt[here] = 1;
   assert.equal(placeName(grid, ground, here), "Bryant Park, near West 34th Street");
+});
+
+/** One basemap tile that is all park. */
+function parkTile({ lng, lat }: { lng: number; lat: number }): BasemapTile {
+  const size = 2 ** GROUND_ZOOM, extent = 4096;
+  const x = Math.floor((lng + 180) / 360 * size), y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * size);
+  const ring = [{ x: 0, y: 0 }, { x: extent, y: 0 }, { x: extent, y: extent }, { x: 0, y: extent }];
+  const landcover = { length: 1, feature: () => ({ type: 3, extent, properties: { subclass: "park" }, loadGeometry: () => [ring] }) };
+  return { x, y, tile: { layers: { landcover } } } as unknown as BasemapTile;
+}
+
+test("nobody is sent to New Jersey or to a closed island", () => {
+  const open = (center: { lng: number; lat: number }) => {
+    const grid = { center, radius: 100, cell: 5, size: 40 };
+    return publicGround(grid, new Float32Array(1600), [parkTile(center)]).cells[20 * 40 + 20];
+  };
+  assert.equal(open({ lng: -73.9654, lat: 40.7829 }), 2, "Central Park");
+  assert.equal(open({ lng: -73.9443, lat: 40.8512 }), 2, "Fort Washington Avenue");
+  assert.equal(open({ lng: -73.9703, lat: 40.8509 }), 0, "Fort Lee");
+  assert.equal(open({ lng: -74.1143, lat: 40.6687 }), 0, "Bayonne");
+  assert.equal(open({ lng: -73.8825, lat: 40.7915 }), 0, "Rikers Island");
+});
+
+test("one street spelled two ways isn't its own cross street, and repeated names say which side", () => {
+  const grid = { center: { lng: -74, lat: 40.75 }, radius: 100, cell: 5, size: 40 };
+  const ground = { parkAt: new Uint16Array(1600), parks: [], streets: [
+    { name: "Broadway", path: false, line: [{ x: -100, y: 0 }, { x: 100, y: 0 }] },
+    { name: "broadway", path: false, line: [{ x: 0, y: -100 }, { x: 0, y: 100 }] },
+  ] };
+  assert.equal(placeName(grid, ground, cellAt(grid, 5, 5)), "Broadway");
+  assert.deepEqual(placeNames(grid, ground, [cellAt(grid, 80, 2), cellAt(grid, -80, 2)]), ["Broadway (E side)", "Broadway (W side)"]);
+});
+
+test("a shape far shorter than the building is refused", () => {
+  assert.equal(shapeFits(10, 260), false);
+  assert.equal(shapeFits(16, 203), false);
+  assert.equal(shapeFits(8, 14), true, "a few meters off on a small building");
+  assert.equal(shapeFits(272, 45), true, "a tower whose recorded height is only its base");
 });

@@ -1,6 +1,8 @@
 /** Where people can stand, and what those places are called, from the OpenFreeMap basemap tiles. */
 import type { VectorTile, VectorTileFeature } from "@mapbox/vector-tile";
+import { cityLimits } from "./city-limits";
 import { cellAt, cellCenter, fillPolygon, STANDING, toMeters, type Grid } from "./sightlines";
+import { compassName } from "./skyline-view";
 
 type Point = { x: number; y: number };
 export type Street = { name: string; path: boolean; line: Point[] };
@@ -23,10 +25,12 @@ const STREETS: Record<string, [road: number, edge: number]> = {
 const PATHS = new Set(["footway", "pedestrian", "path", "cycleway", "steps"]);
 /** Parks on the map that the public can't walk into. */
 const LOCKED_PARKS = new Set(["Gramercy Park"]);
+/** Islands closed to the public: Rikers, North and South Brother, and Hart. A circle around each, in meters. */
+const LOCKED_ISLANDS = [
+  { lng: -73.8825, lat: 40.7915, reach: 800 }, { lng: -73.8985, lat: 40.7985, reach: 450 }, { lng: -73.77, lat: 40.852, reach: 800 },
+];
 /** Names of roads and walks that run over or under a place, not through it. */
 const ELEVATED = /tunnel|bridge$|bridge (promenade|bicycle path)/i;
-/** Buildings outside New York City aren't in our tiles, so places with none nearby can't be judged. */
-const MAPPED_WITHIN = 450;
 
 function lines(feature: VectorTileFeature, grid: Grid, tile: BasemapTile): Point[][] {
   return feature.loadGeometry().map((part) => part.map((point) => {
@@ -101,20 +105,14 @@ export function publicGround(grid: Grid, roofs: Float32Array, tiles: BasemapTile
     }
   });
 
-  // Coarse blocks that have a building in them, then those within reach of one.
-  const block = 50, across = Math.ceil(grid.radius * 2 / block), reach = MAPPED_WITHIN / block;
-  const built = new Uint8Array(across * across), mapped = new Uint8Array(across * across);
-  const blockOf = (index: number) => Math.floor(Math.floor(index / grid.size) * grid.cell / block) * across + Math.floor(index % grid.size * grid.cell / block);
-  for (let index = 0; index < roofs.length; index++) if (roofs[index]) built[blockOf(index)] = 1;
-  for (let at = 0; at < built.length; at++) {
-    if (!built[at]) continue;
-    const row = Math.floor(at / across), column = at % across;
-    for (let y = Math.max(0, row - reach); y <= Math.min(across - 1, row + reach); y++) mapped.fill(1, y * across + Math.max(0, column - reach), y * across + Math.min(across - 1, column + reach) + 1);
-  }
+  // Buildings outside New York City aren't in our tiles, so every view from there would look clear.
+  const inCity = new Uint8Array(cells.length);
+  fillPolygon(grid, [cityLimits.map(([lng, lat]) => toMeters(grid, lng, lat))], (index) => { inCity[index] = 1; });
+  const islands = LOCKED_ISLANDS.map(({ lng, lat, reach }) => ({ ...toMeters(grid, lng, lat), reach }));
   for (let index = 0; index < cells.length; index++) {
     if (!cells[index]) continue;
     const { x, y } = cellCenter(grid, index);
-    if (roofs[index] || !mapped[blockOf(index)] || Math.hypot(x, y) > grid.radius) cells[index] = 0;
+    if (roofs[index] || !inCity[index] || Math.hypot(x, y) > grid.radius || islands.some((island) => Math.hypot(x - island.x, y - island.y) < island.reach)) cells[index] = 0;
     else if (roadway[index]) cells[index] = 1;
   }
 
@@ -143,7 +141,9 @@ export function placeName(grid: Grid, ground: Pick<Ground, "parkAt" | "parks" | 
     const a = line[i - 1], b = line[i];
     // Prefer the street to a path beside it.
     const away = distanceToSegment(here, a, b) + (path ? 12 : 0);
-    if (away < (nearest.get(name)?.away ?? 220)) nearest.set(name, { name, away, angle: Math.atan2(b.y - a.y, b.x - a.x) });
+    // The map sometimes has one street twice, as "Broadway" and "broadway".
+    const key = name.toLowerCase();
+    if (away < (nearest.get(key)?.away ?? 220)) nearest.set(key, { name, away, angle: Math.atan2(b.y - a.y, b.x - a.x) });
   }
   const sorted = [...nearest.values()].sort((a, b) => a.away - b.away);
   const first = sorted[0];
@@ -155,4 +155,14 @@ export function placeName(grid: Grid, ground: Pick<Ground, "parkAt" | "parks" | 
   if (first.away > 45) return `Near ${first.name}`;
   if (!cross) return first.name;
   return cross.away < 32 ? `${first.name} at ${cross.name}` : `${first.name}, near ${cross.name}`;
+}
+
+/** Names for a list of places. Two with the same name also say which side of the building they're on. */
+export function placeNames(grid: Grid, ground: Pick<Ground, "parkAt" | "parks" | "streets">, indexes: number[]) {
+  const names = indexes.map((index) => placeName(grid, ground, index));
+  return names.map((name, order) => {
+    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+    const { x, y } = cellCenter(grid, indexes[order]);
+    return `${name} (${compassName(Math.atan2(x, -y) * 180 / Math.PI)} side)`;
+  });
 }

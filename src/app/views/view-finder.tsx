@@ -9,17 +9,18 @@ import { useAtlasSearch } from "@/components/atlas-search-provider";
 import type { AtlasPoint } from "@/lib/atlas";
 import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
 import { atlasHomePath } from "@/lib/atlas-selection-url";
-import { bridges } from "@/lib/bridge-links";
+import { bridges, bridgeShapes } from "@/lib/bridge-links";
 import { BRIDGE_DECKS_URL } from "@/lib/play-map";
 import { buildingPath } from "@/lib/presentation";
-import { placeName } from "@/lib/public-ground";
+import { placeName, placeNames } from "@/lib/public-ground";
 import {
-  cellAt, cellCenter, compassRose, findPeaks, LOOKS, nearestGround, NOT_PUBLIC, scoreGrid, toLngLat, toMeters, type LngLat, type Look,
+  cellAt, cellCenter, LOOKS, nearestGround, NOT_PUBLIC, scoreGrid, toLngLat, toMeters, type LngLat, type Look,
 } from "@/lib/sightlines";
-import type { Deck, Stage, Study, Target } from "@/lib/sightlines-study";
+import type { Stage, Study, Target } from "@/lib/sightlines-study";
+import { checkSight } from "@/lib/true-outlines";
 import { bearingTo, clamp, compassName } from "@/lib/skyline-view";
 import { EyeLevel } from "./eye-level";
-import { brightest, LIGHT_GRADIENT } from "./light";
+import { LIGHT_GRADIENT } from "./light";
 import { LightRose } from "./light-rose";
 import { useStudy } from "./use-study";
 
@@ -35,19 +36,12 @@ const IDEAS = [
 /** Known ahead, so the first building doesn't wait for the whole catalog. */
 const FIRST: Subject = { id: IDEAS[0].id, name: "Empire State Building", lng: -73.985656, lat: 40.748441 };
 
-type DeckFile = { features: { geometry: { coordinates: [number, number][][] }; properties: { key: string; height: number; min_height: number } }[] };
-
 async function loadBridge(id: string): Promise<Subject | null> {
   const bridge = bridges.find(({ key }) => `bridge:${key}` === id);
   if (!bridge) return null;
   const response = await fetch(BRIDGE_DECKS_URL);
   if (!response.ok) throw new Error("bridges");
-  const { features }: DeckFile = await response.json();
-  const decks = features.filter(({ properties }) => properties.key === bridge.key).map(({ geometry, properties }): Deck => (
-    { rings: geometry.coordinates, base: properties.min_height, height: properties.height }));
-  const points = decks.flatMap((deck) => deck.rings.flat());
-  const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
-  return { id, name: bridge.name, decks, lng: middle(points.map(([lng]) => lng)), lat: middle(points.map(([, lat]) => lat)) };
+  return { id, name: bridge.name, ...bridgeShapes(bridge.key, await response.json()) };
 }
 
 function distance(meters: number) {
@@ -62,10 +56,12 @@ function progress(stage: Stage | null) {
 }
 
 /** Everything the page says about one place to stand. */
-function describe(study: Study, index: number, subject: Subject) {
+function describe(study: Study, index: number, subject: Subject, name = placeName(study.grid, study, index)) {
   const at = cellCenter(study.grid, index), place = toLngLat(study.grid, at.x, at.y);
+  // The grid is an estimate, so any number shown for one place comes from the true outlines.
+  const { seen, rise } = checkSight(study.walls, at.x, at.y);
   return {
-    index, ...place, key: String(index), name: placeName(study.grid, study, index), seen: study.seen[index], rise: study.rise[index] / 2,
+    index, ...place, key: String(index), name, seen, rise,
     bearing: bearingTo(place, subject.lng, subject.lat), meters: Math.hypot(at.x, at.y),
   };
 }
@@ -98,7 +94,7 @@ export function ViewFinder() {
     const load = wanted === FIRST.id ? Promise.resolve(FIRST) : wanted.startsWith("bridge:") ? loadBridge(wanted)
       : loadAtlasPointsPayload().then(({ points }): Subject | null => {
         const point: AtlasPoint | undefined = points.find(({ id }) => id === wanted);
-        return point ? { id: point.id, name: point.name, lng: point.lng, lat: point.lat } : null;
+        return point ? { id: point.id, name: point.name, lng: point.lng, lat: point.lat, roof: point.roofFt * 0.3048 } : null;
       });
     load.then((found) => { if (!stopped) { setSubject(found); setMissing(found ? null : "unknown"); } })
       .catch(() => { if (!stopped) { setSubject(null); setMissing("failed"); } });
@@ -113,8 +109,11 @@ export function ViewFinder() {
 
   const { study, stage, error } = useStudy(subject, attempt);
   const scores = useMemo(() => study && scoreGrid(study, look), [study, look]);
-  const spots = useMemo(() => study && scores && subject ? findPeaks(study.grid, scores, study.ground).map((peak) => describe(study, peak.index, subject)) : [], [study, scores, subject]);
-  const rose = useMemo(() => study && scores && { slices: compassRose(study.grid, scores, study.ground), top: brightest(scores) }, [study, scores]);
+  const spots = useMemo(() => {
+    if (!study || !subject) return [];
+    const indexes = study.best[look].spots.map(({ index }) => index), names = placeNames(study.grid, study, indexes);
+    return indexes.map((index, order) => describe(study, index, subject, names[order]));
+  }, [study, look, subject]);
 
   // A shared link names a place by its coordinates, which become a cell once the grid exists.
   const linked = useMemo(() => {
@@ -126,7 +125,8 @@ export function ViewFinder() {
   }, [study, link]);
   const standing = useMemo(() => {
     const index = picked ?? linked ?? spots[0]?.index;
-    return study && subject && index !== undefined ? describe(study, index, subject) : null;
+    if (!study || !subject || index === undefined) return null;
+    return spots.find((spot) => spot.index === index) ?? describe(study, index, subject);
   }, [study, subject, picked, linked, spots]);
   const chosen = spots.findIndex((spot) => spot.index === standing?.index);
   const own = picked !== null || linked !== null;
@@ -143,7 +143,8 @@ export function ViewFinder() {
   const pick = useCallback((rank: number) => setPicked(spots[rank]?.index ?? null), [spots]);
   const problem = missing === "unknown" ? "We don’t have that building. Pick another one."
     : missing === "failed" || error === "failed" ? "The buildings didn’t load. Check your connection and try again."
-      : error === "no-shape" ? "We don’t have a 3D shape for this building, so we can’t work out who can see it. Pick another one." : null;
+      : error === "no-shape" ? "We don’t have a 3D shape for this building, so we can’t work out who can see it. Pick another one."
+        : error === "wrong-shape" ? "Our 3D shape for this building doesn’t match its recorded height, so the answers would be wrong. Pick another one." : null;
   const step = progress(stage);
 
   return (
@@ -208,7 +209,7 @@ export function ViewFinder() {
               {!subject.decks && <Link href={buildingPath(subject.id, "/views")}>About the building</Link>}
             </div>
           </div>
-          {rose && <LightRose slices={rose.slices} top={rose.top} standing={(standing.bearing + 180) % 360} onPick={(peak) => setPicked(peak.index)} />}
+          {spots.length > 0 && <LightRose slices={study.best[look].slices} toward={(spots[0].bearing + 180) % 360} standing={(standing.bearing + 180) % 360} onPick={setPicked} />}
         </section>
       )}
 

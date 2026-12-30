@@ -91,4 +91,15 @@ export const shapeLinks: Record<string, string> = {
   "way:301471961": "nyc-90cf72e1-5489-43d4-9841-cbb9d1e95245", // 231 East 43rd Street
   "way:292852075": "nyc-ffcecec1-511c-498b-9346-594106d30722", // 32 West 29th Street
   "way:241850431": "nyc-97d85576-2a94-40d1-8a1c-6bea58a3bbc8", // Battery Weed (Fort Richmond)
+  "way:276541607": "nyc-ed71f46e-a81c-5af3-bac0-94a580849fb9", // Mount Saint Vincent Academy
+  "bin:2094550": "nyc-831735d4-56e2-5bd0-b823-3e4707ebde07", // 1771-1777 Andrews Avenue South
+  "rel:2100681": "nyc-26c49436-5ff7-589b-99eb-c2c138f8c1f6", // 30 Rockefeller Plaza
+  "rel:2139546": "nyc-6f983a36-3012-42db-8122-b78aa2f0c88c", // 1411 Broadway
+  "rel:2100634": "nyc-524174b2-1987-4d3a-b0ec-b2fab9582ddf", // Manhattan Place
+  "way:137874157": "nyc-d2587203-7290-446c-a578-0b8e1897f4c2", // Paramount Plaza
+  "rel:2104794": "nyc-ffe49b5a-d1f3-45d2-a977-efb027e14c9d", // Millennium Downtown
+  "rel:3582161": "nyc-334ccf97-beda-446a-b81a-80b58b228231", // Crowne Plaza Times Square
+  "bin:1084470": "nyc-820738bb-8a4c-4842-b4b1-9355dd2e076e", // 530 West 120th Street
+  "rel:2139921": "nyc-6e979472-8f2c-4bcf-beaf-a230e9c246fd", // 622 Third Avenue
+  "bin:3257059": "nyc-7199f667-c20f-4176-82a6-faa098fc4d18", // 6224 Second Avenue
 };

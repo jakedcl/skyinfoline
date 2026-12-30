@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { angleDifference, bearingTo, cameraPose, placeLabels, readView, screenX, screenY, type Frame } from "./skyline-view";
-import { massAt, projectFootprint, visibleMasses } from "./skyline-massing";
+import { angleDifference, bearingTo, bestBearing, cameraPose, DEFAULT_BEARING, fittingFov, horizonAround, placeLabels, readView, screenX, screenY, type Frame } from "./skyline-view";
+import { cableParts, cutDeck } from "./skyline-bridges";
+import { massAt, projectBridge, projectFootprint, visibleMasses } from "./skyline-massing";
 
 const view = { lng: -74, lat: 40.7 };
 const near = (actual: number, expected: number, within: number) => assert.ok(Math.abs(actual - expected) < within, `${actual} is not near ${expected}`);
@@ -19,7 +20,7 @@ test("directions wrap around north", () => {
 test("shared links are read, and bad values fall back", () => {
   assert.deepEqual(readView({ lat: "40.75", lng: "-73.96", bearing: "370", fov: "60", pitch: "5" }), { view: { lat: 40.75, lng: -73.96 }, bearing: 10, fov: 60, pitch: 5 });
   const fallback = readView({ lat: "51", lng: "0", fov: "900" });
-  assert.equal(fallback.bearing, 303);
+  assert.equal(fallback.bearing, DEFAULT_BEARING);
   assert.equal(fallback.fov, null);
   assert.equal(fallback.pitch, null);
 });
@@ -40,7 +41,7 @@ test("buildings hidden behind taller nearer ones are left out", () => {
   const front = projectFootprint(block(40.705, 100, "front"), view)!;
   const hidden = projectFootprint(block(40.71, 100, "hidden"), view)!;
   const tall = projectFootprint(block(40.715, 400, "tall"), view)!;
-  assert.deepEqual(visibleMasses([hidden, tall, front]).visible.map((mass) => mass.id), ["tall", "front"]);
+  assert.deepEqual(visibleMasses([front, hidden, tall]).visible.map((mass) => mass.id), ["tall", "front"]);
   assert.equal(projectFootprint(block(40.6998, 100, "inside"), view), null);
 });
 
@@ -71,4 +72,46 @@ test("labels never overlap and the chosen building always gets one", () => {
     if (a === b || a.lift !== b.lift) continue;
     assert.ok(Math.abs(angleDifference(a.azimuth, b.azimuth)) * 20 >= 100);
   }
+});
+
+test("a name points at the part of a tower that shows", () => {
+  const front = projectFootprint(block(40.705, 100, "front"), view)!;
+  // Wider than the building in front, and shorter from here, so only its right side shows.
+  const back = projectFootprint(block(40.71, 100, "back", -73.9985, 0.002), view)!;
+  const { visible } = visibleMasses([front, back]);
+  const shown = visible.find((mass) => mass.id === "back")!;
+  assert.ok(shown.mark.azimuth > front.right, "the mark sits past the building in front");
+  near(shown.seen, back.right - front.right, 0.2);
+  assert.ok(back.mark.slope <= back.top);
+});
+
+test("arriving somewhere faces the skyline and zooms to fit it", () => {
+  const towers = [{ lng: -74, lat: 40.72, roofFt: 1200 }, { lng: -73.998, lat: 40.721, roofFt: 900 }];
+  const horizon = horizonAround(view, towers);
+  near(angleDifference(bestBearing(horizon, 180), 0), 0, 25);
+  assert.equal(bestBearing(horizon, 8), 8);
+  const close = fittingFov(horizonAround({ lng: -74, lat: 40.712 }, towers), 0, 1440, 300);
+  const far = fittingFov(horizonAround({ lng: -74, lat: 40.65 }, towers), 0, 1440, 300);
+  assert.ok(far < close);
+  assert.equal(fittingFov(new Float32Array(180), 0, 390, 200), 42);
+});
+
+test("buildings still show under a bridge deck", () => {
+  const shape = block(40.703, 0, "").rings[0];
+  const deck = projectBridge({ id: "bridge:test", kind: "deck", shape, height: 44, endHeight: 44, base: 41 }, view)!;
+  const low = projectFootprint(block(40.705, 30, "low"), view)!;
+  assert.deepEqual(visibleMasses([deck, low]).visible.map((mass) => mass.id), ["low", "bridge:test"]);
+  const frame: Frame = { width: 1000, height: 600, bearing: 0, horizon: 400, scale: 20 };
+  const { visible } = visibleMasses([deck, low]);
+  assert.equal(massAt(visible, frame, 500, 395)?.id, "low");
+  assert.equal(massAt(visible, frame, 500, screenY(frame, (deck.walls[0].top[0] + deck.walls[0].base[0]) / 2))?.id, "bridge:test");
+});
+
+test("long decks are cut into short pieces, and cables reach the tower tops", () => {
+  const pieces = cutDeck([[-74, 40.7], [-73.99, 40.7], [-73.99, 40.7002], [-74, 40.7002], [-74, 40.7]]);
+  assert.equal(pieces.length, 14);
+  for (const piece of pieces) assert.ok(Math.max(...piece.map((point) => point[0])) - Math.min(...piece.map((point) => point[0])) < 0.0009);
+  const brooklyn = cableParts().filter((part) => part.id === "bridge:brooklyn-bridge");
+  assert.equal(Math.max(...brooklyn.map((part) => part.height)), 82.9);
+  assert.ok(brooklyn.every((part) => part.height >= part.base - 1e-9));
 });

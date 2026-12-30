@@ -6,16 +6,23 @@ import { bridgeTowerLinks } from "./bridge-links";
 import { NYC_BUILDINGS_PMTILES_URL } from "./nyc-buildings-tiles";
 import { GROUND_ZOOM, publicGround, type BasemapTile, type Ground } from "./public-ground";
 import {
-  fillPolygon, highestPoint, makeGrid, pickUprights, raiseRoofs, toLngLat, toMeters, traceSightlines, type Grid, type LngLat, type Shape, type Sight,
+  bestPlaces, fillPolygon, highestPoint, LOOKS, makeGrid, pickUprights, raiseRoofs, scoreGrid, toLngLat, toMeters, traceSightlines,
+  type Best, type Grid, type LngLat, type Look, type Shape, type Sight,
 } from "./sightlines";
 import { mapFeatureId } from "./tower-shapes";
+import { checkSight, listWalls, type Walls } from "./true-outlines";
 
 const ZOOM = 13;
 export const OPENFREEMAP_TILES = "https://tiles.openfreemap.org/planet";
 
-export type Deck = { rings: [number, number][][]; base: number; height: number };
-/** A catalog building, or a bridge with its deck outlines. */
-export type Target = LngLat & { id: string; decks?: Deck[] };
+/** A catalog building, or a bridge with its deck outlines and any towers the building tiles lack. */
+export type Target = LngLat & {
+  id: string;
+  /** Recorded roof height in meters, when there is one. */
+  roof?: number;
+  decks?: Shape[];
+  towers?: Shape[];
+};
 export type Study = Sight & Pick<Ground, "parkAt" | "parks" | "streets"> & {
   grid: Grid;
   ground: Uint8Array;
@@ -23,6 +30,9 @@ export type Study = Sight & Pick<Ground, "parkAt" | "parks" | "streets"> & {
   height: number;
   /** Where that highest point is. */
   peak: LngLat;
+  walls: Walls;
+  /** Already checked against the true outlines, for each kind of view. */
+  best: Record<Look, Best>;
   /** Buildings that could get in the way. */
   buildings: number;
   /** Time spent on the math, without downloads. */
@@ -31,6 +41,11 @@ export type Study = Sight & Pick<Ground, "parkAt" | "parks" | "streets"> & {
 export type Stage = { stage: "buildings" | "streets" } | { stage: "tracing"; done: number };
 /** Not a failure: the catalog has this building, but the tiles have no shape for it. */
 export class NoShape extends Error {}
+/** The tiles' shape is far too short for the recorded height, so it's an old, half-built or neighboring building. */
+export class WrongShape extends Error {}
+
+/** A shape that's too tall isn't refused: there it's usually the recorded height that's wrong. Both are in meters. */
+export function shapeFits(shape: number, roof: number) { return shape >= roof * 0.6 || roof - shape <= 15; }
 
 type Found = Shape & { id: string | null; bid: string };
 let archive = new PMTiles(NYC_BUILDINGS_PMTILES_URL);
@@ -126,7 +141,8 @@ export async function study(target: Target, report: (stage: Stage) => void): Pro
   const start = (await buildingsNear(span?.center ?? target, (span?.halfWidth ?? 0) + 150)).filter(isOwn);
   if (!start.length && !target.decks) throw new NoShape();
   const { center, halfWidth } = span ?? middle(start);
-  const height = Math.max(...start.map((shape) => shape.height), ...(target.decks ?? []).map((deck) => deck.height));
+  const height = Math.max(...start.map((shape) => shape.height), ...[...target.decks ?? [], ...target.towers ?? []].map((shape) => shape.height));
+  if (target.roof && !shapeFits(height, target.roof)) throw new WrongShape();
   const grid = makeGrid(center, height, target.decks ? halfWidth : 0);
 
   const basemap = basemapNear(center, grid.radius);
@@ -138,22 +154,25 @@ export async function study(target: Target, report: (stage: Stage) => void): Pro
 
   const began = performance.now();
   const roofs = new Float32Array(grid.size * grid.size), own = new Float32Array(roofs.length);
-  raiseRoofs(grid, own, shapes.filter(isOwn), true);
+  const mine: Shape[] = [...shapes.filter(isOwn), ...target.towers ?? []];
+  raiseRoofs(grid, own, mine, true);
   raiseRoofs(grid, roofs, shapes);
   for (let index = 0; index < own.length; index++) if (own[index] > roofs[index]) roofs[index] = own[index];
   const ground = publicGround(grid, roofs, tiles);
 
   let deck: Parameters<typeof pickUprights>[2];
   if (target.decks) {
-    const cells = new Set<number>();
-    for (const { rings } of target.decks) fillPolygon(grid, rings.map((ring) => ring.map(([lng, lat]) => toMeters(grid, lng, lat))), (index) => cells.add(index));
-    deck = { cells, base: target.decks[0].base, top: target.decks[0].height };
+    const cells = new Map<number, { base: number; top: number }>();
+    for (const { rings, base, height: top } of target.decks) fillPolygon(grid, rings.map((ring) => ring.map(([lng, lat]) => toMeters(grid, lng, lat))), (index) => cells.set(index, { base, top }));
+    deck = cells;
   }
-  const uprights = pickUprights(grid, own, deck);
+  const uprights = pickUprights(grid, own, deck, target.decks ? 0 : Math.min(...mine.map((shape) => shape.base)));
   const tip = highestPoint(grid, own, uprights[0]);
   const sight = traceSightlines(grid, roofs, own, ground.cells, uprights, (done) => report({ stage: "tracing", done }));
+  const walls = listWalls(grid, target.decks ?? [], mine, shapes.filter((shape) => !isOwn(shape)));
+  const best = Object.fromEntries(LOOKS.map(({ key }) => [key, bestPlaces(grid, scoreGrid(sight, key), ground.cells, key, (x, y) => checkSight(walls, x, y))])) as Study["best"];
   return {
-    ...sight, grid, ground: ground.cells, parkAt: ground.parkAt, parks: ground.parks, streets: ground.streets,
+    ...sight, walls, best, grid, ground: ground.cells, parkAt: ground.parkAt, parks: ground.parks, streets: ground.streets,
     height, peak: toLngLat(grid, tip.x, tip.y), buildings: new Set(shapes.map((shape) => shape.bid)).size, milliseconds: performance.now() - began,
   };
 }

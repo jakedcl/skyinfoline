@@ -5,8 +5,9 @@ import type { CanvasSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { loadBasemapStyle, loadMapLibre } from "@/lib/atlas-home-warmup";
 import { ensurePmtilesProtocol } from "@/lib/nyc-buildings-tiles";
-import { cellAt, nearestGround, NOT_PUBLIC, toLngLat, toMeters, type LngLat } from "@/lib/sightlines";
+import { cellAt, cellCenter, nearestGround, NOT_PUBLIC, toLngLat, toMeters, type LngLat } from "@/lib/sightlines";
 import type { Study } from "@/lib/sightlines-study";
+import { checkSight } from "@/lib/true-outlines";
 import { mapFeatureId } from "@/lib/tower-shapes";
 import { paintLight } from "./light";
 import { BUILDINGS, DECKS, nightStyle, TARGET, targetFilters } from "./night-style";
@@ -178,7 +179,9 @@ export default function ViewMap(props: Props) {
       };
       instance.on("mousemove", ({ lngLat, point }) => {
         const place = placeAt(lngLat);
-        const seen = place && place.index >= 0 ? place.study.seen[place.index] : NOT_PUBLIC;
+        const open = place && place.index >= 0 && place.study.seen[place.index] !== NOT_PUBLIC ? cellCenter(place.study.grid, place.index) : null;
+        // The same check a click runs, so the number doesn't change when you stand there.
+        const seen = place && open ? checkSight(place.study.walls, open.x, open.y).seen : NOT_PUBLIC;
         const hover = seen === NOT_PUBLIC ? null : { at: { lng: lngLat.lng, lat: lngLat.lat }, seen };
         if (hover || scene.current.hover) instance.triggerRepaint();
         scene.current.hover = hover;

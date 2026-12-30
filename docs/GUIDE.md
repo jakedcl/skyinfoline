@@ -9,6 +9,7 @@ Plain-language version, for Jake. What was decided, and what is still waiting on
 - **Every building in the catalog gets a page.** Some pages are rich (photos, story, sourced facts) and some are sparse. Filters decide what shows where. The only real line is whether a building is in the catalog at all; ranking and promoting buildings into it is on hold.
 - **Public data is loaded systematically** ("approve the rules, not the rows"): NYC footprints and tax lots for the whole city, landmark records, the National Register and Wikidata. Each fact keeps its source. Where the city's data disagrees with ours, it is flagged as a conflict, never overwritten.
 - **Everything stays free.** Main is about 460 MB of Neon's free 1 GiB.
+- **AI tools can look up the catalog.** A free, read-only MCP server at `/api/mcp` serves the same snapshot as the site. Open https://skyinfoline.dcldev.com/mcp for connect steps, or in Claude Code run `claude mcp add --transport http skyinfoline https://skyinfoline.dcldev.com/api/mcp`. Then ask something like “Who designed the Woolworth Building, and what are your sources?”
 
 ## What is live
 

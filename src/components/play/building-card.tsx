@@ -10,7 +10,13 @@ import type { AtlasSelectionDetail } from "@/lib/atlas-selection-detail";
 import { finishedYear } from "@/lib/play-time";
 import { buildingPath, statusLabel } from "@/lib/presentation";
 
-export type NextStop = { point: AtlasPoint; meters: number };
+export type NextStop = {
+  point: AtlasPoint;
+  meters: number;
+  /** Replaces "Next stop" and the walking distance where neither applies. */
+  label?: string;
+  note?: string;
+};
 
 type Props = {
   point: AtlasPoint;
@@ -76,7 +82,7 @@ export function BuildingCard({ point, detail, failed, next, back, onNext, onClos
         {next && (
           <button type="button" className="pl-next" onClick={() => onNext(next.point.id)}>
             {next.point.photoUrl && <Image src={next.point.photoUrl} alt="" width={44} height={44} unoptimized />}
-            <span><strong>Next stop: {next.point.name}</strong><small>{awayLabel(next.meters)}</small></span>
+            <span><strong>{next.label ?? "Next stop"}: {next.point.name}</strong><small>{next.note ?? awayLabel(next.meters)}</small></span>
             <ArrowRight size={24} strokeWidth={2.8} aria-hidden="true" />
           </button>
         )}

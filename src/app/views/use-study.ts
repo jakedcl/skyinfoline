@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { Stage, Study, Target } from "@/lib/sightlines-study";
-import type { StudyReply } from "@/lib/sightlines.worker";
+import type { StudyError, StudyReply } from "@/lib/sightlines.worker";
 
 const KEPT = 4;
 const finished = new Map<string, Study>();
 let worker: Worker | null = null;
 let requests = 0;
 
-export type StudyState = { study: Study | null; stage: Stage | null; error: "no-shape" | "failed" | null };
+export type StudyState = { study: Study | null; stage: Stage | null; error: StudyError | null };
 type Update = StudyState & { target: string; attempt: number };
 
 /** Runs the sightline math for a building off the main thread, and keeps the last few results. */

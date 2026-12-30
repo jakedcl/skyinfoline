@@ -283,7 +283,7 @@ describe("tower map identities", () => {
     const ids = Object.values(shapeLinks);
     assert.equal(new Set(ids).size, ids.length);
     for (const id of ids) assert.match(id, /^nyc-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-    assert.equal(Object.keys(shapeLinks).length, 90);
+    assert.equal(Object.keys(shapeLinks).length, 101);
     assert.equal(shapeLinks["way:1275711615"], "nyc-83a7bbb7-412a-41f5-841e-03888784b14c");
     assert.equal(shapeLinks["bin:3058411"], "nyc-0c8da710-2600-4370-a192-ae8ba13e69df");
     assert.equal(shapeLinks["bin:1083350"], "nyc-e0b15f8a-abe3-4e8d-8dbb-89530aaf9540");

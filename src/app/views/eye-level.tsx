@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Target } from "@/lib/sightlines-study";
-import { bridgeTowerLinks } from "@/lib/bridge-links";
 import type { LngLat } from "@/lib/sightlines";
 import { drawSkyline, Skyline } from "@/lib/skyline-massing";
 import { angleDifference, bearingTo, clamp, metersFrom, wrap, type Frame } from "@/lib/skyline-view";
@@ -42,15 +41,10 @@ export function EyeLevel({ at, target, name, rise }: { at: LngLat; target: Targe
   useEffect(() => {
     if (!frame) return;
     const { east, north } = metersFrom({ lng, lat }, target.lng, target.lat);
-    const bridge = target.id.startsWith("bridge:") ? target.id.slice(7) : null;
     let count = 0;
     const skyline: Skyline = new Skyline({ lng, lat }, false, () => {
       setScene({ skyline, loading: skyline.loading, failed: skyline.failed, count: ++count });
-    }, {
-      radius: Math.hypot(east, north) + 2500,
-      extra: target.decks?.map(({ rings, base, height }) => ({ rings, base, height, id: target.id })),
-      nameShape: (bid) => bridge && bridgeTowerLinks[bid] === bridge ? target.id : null,
-    });
+    }, undefined, Math.hypot(east, north) + 2500);
     skyline.look(frame.bearing, frame.width / frame.scale);
     return () => skyline.stop();
   }, [lng, lat, target, frame]);

@@ -13,6 +13,10 @@ const DEG = 180 / Math.PI;
 const METERS = 111_320;
 const TAU = Math.PI * 2;
 const COLUMNS = 34;
+/** Meters to step aside when testing whether a view holds up. */
+const STEP = 4;
+/** Two spots closer than this, in meters, are the same spot. */
+const APART = 20;
 
 export type LngLat = { lng: number; lat: number };
 /** A square of cells centered on the target. Column 0, row 0 is the northwest corner. */
@@ -78,8 +82,11 @@ export function raiseRoofs(grid: Grid, roofs: Float32Array, shapes: Shape[], alw
 
 export type Upright = { x: number; y: number; top: number; base: number };
 
-/** Points spread along the target's outer walls and setbacks, starting from its highest point. */
-export function pickUprights(grid: Grid, own: Float32Array, deck?: { cells: Set<number>; base: number; top: number }, count = COLUMNS): Upright[] {
+/**
+ * Points spread along the target's outer walls and setbacks, starting from its highest point. `foot` is above
+ * ground for the few buildings where only an upper part is linked to the record.
+ */
+export function pickUprights(grid: Grid, own: Float32Array, deck?: Map<number, { base: number; top: number }>, foot = 0, count = COLUMNS): Upright[] {
   const edges: (Upright & { gap: number })[] = [];
   let tallest = -1;
   for (let index = 0; index < own.length; index++) {
@@ -87,12 +94,12 @@ export function pickUprights(grid: Grid, own: Float32Array, deck?: { cells: Set<
     if (!top) continue;
     if (own[index - 1] >= top && own[index + 1] >= top && own[index - grid.size] >= top && own[index + grid.size] >= top) continue;
     if (tallest < 0 || top > edges[tallest].top) tallest = edges.length;
-    edges.push({ ...cellCenter(grid, index), top, base: 0, gap: Infinity });
+    edges.push({ ...cellCenter(grid, index), top, base: Math.min(foot, top - 1), gap: Infinity });
   }
-  for (const index of deck?.cells ?? []) {
+  for (const [index, { base, top }] of deck ?? []) {
     if (own[index]) continue;
-    if (tallest < 0) tallest = 0;
-    edges.push({ ...cellCenter(grid, index), top: deck!.top, base: deck!.base, gap: Infinity });
+    if (tallest < 0 || top > edges[tallest].top) tallest = edges.length;
+    edges.push({ ...cellCenter(grid, index), top, base, gap: Infinity });
   }
   const picked: Upright[] = [];
   for (let next = tallest; next >= 0 && picked.length < count;) {
@@ -228,13 +235,21 @@ export function scoreGrid(sight: Pick<Sight, "seen" | "rise">, look: Look) {
 
 /** `ground` is 1 on a roadway and 2 where you can stand: sidewalks, plazas, paths and parks. */
 export const STANDING = 2;
-export type Peak = { x: number; y: number; index: number; score: number };
+export type Sighting = {
+  /** Percent of the target in view, compared with the same view if nothing else were built. */
+  seen: number;
+  /** Degrees up to the highest part in view, or to its top if none is. */
+  rise: number;
+};
+export type Place = Sighting & { x: number; y: number; index: number; score: number };
+export const ROSE_SLICES = 36;
+/** The best place to stand in each compass direction, starting at north, or null where nothing is in view. */
+export type Best = { spots: Place[]; slices: (Place | null)[] };
 
-/** The best places to stand, each in a clearly different direction or distance from the others. */
-export function findPeaks(grid: Grid, scores: Float32Array, ground: Uint8Array, count = 5): Peak[] {
-  const { size } = grid;
-  const block = Math.max(4, Math.round(20 / grid.cell));
-  const candidates: Peak[] = [];
+/** The most promising places on the grid: the best one at each distance in each direction. */
+function contenders(grid: Grid, scores: Float32Array, ground: Uint8Array) {
+  const { size } = grid, block = Math.max(4, Math.round(20 / grid.cell));
+  const found = Array.from({ length: ROSE_SLICES }, () => new Map<number, { index: number; score: number }>());
   for (let top = 1; top < size - 1; top += block) for (let left = 1; left < size - 1; left += block) {
     let best = 0, at = -1;
     for (let row = top; row < Math.min(top + block, size - 1); row++) for (let column = left; column < Math.min(left + block, size - 1); column++) {
@@ -249,36 +264,46 @@ export function findPeaks(grid: Grid, scores: Float32Array, ground: Uint8Array, 
       const score = open < 3 ? 0 : sum / open;
       if (score > best) { best = score; at = index; }
     }
-    if (at >= 0) candidates.push({ ...cellCenter(grid, at), index: at, score: best });
+    if (at < 0) continue;
+    const { x, y } = cellCenter(grid, at);
+    const slice = found[Math.round((Math.atan2(x, -y) * DEG + 360) / (360 / ROSE_SLICES)) % ROSE_SLICES];
+    const ring = Math.round(Math.log(Math.hypot(x, y)) / Math.log(1.4));
+    if (best > (slice.get(ring)?.score ?? 0)) slice.set(ring, { index: at, score: best });
   }
-  candidates.sort((a, b) => b.score - a.score);
-  const peaks: Peak[] = [];
-  for (const candidate of candidates) {
-    if (candidate.score < 0.15 || peaks.length === count) break;
-    const distance = Math.hypot(candidate.x, candidate.y);
-    const repeat = peaks.some((peak) => {
-      const other = Math.hypot(peak.x, peak.y);
-      const turn = Math.acos(clamp((peak.x * candidate.x + peak.y * candidate.y) / (other * distance), -1, 1)) * DEG;
-      return turn < 32 && Math.max(other, distance) / Math.min(other, distance) < 1.9;
-    });
-    if (!repeat) peaks.push(candidate);
-  }
-  return peaks;
+  return found.map((rings) => [...rings.values()].sort((a, b) => b.score - a.score).slice(0, 3));
 }
 
-export const ROSE_SLICES = 36;
-export type Slice = { score: number; peak: Peak | null };
+/**
+ * The best places to stand. The grid only suggests them: `check` measures each one properly, and a spot has to
+ * hold up a few steps to every side too, since nobody stands on an exact point.
+ */
+export function bestPlaces(grid: Grid, scores: Float32Array, ground: Uint8Array, look: Look, check: (x: number, y: number) => Sighting, count = 5): Best {
+  const measure = (x: number, y: number) => { const sighting = check(x, y); return { ...sighting, score: sighting.seen / 100 * framing(look, sighting.rise) }; };
+  const checked = contenders(grid, scores, ground).map((slice) => slice.map(({ index }): Place => {
+    const at = cellCenter(grid, index);
+    return { ...at, index, ...measure(at.x, at.y) };
+  }).sort((a, b) => b.score - a.score));
+  const slices = checked.map(([best]) => best?.score > 0 ? best : null);
 
-/** The best standing place in each compass direction out from the target, starting at north. */
-export function compassRose(grid: Grid, scores: Float32Array, ground: Uint8Array): Slice[] {
-  const slices = Array.from({ length: ROSE_SLICES }, (): Slice => ({ score: 0, peak: null }));
-  for (let index = 0; index < scores.length; index++) {
-    if (ground[index] !== STANDING || !scores[index]) continue;
-    const { x, y } = cellCenter(grid, index);
-    const slice = slices[Math.round((Math.atan2(x, -y) * DEG + 360) / (360 / ROSE_SLICES)) % ROSE_SLICES];
-    if (scores[index] > slice.score) { slice.score = scores[index]; slice.peak = { x, y, index, score: scores[index] }; }
+  const queue = checked.flat().map((place) => ({ place, steady: false, score: place.score }));
+  const spots: Place[] = [];
+  while (spots.length < count) {
+    queue.sort((a, b) => b.score - a.score);
+    const next = queue.shift();
+    if (!next || next.score < 0.15) break;
+    const { x, y } = next.place, distance = Math.hypot(x, y);
+    const repeat = spots.some((spot) => {
+      if (Math.hypot(spot.x - x, spot.y - y) < APART) return true;
+      const other = Math.hypot(spot.x, spot.y);
+      const turn = Math.acos(clamp((spot.x * x + spot.y * y) / (other * distance), -1, 1)) * DEG;
+      return turn < 32 && Math.max(other, distance) / Math.min(other, distance) < 1.9;
+    });
+    if (repeat) continue;
+    if (next.steady) { spots.push(next.place); continue; }
+    const around = [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]].flatMap(([dx, dy]) => ground[cellAt(grid, x + dx, y + dy)] ? [measure(x + dx, y + dy).score] : []);
+    queue.push({ ...next, steady: true, score: around.reduce((sum, score) => sum + score, next.score) / (around.length + 1) });
   }
-  return slices;
+  return { spots, slices };
 }
 
 /** The nearest public place to a point, or -1 when there is none within `reach` meters. */

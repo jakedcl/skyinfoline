@@ -14,7 +14,7 @@ The running site reads catalog files. It does not query Neon. `scripts/pull-cata
 | Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
 | Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
 | Viewing spots (`/views`) | Active | `src/app/views/view-finder.tsx` (the page), `src/lib/sightlines.ts` (the math). See "How viewing spots work" |
-| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, and drawing them) |
+| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, which way to face and how far to zoom, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, retries, and drawing them), `src/lib/skyline-bridges.ts` (decks, towers and sketched cables). The time slider is the home map's `src/components/play/time-bar.tsx` |
 | Skyline, Lower Manhattan 3D, Sources, legal pages | Maintained | see Routes below |
 | Explore (`/explore`) | Legacy | `src/app/explore/page.tsx`, `src/components/map-panel.tsx`, `searchBuildings` in `src/lib/catalog.ts` |
 
@@ -188,7 +188,7 @@ flowchart TB
   districtTs --> catalogTs
 ```
 
-`src/app/layout.tsx` wraps every page. It imports `src/components/atlas-search-provider.tsx`, `src/components/site-header.tsx`, and `src/components/site-footer.tsx`. `src/app/privacy/page.tsx` imports `src/lib/site-metadata.ts`. `src/app/accessibility/page.tsx` imports that helper and `next/link`.
+`src/app/layout.tsx` wraps every page. It imports `src/components/atlas-search-provider.tsx`, `src/components/site-header.tsx`, and `src/components/site-footer.tsx`. `src/components/dcl-dev-mark.tsx` is the linked DCL Dev agency image used in `src/components/site-footer.tsx`. `src/app/privacy/page.tsx` imports `src/lib/site-metadata.ts`. `src/app/accessibility/page.tsx` imports that helper and `next/link`.
 
 `src/app/explore/page.tsx` still imports `src/components/map-panel.tsx`. A request with `view=map` redirects to `/` before that map can render, so the explore list is what `/explore` currently shows.
 
@@ -318,14 +318,15 @@ The six map implementations:
 
 ### How viewing spots work
 
-Everything on `/views` is worked out in the visitor's browser, so there is no data file to regenerate and no server cost.
+Everything on `/views` is worked out in the visitor's browser, so there is no server cost. The MCP server can't run it per request, so its four landmarks come from `src/lib/viewing-spots.json`. Rewrite that file with `npm run viewing-spots` after changing the math or the building tiles.
 
-1. `src/lib/sightlines-study.ts` loads the z13 building tiles and z14 OpenFreeMap tiles around the building, out to 7 times its height (350 m to 2.6 km).
-2. `src/lib/public-ground.ts` marks streets, paths, plazas and parks. It leaves out bridges, tunnels, private paths, locked parks, and anywhere more than 450 m from a mapped building, because our tiles stop at the city line.
-3. `traceSightlines` in `src/lib/sightlines.ts` sends rays out from about 34 points on the building's walls. Each place gets the percent of the building it can see, compared with the same view if nothing else were built.
-4. `scoreGrid` multiplies that by how well the distance suits the chosen kind of view. `findPeaks` picks the best spots and `compassRose` the best in each direction.
+1. `src/lib/sightlines-study.ts` loads the z13 building tiles and z14 OpenFreeMap tiles around the building, out to 7 times its height (350 m to 2.6 km). A building with no shape, or a shape far shorter than its recorded height, gets a message instead of spots (`shapeFits`).
+2. `src/lib/public-ground.ts` marks streets, paths, plazas and parks. It leaves out bridges, tunnels, private paths, locked parks, closed islands, and anywhere outside `src/lib/city-limits.ts`. Our building tiles stop at the city line, so every view from New Jersey would wrongly look clear.
+3. `traceSightlines` in `src/lib/sightlines.ts` sends rays out from about 34 points on the building's walls. Each place gets the percent of the building it can see, compared with the same view if nothing else were built. This paints the map. It rounds walls to a grid cell, so it only suggests spots.
+4. `scoreGrid` multiplies that by how well the distance suits the chosen kind of view. `bestPlaces` takes the best candidates in each direction.
+5. `checkSight` in `src/lib/true-outlines.ts` measures those candidates again against the real wall outlines. Every named spot, compass slice, hover label and percentage on the page comes from this check. A named spot also has to hold up 4 m to each side.
 
-In December 2026 the percentages were compared with exact footprint projection at 360 random places around three towers. The average gap was 4 to 5 points.
+In December 2026 the map colors were compared with the true-outline check at 4,680 places around 39 buildings, 36 of them picked at random. The average gap was 5 points, and about 1 place in 100 was off by more than 30.
 
 ### Browse and building reference
 
@@ -417,7 +418,7 @@ flowchart TB
 | `/lower-manhattan-3d` | `src/app/lower-manhattan-3d/page.tsx` | Lower Manhattan 3D district view |
 | `/views` | `src/app/views/page.tsx` | Where any building or bridge can be seen from. `b` is a building ID or `bridge:<key>`, `look` is `close` or `far`, and `at` is a chosen spot |
 | `/skyline` | `src/app/skyline/page.tsx` | Historic skyline photo |
-| `/skyline-view` | `src/app/skyline-view/page.tsx` | Look around the skyline from the ground, with a quiz and camera overlay; client reads `/data/points.json`, `/data/selection` and the building tiles on R2 |
+| `/skyline-view` | `src/app/skyline-view/page.tsx` | Look around the skyline from the ground, with a quiz and camera overlay; client reads `/data/points.json`, `/data/selection`, `public/nyc-bridge-decks.geojson` and the building tiles on R2 |
 | `/sources` | `src/app/sources/page.tsx` | Source list and refresh dates |
 | `/privacy` | `src/app/privacy/page.tsx` | Privacy |
 | `/accessibility` | `src/app/accessibility/page.tsx` | Accessibility |
@@ -425,6 +426,7 @@ flowchart TB
 | `/data/search.json` | `src/app/data/search.json/route.ts` | Search index for the palette |
 | `/data/outlines.json` | `src/app/data/outlines.json/route.ts` | Catalog outlines |
 | `/data/selection` | `src/app/data/selection/route.ts` | Selection detail for the home card |
+| `/mcp` | `src/app/mcp/page.tsx` | How to connect AI tools to the MCP server at `/api/mcp` |
 
 ### Maps
 
@@ -460,6 +462,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/vocab-normalize.ts` | Shared name keys and credit parsers |
 | `src/lib/atlas-vocabulary.ts` | Server-side alias resolution and style keys, including the catalog-only chronology mode |
 | `src/lib/atlas-slugs.ts` | Shared URL slug conversion, retaining the article-specific trim mode |
+| `src/lib/mcp-catalog.ts` | Read-only queries behind the MCP server (`/api/mcp`): search, building detail with photo credits, nearby, viewing spots, catalog gaps |
 
 ### Map helpers
 
@@ -473,6 +476,8 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/map-places.ts` | Resolves clicks on bridges and complexes |
 | `src/lib/sightlines.ts` | How much of a building each place can see, scoring, best spots and compass directions. Pure math, tested in `src/lib/sightlines.check.ts` |
 | `src/lib/public-ground.ts` | Which places are public, and their names, from OpenFreeMap tiles |
+| `src/lib/true-outlines.ts` | Measures what one place can see against the real wall outlines, with no grid |
+| `src/lib/city-limits.ts` | Outline of New York City, from the Department of City Planning |
 | `src/lib/sightlines-study.ts`, `src/lib/sightlines.worker.ts` | Load the tiles and run the math for one building, inside a web worker |
 
 ### Shared helpers
@@ -523,6 +528,18 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/map-3d-screenshots.mjs`, `scripts/map-pin-screenshots.mjs`, `scripts/profile-atlas-home.mjs` | Manual map screenshots and load timings |
 | `scripts/check-docs.mjs` | Fails when this file or another doc is out of step with the code |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |
+
+### MCP server
+
+Read-only MCP endpoint for AI tools at `/api/mcp` (Streamable HTTP, stateless, no Redis). Human docs are at `/mcp`. It serves the same build-time snapshot as the pages and never queries the database.
+
+| File | Role |
+| --- | --- |
+| `src/app/api/mcp/route.ts` | Endpoint: body-size guard, rate limit, then `mcp-handler` |
+| `src/lib/mcp-server.ts` | Tool and resource registration, input schemas, JSON output |
+| `src/lib/mcp-rate-limit.ts` | Best-effort per-instance rate limit by IP |
+| `scripts/viewing-spots.mts` | Rewrites the MCP server's viewing spots (`npm run viewing-spots`) |
+| `scripts/mcp-smoke.mjs` | End-to-end check against local, preview or production (`npm run mcp:smoke -- <url>`) |
 
 ## Test-only helpers
 
