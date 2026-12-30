@@ -3,6 +3,9 @@ import { VectorTile, type VectorTileLayer } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { PMTiles } from "pmtiles";
 import { NYC_BUILDINGS_PMTILES_URL } from "./nyc-buildings-tiles";
+import { bridgeFromTowerBid, bridgePlaceId } from "./bridge-links";
+import { complexFromBid, complexPlaceId } from "./map-places";
+import { loadBridges, type BridgePart } from "./skyline-bridges";
 import { angleDifference, metersFrom, screenX, screenY, wrap, type Frame, type Viewpoint } from "./skyline-view";
 import { mapFeatureId } from "./tower-shapes";
 
@@ -13,6 +16,9 @@ const TILE_REACH = 2700;
 const EYE = 1.7;
 const COLUMNS = 7200;
 const RISE_MS = 650;
+const TILE_WAIT_MS = 15_000;
+/** Waits before trying failed tiles again, before asking the visitor to. */
+const RETRY_MS = [1200, 4000];
 const DEG = 180 / Math.PI;
 
 type Ring = [number, number][];
@@ -21,7 +27,11 @@ export type Footprint = { rings: Ring[]; height: number; base: number; id: strin
 /** One wall facing the viewer. Azimuths run left to right and can pass 360. */
 type Wall = { from: number; to: number; top: [number, number]; base: [number, number]; tone: number };
 export type Mass = {
+  /** A catalog id, or the place id of a bridge or housing complex. */
   id: string | null;
+  kind?: BridgePart["kind"];
+  /** The underside of a bridge deck, as directions and height over distance. */
+  under?: { azimuth: number; slope: number }[];
   height: number;
   /** Meters to the nearest wall. */
   near: number;
@@ -33,7 +43,12 @@ export type Mass = {
   walls: Wall[];
   /** Degrees of the view where this roof rises above everything in front of it. */
   seen: number;
+  /** The most it rises above whatever is in front of it, as height over distance. */
+  clear: number;
+  /** Middle of the widest stretch of roof that shows, where a name can point. */
+  mark: { azimuth: number; slope: number };
   born: number;
+  fills?: { key: string; colors: string[] };
 };
 
 /** Height over distance as seen from eye level, with the Earth's curve and refraction. */
@@ -93,47 +108,121 @@ export function projectFootprint({ rings, height, base, id }: Footprint, view: V
     }
   }
   if (!walls.length || right - left > 150 || near > RADIUS) return null;
-  return { id, height, near, left, right, top: slopeOf(height, near), foot: slopeOf(base, near), walls, seen: 0, born };
+  return { id, height, near, left, right, top: slopeOf(height, near), foot: slopeOf(base, near), walls, seen: 0, clear: 0, mark: { azimuth: (left + right) / 2, slope: slopeOf(height, near) }, born };
 }
 
-/** Walk outward from the viewer and keep only what shows above nearer buildings. Returns far to near. */
+/** Bridge decks and cables, which can be seen under and through. */
+export function projectBridge(part: BridgePart, view: Viewpoint): Mass | null {
+  if (part.kind !== "cable") {
+    const mass = projectFootprint({ rings: [part.shape], height: part.height, base: part.base, id: part.id }, view);
+    if (!mass || part.kind === "tower") return mass;
+    const middle = (mass.left + mass.right) / 2;
+    mass.kind = "deck";
+    mass.under = part.shape.map(([lng, lat]) => {
+      const { east, north } = metersFrom(view, lng, lat);
+      return { azimuth: middle + angleDifference(Math.atan2(east, north) * DEG, middle), slope: slopeOf(part.base, Math.hypot(east, north)) };
+    });
+    return mass;
+  }
+  const [a, b] = part.shape.map(([lng, lat], index) => {
+    const { east, north } = metersFrom(view, lng, lat);
+    const distance = Math.hypot(east, north);
+    return { azimuth: Math.atan2(east, north) * DEG, distance, top: slopeOf(index ? part.endHeight : part.height, distance), base: slopeOf(part.base, distance) };
+  });
+  const near = Math.min(a.distance, b.distance), span = angleDifference(b.azimuth, a.azimuth);
+  if (near < 8 || near > RADIUS || Math.abs(span) > 90) return null;
+  const start = wrap(a.azimuth);
+  const ends = [{ ...a, azimuth: start }, { ...b, azimuth: start + span }];
+  const [l, r] = span >= 0 ? ends : ends.reverse();
+  const top = Math.max(a.top, b.top);
+  return {
+    id: part.id, kind: "cable", height: part.height, near, left: l.azimuth, right: r.azimuth, top, foot: Math.min(a.base, b.base),
+    walls: [{ from: l.azimuth, to: r.azimuth, top: [l.top, r.top], base: [l.base, r.base], tone: 1 }],
+    seen: 0, clear: 0, mark: { azimuth: (l.azimuth + r.azimuth) / 2, slope: top }, born: 0,
+  };
+}
+
+/** Height over distance of a wall's top edge in one direction. */
+function topAt(wall: Wall, azimuth: number, edge = wall.top) {
+  const span = wall.to - wall.from;
+  const t = span > 1e-9 ? Math.min(1, Math.max(0, (azimuth - wall.from) / span)) : 0.5;
+  return edge[0] + (edge[1] - edge[0]) * t;
+}
+
+/**
+ * Walk outward from the viewer and keep only what shows above nearer buildings, following each
+ * roof edge rather than the whole block. Takes masses nearest first and returns them far to near.
+ */
 export function visibleMasses(masses: Mass[]) {
   const roofline = new Float32Array(COLUMNS).fill(-1);
+  const own = new Float32Array(COLUMNS);
   const perDegree = COLUMNS / 360;
   const visible: Mass[] = [];
-  for (const mass of [...masses].sort((a, b) => a.near - b.near)) {
+  for (const mass of masses) {
     const first = Math.floor(mass.left * perDegree), last = Math.max(first, Math.ceil(mass.right * perDegree) - 1);
-    let seen = 0;
+    const at = (column: number) => ((column % COLUMNS) + COLUMNS) % COLUMNS;
+    for (let column = first; column <= last; column++) own[at(column)] = -1;
+    for (const wall of mass.walls) {
+      const from = Math.max(first, Math.floor(wall.from * perDegree)), to = Math.min(last, Math.max(from, Math.ceil(wall.to * perDegree) - 1));
+      for (let column = from; column <= to; column++) {
+        const index = at(column), slope = topAt(wall, (column + 0.5) / perDegree);
+        if (slope > own[index]) own[index] = slope;
+      }
+    }
+    const open = mass.kind === "deck" || mass.kind === "cable";
+    let seen = 0, clear = 0, run = 0, widest = 0, end = first;
     for (let column = first; column <= last; column++) {
-      const index = ((column % COLUMNS) + COLUMNS) % COLUMNS;
-      if (mass.top > roofline[index]) { roofline[index] = mass.top; seen++; }
+      const index = at(column);
+      if (own[index] <= roofline[index]) { run = 0; continue; }
+      clear = Math.max(clear, own[index] - Math.max(roofline[index], open ? 0 : mass.foot, 0));
+      if (!open) roofline[index] = own[index];
+      seen++;
+      if (++run > widest) { widest = run; end = column; }
     }
     mass.seen = seen / perDegree;
-    if (seen) visible.push(mass);
+    mass.clear = clear;
+    if (!seen) continue;
+    const middle = end - (widest - 1) / 2;
+    mass.mark = { azimuth: (middle + 0.5) / perDegree, slope: own[at(Math.floor(middle))] };
+    visible.push(mass);
   }
   return { visible: visible.reverse(), roofline };
 }
 
-/** The building at a point on the screen, nearest first. */
+/** The building at a point on the screen, nearest first. `slack` forgives a finger that just misses. */
 export function massAt(visible: Mass[], frame: Frame, x: number, y: number, slack = 0): Mass | null {
+  let close: Mass | null = null;
   for (let index = visible.length - 1; index >= 0; index--) {
     const mass = visible[index];
-    const left = screenX(frame, (mass.left + mass.right) / 2) - (mass.right - mass.left) / 2 * frame.scale;
-    const right = left + (mass.right - mass.left) * frame.scale;
-    if (x < left - slack || x > right + slack) continue;
-    if (y >= screenY(frame, mass.top) - slack && y <= screenY(frame, mass.foot) + 6) return mass;
+    if (mass.kind === "cable") continue;
+    const middle = (mass.left + mass.right) / 2, half = (mass.right - mass.left) / 2 * frame.scale;
+    const offset = x - screenX(frame, middle);
+    if (Math.abs(offset) > half + slack || y > screenY(frame, mass.foot) + 6) continue;
+    const azimuth = middle + offset / frame.scale;
+    if (mass.walls.some((wall) => azimuth >= wall.from && azimuth <= wall.to && y >= screenY(frame, topAt(wall, azimuth)) &&
+      (mass.kind !== "deck" || y <= screenY(frame, topAt(wall, azimuth, wall.base)) + 4))) return mass;
+    if (slack && !close && y >= screenY(frame, mass.top) - slack) close = mass;
   }
-  return null;
+  return close;
 }
 
 let archive = new PMTiles(NYC_BUILDINGS_PMTILES_URL);
 const tileCache = new Map<string, Promise<VectorTileLayer | null>>();
 
+/** A request that never answers counts as failed, so it can be tried again. */
+function inTime<T>(request: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("slow")), TILE_WAIT_MS); });
+  return Promise.race([request, late]).finally(() => clearTimeout(timer));
+}
+/** Let the page draw and respond to touch between pieces of work. */
+function breathe() { return new Promise<void>((resolve) => setTimeout(resolve, 0)); }
+
 function cachedTile(x: number, y: number) {
   const key = `${x}/${y}`;
   let promise = tileCache.get(key);
   if (!promise) {
-    promise = archive.getZxy(ZOOM, x, y).then((data) =>
+    promise = inTime(archive.getZxy(ZOOM, x, y)).then((data) =>
       data ? new VectorTile(new PbfReader(new Uint8Array(data.data))).layers.buildings ?? null : null);
     promise.catch(() => tileCache.delete(key));
     tileCache.set(key, promise);
@@ -142,9 +231,12 @@ function cachedTile(x: number, y: number) {
   return promise;
 }
 
+function tileAt({ lng, lat }: Viewpoint) {
+  return { column: (lng + 180) / 360 * SIZE, row: (1 - Math.asinh(Math.tan(lat / DEG)) / Math.PI) / 2 * SIZE };
+}
+
 function tilesAround(view: Viewpoint) {
-  const column = (view.lng + 180) / 360 * SIZE;
-  const row = (1 - Math.asinh(Math.tan(view.lat / DEG)) / Math.PI) / 2 * SIZE;
+  const { column, row } = tileAt(view);
   const reach = Math.ceil(RADIUS / 3600) + 1;
   const tiles: { x: number; y: number; distance: number; azimuth: number }[] = [];
   for (let x = Math.floor(column) - reach; x <= column + reach; x++) for (let y = Math.floor(row) - reach; y <= row + reach; y++) {
@@ -156,40 +248,105 @@ function tilesAround(view: Viewpoint) {
   return tiles.sort((a, b) => a.distance - b.distance);
 }
 
+/** A housing complex or bridge that a shape belongs to when it has no catalog page of its own. */
+function placeOf(bid: unknown) {
+  const complex = complexFromBid(bid), bridge = bridgeFromTowerBid(bid);
+  return complex ? complexPlaceId(complex.key) : bridge ? bridgePlaceId(bridge.key) : null;
+}
+
 /** Loads buildings for one viewpoint, only in the directions someone has looked. */
 export class Skyline {
   visible: Mass[] = [];
   roofline = new Float32Array(COLUMNS).fill(-1);
+  /** True once some tiles have failed every automatic try. */
   failed = false;
   loading = false;
+  /** Nearest first. */
   private masses: Mass[] = [];
+  private standing: Mass[] = [];
   private waiting: ReturnType<typeof tilesAround>;
+  private missed: ReturnType<typeof tilesAround> = [];
+  private tries = 0;
+  private bridges: "waiting" | "missed" | "done" = "waiting";
+  /** Catalog ids that have a shape, and tiles read so far, to tell which buildings have none. */
+  readonly shaped = new Set<string>();
+  private read = new Set<string>();
   private facing = { bearing: 0, half: 0 };
   private stopped = false;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private born = -Infinity;
 
-  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void) {
+  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void, private stood: (id: string | null) => boolean = () => true) {
     this.waiting = tilesAround(view);
   }
 
   look(bearing: number, fov: number) {
     this.facing = { bearing, half: fov / 2 + 10 };
+    // While a retry is due, turning around shouldn't use up the attempts.
+    if (!this.loading && !this.retryTimer) void this.load();
+  }
+
+  stop() { this.stopped = true; clearTimeout(this.retryTimer); }
+
+  /** Try only the tiles that failed. Everything already standing stays put. */
+  retry() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    if (this.stopped || (!this.missed.length && this.bridges !== "missed")) return;
+    if (this.bridges === "missed") this.bridges = "waiting";
+    this.failed = false;
+    this.waiting = [...this.missed, ...this.waiting].sort((a, b) => a.distance - b.distance);
+    this.missed = [];
     if (!this.loading) void this.load();
   }
 
-  stop() { this.stopped = true; }
-
-  retry() {
-    // The reader keeps a failed first request, so a retry needs a new one.
-    archive = new PMTiles(NYC_BUILDINGS_PMTILES_URL);
-    this.failed = false;
-    this.waiting = tilesAround(this.view);
-    this.masses = [];
-    void this.load();
+  /** Change which buildings have been built yet. New ones grow out of the ground. */
+  show(stood: (id: string | null) => boolean) {
+    this.stood = stood;
+    const before = new Set(this.standing);
+    const next = this.masses.filter((mass) => stood(mass.id));
+    if (next.length === before.size && next.every((mass) => before.has(mass))) return;
+    const now = performance.now();
+    for (const mass of next) if (!before.has(mass)) { mass.born = now; this.born = now; }
+    this.settle();
   }
 
   /** True while new buildings are still growing out of the ground. */
   growing(now: number) { return this.rise && now - this.born < RISE_MS; }
-  private born = -Infinity;
+
+  /** True when a point's tile has been read and no building shape there carries its id. */
+  shapeless(point: Viewpoint & { id: string }) {
+    if (this.shaped.has(point.id)) return false;
+    const { column, row } = tileAt(point);
+    return this.read.has(`${Math.floor(column)}/${Math.floor(row)}`);
+  }
+
+  /**
+   * Where a building without a linked shape stands on the skyline: null if it is too low to
+   * matter or something nearer hides it.
+   * Whatever stands right on its spot is ignored, since that is probably the building itself.
+   */
+  standIn(point: Viewpoint, height: number) {
+    const { east, north } = metersFrom(this.view, point.lng, point.lat);
+    const distance = Math.hypot(east, north), azimuth = Math.atan2(east, north) * DEG;
+    if (distance < 60 || distance > RADIUS) return null;
+    const slope = slopeOf(height, distance);
+    if (slope < 0.03) return null;
+    for (const mass of this.standing) {
+      if (mass.near > distance - 60) break;
+      if (mass.top < slope || mass.kind) continue;
+      const middle = (mass.left + mass.right) / 2, at = middle + angleDifference(azimuth, middle);
+      if (at >= mass.left && at <= mass.right && mass.walls.some((wall) => at >= wall.from && at <= wall.to && topAt(wall, at) > slope)) return null;
+    }
+    return { azimuth: wrap(azimuth), slope };
+  }
+
+  private settle() {
+    this.masses.sort((a, b) => a.near - b.near);
+    this.standing = this.masses.filter((mass) => this.stood(mass.id));
+    Object.assign(this, visibleMasses(this.standing));
+    this.changed();
+  }
 
   private takeBatch() {
     const { bearing, half } = this.facing;
@@ -201,26 +358,58 @@ export class Skyline {
 
   private async load() {
     this.loading = true;
+    if (this.bridges === "waiting") {
+      this.bridges = "done";
+      void loadBridges().then((parts) => {
+        if (this.stopped) return;
+        this.born = performance.now();
+        for (const part of parts) {
+          const mass = projectBridge(part, this.view);
+          if (mass) { mass.born = this.born; this.masses.push(mass); }
+        }
+        this.settle();
+      }).catch(() => { this.bridges = "missed"; if (!this.loading && !this.stopped) this.finish(); });
+    }
     for (let batch = this.takeBatch(); batch.length && !this.stopped; batch = this.takeBatch()) {
       const layers = await Promise.allSettled(batch.map(({ x, y }) => cachedTile(x, y)));
+      for (const [index, result] of layers.entries()) {
+        if (this.stopped) return;
+        if (result.status === "rejected") this.missed.push(batch[index]);
+        else if (result.value) await this.add(result.value, batch[index]);
+      }
       if (this.stopped) return;
-      const now = performance.now();
-      layers.forEach((result, index) => {
-        if (result.status === "rejected") this.failed = true;
-        else if (result.value) this.add(result.value, batch[index], now);
-      });
-      Object.assign(this, visibleMasses(this.masses));
-      this.changed();
+      this.settle();
     }
     this.loading = false;
-    if (!this.stopped) this.changed();
+    if (!this.stopped) this.finish();
   }
 
-  private add(layer: VectorTileLayer, tile: { x: number; y: number; distance: number }, now: number) {
+  private finish() {
+    if (!this.missed.length && this.bridges !== "missed") { this.tries = 0; this.failed = false; }
+    else if (!this.retryTimer) {
+      // The reader keeps a failed first request, so trying again needs a new one.
+      archive = new PMTiles(NYC_BUILDINGS_PMTILES_URL);
+      if (this.tries < RETRY_MS.length) this.retryTimer = setTimeout(() => this.retry(), RETRY_MS[this.tries++]);
+      else this.failed = true;
+    }
+    this.changed();
+  }
+
+  private async add(layer: VectorTileLayer, tile: { x: number; y: number; distance: number }) {
+    const added: Mass[] = [];
+    let paused = performance.now();
     const nearest = Math.max(300, tile.distance - TILE_REACH);
+    this.read.add(`${tile.x}/${tile.y}`);
     for (let index = 0; index < layer.length; index++) {
+      if (index % 40 === 0 && performance.now() - paused > 6) {
+        await breathe();
+        if (this.stopped) return;
+        paused = performance.now();
+      }
       const feature = layer.feature(index);
       const height = Number(feature.properties.h);
+      const own = mapFeatureId(feature.properties);
+      if (own) this.shaped.add(own);
       // Skip anything that would be only a pixel or two tall from here.
       if (!(height >= 6) || height / nearest < 0.003) continue;
       const rings = feature.loadGeometry().map((ring) => ring.map((point): [number, number] => [
@@ -229,10 +418,13 @@ export class Skyline {
       ]));
       const mass = projectFootprint({
         rings: rings.slice(0, feature.type === 3 ? undefined : 0), height, base: Math.max(0, Number(feature.properties.mh) || 0),
-        id: mapFeatureId(feature.properties),
-      }, this.view, now);
-      if (mass) { this.masses.push(mass); this.born = now; }
+        id: own ?? placeOf(feature.properties.bid),
+      }, this.view);
+      if (mass) added.push(mass);
     }
+    if (!added.length) return;
+    this.born = performance.now();
+    for (const mass of added) { mass.born = this.born; this.masses.push(mass); }
   }
 }
 
@@ -242,6 +434,10 @@ function mix(color: readonly number[], other: readonly number[], amount: number)
 }
 const HAZE = [196, 228, 250], SHADE = [18, 34, 74], WHITE = [255, 255, 255];
 function parseHex(hex: string) { return [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)); }
+
+function color(known: string | undefined) { return known ? parseHex(known) : WHITE; }
+function hazeOf(mass: Mass) { return Math.min(mass.near / 9000, 1) ** 0.7; }
+function fadeOf(mass: Mass, marked: boolean, known: boolean) { return marked ? 0 : hazeOf(mass) * (known ? 0.55 : 0.8); }
 
 function prepare(canvas: HTMLCanvasElement, frame: Frame) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -268,16 +464,41 @@ export function drawSkyline(canvas: HTMLCanvasElement, visible: Mass[], frame: F
     const age = paint.rise ? Math.min(1, (paint.now - mass.born) / RISE_MS) : 1;
     const grown = 1 - (1 - age) ** 3;
     const y = (slope: number) => screenY(frame, slope > 0 ? slope * grown : slope);
-    const haze = Math.min(mass.near / 9000, 1) ** 0.7;
+    const haze = hazeOf(mass);
     const known = mass.id ? paint.colors.get(mass.id) : undefined;
     const marked = mass.id !== null && (mass.id === paint.active || mass.id === paint.hover);
-    const color = known ? parseHex(known) : WHITE;
-    const fade = marked ? 0 : haze * (known ? 0.55 : 0.8);
-    for (const wall of mass.walls) {
+    // Wall colors only change when a building is picked, so they are kept between frames.
+    const key = `${known}${marked}`;
+    if (mass.fills?.key !== key) {
+      const fade = fadeOf(mass, marked, Boolean(known));
+      mass.fills = { key, colors: mass.walls.map((wall) => {
+        const shade = (1 - wall.tone) * (known ? 0.32 : 0.2);
+        return mix(color(known).map((channel, index) => channel + (SHADE[index] - channel) * shade), HAZE, fade);
+      }) };
+    }
+    if (mass.kind === "cable") {
+      // The main cable, with one hanger down to the deck.
+      const [wall] = mass.walls;
+      context.strokeStyle = mix(marked ? color(known) : SHADE, HAZE, fadeOf(mass, marked, true));
+      context.lineWidth = marked ? 3.5 : 2;
+      context.beginPath();
+      context.moveTo(x(wall.from), y(wall.top[0])); context.lineTo(x(wall.to), y(wall.top[1]));
+      context.stroke();
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(x(wall.from), y(wall.top[0])); context.lineTo(x(wall.from), y(wall.base[0]));
+      context.stroke();
+      continue;
+    }
+    if (mass.under) {
+      context.fillStyle = mix(color(known).map((channel, index) => channel + (SHADE[index] - channel) * 0.55), HAZE, fadeOf(mass, marked, true));
+      context.beginPath();
+      for (const corner of mass.under) context.lineTo(x(corner.azimuth), y(corner.slope));
+      context.fill();
+    }
+    for (const [index, wall] of mass.walls.entries()) {
       const from = x(wall.from), to = x(wall.to);
-      const shade = (1 - wall.tone) * (known ? 0.32 : 0.2);
-      const lit = color.map((channel, index) => channel + (SHADE[index] - channel) * shade);
-      context.fillStyle = mix(lit, HAZE, fade);
+      context.fillStyle = mass.fills.colors[index];
       context.beginPath();
       context.moveTo(from, y(wall.top[0])); context.lineTo(to + 0.6, y(wall.top[1]));
       context.lineTo(to + 0.6, y(wall.base[1]) + 1); context.lineTo(from, y(wall.base[0]) + 1);
@@ -290,6 +511,7 @@ export function drawSkyline(canvas: HTMLCanvasElement, visible: Mass[], frame: F
     context.beginPath();
     for (const wall of mass.walls) {
       context.moveTo(x(wall.from), y(wall.top[0])); context.lineTo(x(wall.to), y(wall.top[1]));
+      if (mass.kind === "deck") { context.moveTo(x(wall.from), y(wall.base[0])); context.lineTo(x(wall.to), y(wall.base[1])); continue; }
       if (wall.from <= mass.left + 1e-6) { context.moveTo(x(wall.from), y(wall.top[0])); context.lineTo(x(wall.from), y(wall.base[0])); }
       if (wall.to >= mass.right - 1e-6) { context.moveTo(x(wall.to), y(wall.top[1])); context.lineTo(x(wall.to), y(wall.base[1])); }
     }

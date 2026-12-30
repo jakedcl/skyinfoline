@@ -180,7 +180,8 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
 .pl-then-now input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
 .pl-then-now:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 3px; }
 .pl-card-title h1 { font-size: 31px; outline: none; }
-.pl-card > .pl-card-title:nth-child(2) h1 { padding-right: 56px; }
+.pl-card > .pl-card-title:nth-child(2) :is(h1, h1 + p) { padding-right: 56px; }
+.pl-card > .pl-card-title:nth-child(2) { min-height: 58px; }
 .pl-card-title p { margin: 6px 0 0; line-height: 1.4; }
 .pl-flag { width: fit-content; padding: 3px 12px; border-radius: 12px; background: var(--yellow); font-size: 14px; font-weight: 800; }
 .pl-facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; }

@@ -1,32 +1,62 @@
 "use client";
 
-import { Camera, CircleHelp, Crosshair, Minus, Move, Plus, X } from "lucide-react";
+import { Camera, CircleHelp, Compass, Crosshair, History, Minus, Move, Plus, X } from "lucide-react";
+import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BuildingCard } from "@/components/play/building-card";
+import { BuildingCard, type NextStop } from "@/components/play/building-card";
+import { PlaceCard } from "@/components/play/place-card";
+import { TimeBar } from "@/components/play/time-bar";
 import { usePlaySelectionDetail } from "@/components/play/use-play-selection";
 import { SkylineMap } from "@/components/skyline-map";
 import type { AtlasPoint } from "@/lib/atlas";
 import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
-import { eraColor, finishedYear, TIME_ERAS } from "@/lib/play-time";
+import { bridgePlaceId, bridges } from "@/lib/bridge-links";
+import { complexes } from "@/lib/complex-links";
+import { bridgePlace, complexPlace, complexPlaceId, type MapPlace } from "@/lib/map-places";
+import { mapYear } from "@/lib/play-map";
+import { eraColor, finishedYear, parseTimeYear, TIME_END, TIME_ERAS } from "@/lib/play-time";
 import { drawRoofline, drawSkyline, massAt, Skyline, type Mass } from "@/lib/skyline-massing";
 import {
-  angleDifference, cameraFov, cameraPose, clamp, compassName, inNewYork, MAX_FOV, MIN_FOV, placeLabels, readView,
-  screenX, screenY, SPOTS, wrap, type Frame, type LabelTarget, type Viewpoint,
+  angleDifference, bestBearing, cameraFov, cameraPose, clamp, compassName, fittingFov, horizonAround, inNewYork, MAX_FOV,
+  MIN_FOV, placeLabels, readView, screenX, screenY, SPOTS, wrap, type Frame, type LabelTarget, type Viewpoint,
 } from "@/lib/skyline-view";
 
 type SensorEvent = DeviceOrientationEvent & { webkitCompassHeading?: number };
-type Scene = { visible: Mass[]; roofline: Float32Array; loading: boolean; failed: boolean };
-type Quiz = { target: string; right: number; asked: string[]; state: "asking" | "right" | "shown"; wrong: string | null };
+type Scene = { visible: Mass[]; from: Skyline | null; roofline: Float32Array; loading: boolean; failed: boolean };
+type Quiz = {
+  target: string;
+  asked: string[];
+  /** Found on the first try. */
+  right: number;
+  state: "asking" | "right" | "shown" | "done";
+  /** The last wrong guess. `id` is null for a building outside the catalog. */
+  wrong: { id: string | null; azimuth: number } | null;
+  missed: boolean;
+};
 
-const EMPTY: Scene = { visible: [], roofline: new Float32Array(0), loading: true, failed: false };
+const EMPTY: Scene = { visible: [], from: null, roofline: new Float32Array(0), loading: true, failed: false };
 const RAD = Math.PI / 180;
+const ROUND = 5;
+/** One year on screen while playing, as on the home map. */
+const PLAY_TICK_MS = 110;
+/** Hardly anything on today's skyline is older, so playing starts here. */
+const PLAY_FROM = 1860;
+const CONFETTI = Array.from({ length: 18 }, (_, index) => ({ turn: index * 137.5, far: 50 + index % 4 * 22, color: TIME_ERAS[index % 5].color }));
 const TICKS = Array.from({ length: 24 }, (_, index) => index * 15);
+
+/** Bridges and housing complexes, which have a name and year but no catalog page. */
+const PLACES = new Map<string, MapPlace>([
+  ...bridges.map((bridge): [string, MapPlace] => [bridgePlaceId(bridge.key), bridgePlace(bridge.key)!]),
+  ...complexes.map((complex): [string, MapPlace] => [complexPlaceId(complex.key), complexPlace(complex.key)!]),
+]);
+/** Ranks places among catalog buildings when names compete for room. */
+const PLACE_FAME = 14;
 
 /** Some records are named only for their street, which doesn't say which building it is. */
 function streetOnly(point: AtlasPoint) { return point.name === point.address && !/^\d/.test(point.name); }
 
-function shortName(point: AtlasPoint) {
-  const name = point.name.split(/,| \(/)[0];
+function shortName(full: string) {
+  const name = full.split(/,| \(/)[0];
   return name.length > 26 ? `${name.slice(0, 25).trimEnd()}…` : name;
 }
 
@@ -44,13 +74,18 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const [initial] = useState(() => readView(initialQuery));
   const [view, setView] = useState<Viewpoint>(initial.view);
   const [bearing, setBearing] = useState(initial.bearing);
+  /** Where someone last landed, which sets the zoom until they change it. */
+  const [arrival, setArrival] = useState(initial.bearing);
   const [chosenFov, setFov] = useState(initial.fov);
   const [pitch, setPitch] = useState(initial.pitch);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [points, setPoints] = useState<AtlasPoint[]>([]);
   const [pointsFailed, setPointsFailed] = useState(false);
   const [scene, setScene] = useState<Scene>(EMPTY);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => typeof initialQuery.sel === "string" ? initialQuery.sel : null);
+  const [year, setYear] = useState(() => parseTimeYear(typeof initialQuery.year === "string" ? initialQuery.year : null) ?? TIME_END);
+  const [timeOpen, setTimeOpen] = useState(year < TIME_END);
+  const [playing, setPlaying] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [plain, setPlain] = useState<number | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -59,7 +94,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const [notice, setNotice] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const { detail, failedId, retry } = usePlaySelectionDetail(selectedId);
+  const { detail, failedId, retry } = usePlaySelectionDetail(selectedId && !PLACES.has(selectedId) ? selectedId : null);
 
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -68,42 +103,80 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const skyline = useRef<Skyline | null>(null);
   const glide = useRef(0);
   const nudge = useRef({ bearing: 0, pitch: 0 });
+  const moves = useRef({ dx: 0, dy: 0, zoom: 1, at: null as number | null, request: 0 });
+  /** Goes up with every move or new request, so a late answer can't undo a newer choice. */
+  const placing = useRef(0);
+  const opening = useRef(0);
 
-  // A phone shows a narrower slice, so towers stay big enough to tap.
-  const fov = chosenFov ?? (size.width && size.width < 700 ? 42 : 64);
+  const base = size.height - (size.width < 768 ? 216 : 200);
+  const horizonNow = useMemo(() => horizonAround(view, points), [view, points]);
+  // Start zoomed so the tallest tower ahead fills a good part of the sky, near or far, phone or desktop.
+  const fov = chosenFov ?? fittingFov(horizonNow, arrival, size.width, base * 0.45);
   const frame = useMemo<Frame>(() => {
     const { width, height } = size;
     const scale = width / fov;
     // Until someone tilts the view, eye level sits just above the controls.
     // An open card covers the bottom of a phone, so the skyline moves up above it.
-    const horizon = width < 768 && selectedId ? height * 0.44 - 14 : pitch === null ? height - (width < 768 ? 216 : 200) : height / 2 + Math.tan(pitch * RAD) * scale / RAD;
+    const horizon = width < 768 && selectedId ? height * 0.44 - 14 : pitch === null ? base - (timeOpen && width < 768 ? 40 : 0) : height / 2 + Math.tan(pitch * RAD) * scale / RAD;
     return { width, height, bearing, horizon, scale };
-  }, [size, fov, pitch, bearing, selectedId]);
+  }, [size, base, fov, pitch, bearing, selectedId, timeOpen]);
   const live = useRef({ frame, fov, camera });
   useLayoutEffect(() => { live.current = { frame, fov, camera }; });
 
   const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
-  const colors = useMemo(() => new Map(points.flatMap((point): [string, string][] => {
-    const year = finishedYear(point.year);
-    return [[point.id, year === null ? "#ffffff" : eraColor(year)]];
-  })), [points]);
+  const colors = useMemo(() => new Map([
+    ...points.map((point): [string, string] => { const year = finishedYear(point.year); return [point.id, year === null ? "#ffffff" : eraColor(year)]; }),
+    ...[...PLACES.values()].map((place): [string, string] => [place.id, place.year === null ? "#ffffff" : eraColor(place.year)]),
+  ]), [points]);
+  const known = useCallback((id: string | null | undefined) => Boolean(id && (byId.has(id) || PLACES.has(id))), [byId]);
+  const nameOf = (id: string) => byId.get(id)?.name ?? PLACES.get(id)?.name ?? "";
+
+  const years = useMemo(() => new Map([
+    ...points.map((point): [string, number | null] => [point.id, mapYear(point)]),
+    ...[...PLACES.values()].map((place): [string, number | null] => [place.id, place.year]),
+  ]), [points]);
+  // As on the home map, buildings without a date are left out of past years.
+  const stood = useCallback((id: string | null) => year >= TIME_END || (id !== null && (years.get(id) ?? Infinity) <= year), [year, years]);
+  const stoodRef = useRef(stood);
+  useLayoutEffect(() => { stoodRef.current = stood; });
 
   /** Catalog towers that can really be seen from here, not just ones in that direction. */
   const targets = useMemo(() => {
-    const best = new Map<string, { mass: Mass; seen: number; span: number }>();
+    const best = new Map<string, { mass: Mass; seen: number; clear: number; span: number }>();
     for (const mass of scene.visible) {
-      if (!mass.id || !byId.has(mass.id)) continue;
+      if (!mass.id || !known(mass.id) || mass.kind === "cable") continue;
       const entry = best.get(mass.id);
-      const seen = (entry?.seen ?? 0) + mass.seen;
-      const span = Math.max(entry?.span ?? 0, mass.right - mass.left);
-      best.set(mass.id, { mass: entry && entry.mass.top > mass.top ? entry.mass : mass, seen, span });
+      best.set(mass.id, {
+        mass: entry && entry.mass.top > mass.top ? entry.mass : mass,
+        seen: (entry?.seen ?? 0) + mass.seen,
+        clear: Math.max(entry?.clear ?? 0, mass.clear),
+        span: Math.max(entry?.span ?? 0, mass.right - mass.left),
+      });
     }
-    return [...best].flatMap(([id, { mass, seen, span }]): LabelTarget[] => {
-      if (seen < Math.min(0.2, span * 0.4) || mass.top < 0.006) return [];
-      const point = byId.get(id)!;
-      return [{ id, azimuth: wrap((mass.left + mass.right) / 2), slope: mass.top, text: shortName(point), score: Math.min(mass.top, 0.6) * (1 + point.fame / 2.5) }];
+    const shaped = [...best].flatMap(([id, { mass, seen, clear, span }]): LabelTarget[] => {
+      if (seen < Math.min(0.2, span * 0.4) || clear < mass.top * 0.12 || mass.top < 0.006) return [];
+      const name = byId.get(id)?.name ?? PLACES.get(id)!.name;
+      return [{ id, azimuth: wrap(mass.mark.azimuth), slope: mass.mark.slope, text: shortName(name), shows: { wide: seen, high: clear }, score: Math.min(mass.top, 0.6) * (1 + (byId.get(id)?.fame ?? PLACE_FAME) / 2.5) }];
     });
-  }, [scene, byId]);
+    // A bridge is named at its towers, even where the deck passes higher overhead. Towers seen
+    // far apart each get the name, so it is there whichever one is on screen.
+    for (const mass of scene.visible) {
+      if (!mass.id?.startsWith("bridge:") || mass.kind || mass.clear < mass.top * 0.12 || mass.top < 0.006) continue;
+      const target = { id: mass.id, key: `${mass.id}@${wrap(mass.mark.azimuth).toFixed(1)}`, azimuth: wrap(mass.mark.azimuth), slope: mass.mark.slope, text: PLACES.get(mass.id)?.name ?? "", shows: { wide: mass.seen, high: mass.clear }, score: Math.min(mass.top, 0.6) * (1 + PLACE_FAME / 2.5) };
+      const others = shaped.filter((other) => other.id === mass.id);
+      const close = others.find((other) => !other.key || Math.abs(angleDifference(other.azimuth, target.azimuth)) < 25);
+      if (!close) shaped.push(target);
+      else if (!close.key || close.slope < target.slope) shaped[shaped.indexOf(close)] = target;
+    }
+    // Catalog buildings with no linked shape still get a name at their own spot and height.
+    const from = scene.from;
+    const loose = !from ? [] : points.flatMap((point): LabelTarget[] => {
+      if (!point.roofFt || point.statusGroup !== "standing" || best.has(point.id) || !from.shapeless(point) || !stood(point.id)) return [];
+      const at = from.standIn(point, point.roofFt * 0.3048);
+      return at ? [{ id: point.id, azimuth: at.azimuth, slope: at.slope, text: shortName(point.name), score: Math.min(at.slope, 0.6) * (1 + point.fame / 2.5) }] : [];
+    });
+    return [...shaped, ...loose];
+  }, [scene, byId, known, points, stood]);
   const labels = useMemo(() => {
     if (!size.width) return [];
     const phone = size.width < 700, scale = size.width / fov;
@@ -111,15 +184,22 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     // skyline is judged against its own tallest tower.
     const tallest = targets.reduce((most, target) => Math.max(most, target.slope), 0) * scale / RAD;
     const line = Math.min(phone ? 60 : 110, tallest * 0.45);
-    const tall = targets.filter((target) => target.id === selectedId || (target.slope * scale / RAD > line && !streetOnly(byId.get(target.id)!)));
+    const tall = targets.filter((target) => target.id === selectedId || (target.slope * scale / RAD > line && !(byId.has(target.id) && streetOnly(byId.get(target.id)!))));
     return placeLabels(tall, scale, phone ? 3 : 4, labelWidth, selectedId);
   }, [targets, size.width, fov, selectedId, byId]);
   const inView = labels.filter((label) => Math.abs(angleDifference(label.azimuth, bearing)) < fov / 2);
 
   const loadPoints = useCallback(() => {
-    loadAtlasPointsPayload().then((payload) => { setPoints(payload.points); setPointsFailed(false); }).catch(() => setPointsFailed(true));
+    const load = () => loadAtlasPointsPayload().then((payload) => { setPoints(payload.points); setPointsFailed(false); });
+    // One quiet second try before saying anything.
+    load().catch(() => new Promise((resolve) => setTimeout(resolve, 2500)).then(load)).catch(() => setPointsFailed(true));
   }, []);
   useEffect(loadPoints, [loadPoints]);
+  useEffect(() => {
+    const online = () => { loadPoints(); skyline.current?.retry(); };
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [loadPoints]);
 
   useEffect(() => {
     const element = stage.current;
@@ -131,13 +211,21 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
 
   useEffect(() => {
     const next = new Skyline(view, !calm(), () => {
-      setScene({ visible: next.visible, roofline: next.roofline, loading: next.loading, failed: next.failed });
-    });
+      setScene({ visible: next.visible, from: next, roofline: next.roofline, loading: next.loading, failed: next.failed });
+    }, (id) => stoodRef.current(id));
     skyline.current = next;
     next.look(live.current.frame.bearing, live.current.fov);
     return () => next.stop();
   }, [view]);
   useEffect(() => { skyline.current?.look(bearing, fov); }, [view, bearing, fov]);
+  useEffect(() => { skyline.current?.show(stood); }, [view, stood]);
+
+  const running = playing && year < TIME_END;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setYear((value) => Math.min(TIME_END, value + 1)), PLAY_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [running]);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -157,7 +245,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   // Keep the address shareable, without rewriting it on every frame of a drag.
   const moved = touched || view !== initial.view;
   useEffect(() => {
-    if (!moved) return;
+    if (!moved || running) return;
     const timer = window.setTimeout(() => {
       const url = new URL(window.location.href);
       const set = (key: string, value: string | null) => { if (value === null) url.searchParams.delete(key); else url.searchParams.set(key, value); };
@@ -166,10 +254,12 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
       set("bearing", bearing.toFixed(1));
       set("fov", chosenFov === null || camera ? null : chosenFov.toFixed(1));
       set("pitch", pitch === null || camera ? null : pitch.toFixed(1));
+      set("sel", selectedId);
+      set("year", year < TIME_END ? String(year) : null);
       window.history.replaceState(window.history.state, "", url);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [moved, view, bearing, chosenFov, pitch, camera]);
+  }, [moved, view, bearing, chosenFov, pitch, camera, selectedId, year, running]);
 
   const turnTo = useCallback((goal: number) => {
     cancelAnimationFrame(glide.current);
@@ -184,21 +274,39 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }, []);
   useEffect(() => () => cancelAnimationFrame(glide.current), []);
 
-  const pan = useCallback((dx: number, dy: number) => {
-    const { frame, camera } = live.current;
-    const turn = -dx / frame.scale;
+  /** Applies everything since the last frame at once, however many touch events arrived. */
+  const applyMoves = useCallback(() => {
+    const { dx, dy, zoom, at } = moves.current;
+    moves.current = { dx: 0, dy: 0, zoom: 1, at: null, request: 0 };
+    const { frame, fov, camera } = live.current;
+    if (!frame.width) return;
+    let turn = -dx / frame.scale;
+    if (zoom !== 1) {
+      const next = clamp(fov * zoom, MIN_FOV, MAX_FOV);
+      // Keep whatever is under the pointer or between the fingers where it is.
+      if (at !== null && !camera) turn += (at - frame.width / 2) * (1 / frame.scale - next / frame.width);
+      setFov(next);
+    }
     if (camera) nudge.current.bearing += turn;
-    setBearing((value) => wrap(value + turn));
+    if (turn) setBearing((value) => wrap(value + turn));
     if (!dy) return;
     const level = Math.atan((frame.horizon - frame.height / 2) * RAD / frame.scale) / RAD;
     const next = clamp(Math.atan((frame.horizon + dy - frame.height / 2) * RAD / frame.scale) / RAD, -15, 60);
     if (camera) nudge.current.pitch += next - level;
     setPitch(next);
   }, []);
-  const zoom = useCallback((factor: number) => {
+  const pan = useCallback((dx: number, dy: number) => {
+    moves.current.dx += dx;
+    moves.current.dy += dy;
+    moves.current.request ||= requestAnimationFrame(applyMoves);
+  }, [applyMoves]);
+  const zoom = useCallback((factor: number, at: number | null = null) => {
     setTouched(true);
-    setFov(clamp(live.current.fov * factor, MIN_FOV, MAX_FOV));
-  }, []);
+    moves.current.zoom *= factor;
+    moves.current.at = at;
+    moves.current.request ||= requestAnimationFrame(applyMoves);
+  }, [applyMoves]);
+  useEffect(() => () => cancelAnimationFrame(moves.current.request), []);
 
   function select(id: string, azimuth: number) {
     setSelectedId(id);
@@ -212,16 +320,23 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }
 
   function choose(mass: Mass | null) {
-    const id = mass?.id && byId.has(mass.id) ? mass.id : null;
+    // A tap on an unnamed shape counts for the shapeless catalog building standing at its spot and height.
+    const loose = mass && !known(mass.id) ? targets.find((target) => {
+      const middle = (mass.left + mass.right) / 2;
+      return byId.has(target.id) && !scene.from?.shaped.has(target.id) &&
+        Math.abs(angleDifference(target.azimuth, middle)) <= (mass.right - mass.left) / 2 && Math.abs(target.slope / mass.top - 1) < 0.12;
+    }) : undefined;
+    const id = loose?.id ?? (mass && known(mass.id) ? mass.id : null);
     if (quiz?.state === "asking") {
       if (!mass) return;
-      if (id === quiz.target) { setQuiz({ ...quiz, state: "right", right: quiz.right + 1, wrong: null }); return; }
-      setQuiz({ ...quiz, wrong: id ? byId.get(id)!.name : "a building we don't have a page for" });
+      if (id === quiz.target) setQuiz({ ...quiz, state: "right", right: quiz.right + (quiz.missed ? 0 : 1), wrong: null });
+      else setQuiz({ ...quiz, missed: true, wrong: { id, azimuth: wrap(mass.mark.azimuth) } });
       return;
     }
     if (id && mass) select(id, (mass.left + mass.right) / 2);
     else setSelectedId(null);
     setPlain(mass && !id ? mass.height : null);
+    setPlaying(false);
   }
   const chooseRef = useRef(choose);
   useEffect(() => { chooseRef.current = choose; });
@@ -253,7 +368,8 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
         const was = spread();
         fingers.set(event.pointerId, at);
         travelled = 100;
-        zoom(was / Math.max(spread(), 1));
+        const [a, b] = [...fingers.values()];
+        zoom(was / Math.max(spread(), 1), (a.x + b.x) / 2);
         return;
       }
       const dx = at.x - before.x, dy = at.y - before.y;
@@ -294,7 +410,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
       event.preventDefault();
       setTouched(true);
       if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) pan(-event.deltaX, 0);
-      else zoom(Math.exp(clamp(event.deltaY, -60, 60) * (event.ctrlKey ? 0.01 : 0.002)));
+      else zoom(Math.exp(clamp(event.deltaY, -60, 60) * (event.ctrlKey ? 0.01 : 0.002)), local(event).x);
     };
     const skylineNow = () => skyline.current?.visible ?? [];
     const leave = () => setHoverId(null);
@@ -341,9 +457,16 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
       window.removeEventListener("deviceorientation", turn);
     };
   }, [camera]);
-  useEffect(() => () => stream.current?.getTracks().forEach((track) => track.stop()), []);
+  useEffect(() => () => { opening.current++; stream.current?.getTracks().forEach((track) => track.stop()); }, []);
+  // Phones pause the picture when someone switches apps.
+  useEffect(() => {
+    const back = () => { if (!document.hidden && stream.current) void video.current?.play().catch(() => {}); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
-  function goTo(next: Viewpoint, facing?: number, zoomed?: number) {
+  function goTo(next: Viewpoint, facing?: number) {
+    placing.current++;
     cancelAnimationFrame(glide.current);
     setView(next);
     setScene(EMPTY);
@@ -351,56 +474,110 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     setPlain(null);
     setNotice(null);
     setQuiz(null);
-    if (facing !== undefined) { setBearing(facing); setFov(zoomed ?? null); setPitch(null); }
+    setTouched(true);
+    if (camera || live.current.camera) return;
+    const toward = facing ?? bestBearing(horizonAround(next, points), bearing);
+    setBearing(toward);
+    setArrival(toward);
+    setFov(null);
+    setPitch(null);
   }
+  const goToRef = useRef(goTo);
+  useEffect(() => { goToRef.current = goTo; });
 
   function locate() {
-    setNotice(null);
     if (!navigator.geolocation) { setNotice("This browser can't share your location."); return; }
+    const request = ++placing.current;
+    setNotice("Finding you…");
     navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (request !== placing.current) return;
       const here = { lng: coords.longitude, lat: coords.latitude };
-      if (inNewYork(here)) goTo(here);
+      if (inNewYork(here)) goToRef.current(here);
       else setNotice("You're outside New York City. Pick a place on the map instead.");
-    }, () => setNotice("We couldn't get your location. Pick a place on the map instead."), { enableHighAccuracy: true, timeout: 12000 });
+    }, (error) => {
+      if (request !== placing.current) return;
+      setNotice(error.code === error.PERMISSION_DENIED
+        ? "Location is turned off for this site. Pick a place on the map instead."
+        : "We couldn't find you. Pick a place on the map instead.");
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
   }
 
   async function openCamera() {
     setNotice(null);
+    const request = ++opening.current;
+    if (!navigator.mediaDevices?.getUserMedia) { setNotice("This browser can't open the camera here."); return; }
     // iPhones only grant motion access from inside the tap itself.
     const orientation = typeof DeviceOrientationEvent === "undefined" ? null : DeviceOrientationEvent as typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> };
     void orientation?.requestPermission?.().catch(() => {});
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      // Someone who left or tapped twice shouldn't be left with the camera running.
+      if (request !== opening.current) { opened.getTracks().forEach((track) => track.stop()); return; }
+      stream.current = opened;
+      opened.getVideoTracks()[0]?.addEventListener("ended", () => {
+        if (stream.current === opened) { closeCamera(); setNotice("The camera stopped. Open it again to keep going."); }
+      });
       nudge.current = { bearing: 0, pitch: 0 };
       setQuiz(null);
+      closeTime();
       setMapOpen(false);
       setSelectedId(null);
       setTracking(false);
       setPitch(0);
       setCamera(true);
-      if (video.current) { video.current.srcObject = stream.current; void video.current.play().catch(() => {}); }
+      if (video.current) { video.current.srcObject = opened; void video.current.play().catch(() => {}); }
       locate();
-    } catch {
-      setNotice("The camera didn't open. Allow camera access in your browser settings to use it.");
+    } catch (error) {
+      if (request !== opening.current) return;
+      const name = error instanceof DOMException ? error.name : "";
+      setNotice(name === "NotAllowedError" ? "Camera access is off. Allow it in your browser settings to use this."
+        : name === "NotFoundError" ? "We couldn't find a camera on this device."
+        : "The camera didn't open. Another app may be using it.");
     }
   }
   function closeCamera() {
+    opening.current++;
+    placing.current++;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
     if (video.current) video.current.srcObject = null;
     setCamera(false);
+    setNotice(null);
+    setArrival(live.current.frame.bearing);
     setPitch(null);
     setFov(null);
   }
 
+  function openTime() {
+    setQuiz(null); setSelectedId(null); setPlain(null); setNotice(null); setMapOpen(false); setTouched(true);
+    setTimeOpen(true);
+    setYear(PLAY_FROM);
+    setPlaying(true);
+  }
+  function closeTime() { setPlaying(false); setTimeOpen(false); setYear(TIME_END); }
+
+  function findSkyline() {
+    const toward = bestBearing(horizonNow, null);
+    setTouched(true);
+    setPitch(null);
+    turnTo(toward);
+  }
+
   function ask(previous: Quiz | null) {
     const asked = previous?.asked ?? [];
-    const pool = inView.filter((label) => !asked.includes(label.id));
-    const from = pool.length ? pool : inView.filter((label) => label.id !== previous?.target);
-    if (!from.length) { setQuiz(null); setNotice("Turn toward some towers first, then try the quiz."); return; }
+    // Towers on screen first, then the closest ones off to the side.
+    // Only ones with enough showing to tap.
+    const fresh = labels.filter(({ id, shows }) => !asked.includes(id) && shows && shows.wide * frame.scale > 14 && shows.high * frame.scale / RAD > 18);
+    const near = fresh.filter((label) => Math.abs(angleDifference(label.azimuth, bearing)) < fov * 0.45);
+    const from = near.length ? near : fresh.sort((a, b) => Math.abs(angleDifference(a.azimuth, bearing)) - Math.abs(angleDifference(b.azimuth, bearing))).slice(0, 3);
+    if (!from.length) {
+      if (previous) setQuiz({ ...previous, state: "done", wrong: null });
+      else setNotice("There aren't enough towers here for a quiz. Try another spot.");
+      return;
+    }
     const target = from[Math.floor(Math.random() * from.length)].id;
-    setSelectedId(null); setPlain(null); setNotice(null);
-    setQuiz({ target, right: previous?.right ?? 0, asked: pool.length ? [...asked, target] : [target], state: "asking", wrong: null });
+    setSelectedId(null); setPlain(null); setNotice(null); setMapOpen(false); setTouched(true);
+    setQuiz({ target, asked: [...asked, target], right: previous?.right ?? 0, state: "asking", wrong: null, missed: false });
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -418,29 +595,60 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }
 
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
+  const place = selectedId ? PLACES.get(selectedId) ?? null : null;
   const spot = SPOTS.find((item) => item.view === view || (item.view.lat.toFixed(4) === view.lat.toFixed(4) && item.view.lng.toFixed(4) === view.lng.toFixed(4)));
-  const quizPoint = quiz ? byId.get(quiz.target) : undefined;
+  const quizName = quiz ? nameOf(quiz.target) : "";
+  const quizPhoto = quiz ? byId.get(quiz.target)?.photoUrl : null;
+  const nearest = (id: string, azimuth: number) => targets.filter((target) => target.id === id)
+    .sort((a, b) => Math.abs(angleDifference(a.azimuth, azimuth)) - Math.abs(angleDifference(b.azimuth, azimuth)))[0] as LabelTarget | undefined;
   const hovered = !quiz && hoverId && !labels.some((label) => label.id === hoverId) ? targets.find((target) => target.id === hoverId) : undefined;
+  const quizTarget = quiz ? nearest(quiz.target, bearing) : undefined;
+  const wrongTarget = quiz?.wrong?.id ? nearest(quiz.wrong.id, quiz.wrong.azimuth) : undefined;
+  // A wrong guess gets its own name, so every try teaches you one.
   const shownLabels = quiz
-    ? targets.filter((target) => target.id === quiz.target && quiz.state !== "asking").map((target) => ({ ...target, lift: 14, width: 0 }))
+    ? [quiz.state === "asking" ? wrongTarget : quizTarget].flatMap((target) => target ? [{ ...target, lift: 14, width: 0 }] : [])
     : hovered ? [...labels, { ...hovered, lift: 14, width: 0 }] : labels;
+  let hint = "";
+  if (quiz?.state === "asking" && quizTarget) {
+    const off = angleDifference(quizTarget.azimuth, bearing);
+    if (Math.abs(off) > fov / 2) hint = `Turn ${off < 0 ? "left" : "right"} to find it.`;
+    else if (quiz.wrong) hint = `Look further ${angleDifference(quizTarget.azimuth, quiz.wrong.azimuth) < 0 ? "left" : "right"}.`;
+  }
+  const wrongName = quiz?.wrong && (quiz.wrong.id ? `That's ${nameOf(quiz.wrong.id)}.` : "That one isn't in our catalog.");
+
+  /** The next named tower to the right, so a card can lead along the skyline. */
+  const along = ((): NextStop | null => {
+    const from = selectedId ? labels.find((label) => label.id === selectedId) : undefined;
+    if (!from) return null;
+    const [first] = labels.filter((label) => label.id !== from.id && byId.has(label.id)).sort((a, b) => wrap(a.azimuth - from.azimuth) - wrap(b.azimuth - from.azimuth));
+    return first ? { point: byId.get(first.id)!, meters: 0, label: "Next along", note: "To the right on the skyline" } : null;
+  })();
+  // True when nearby walls fill most of the view.
+  const blocked = useMemo(() => {
+    if (!scene.roofline.length || !size.width) return false;
+    // Roofs this high run off the top of the screen.
+    const tall = base * 0.9 / (size.width / fov) * RAD;
+    let walls = 0;
+    for (let step = 0; step < 40; step++) if (scene.roofline[Math.floor(wrap(bearing + (step / 39 - 0.5) * fov) / 360 * scene.roofline.length)] > tall) walls++;
+    return walls > 24;
+  }, [scene, bearing, fov, base, size.width]);
   const ready = points.length > 0 && !scene.loading;
 
   const spots = (
     <div className="sv-spots" role="group" aria-label="Places to stand">
       {SPOTS.map((item) => (
-        <button type="button" key={item.name} aria-pressed={spot === item} onClick={() => { goTo(item.view, item.bearing, item.fov); setMapOpen(false); }}>{item.name}</button>
+        <button type="button" key={item.name} aria-pressed={spot === item} onClick={() => { goTo(item.view, item.bearing); setMapOpen(false); }}>{item.name}</button>
       ))}
     </div>
   );
 
   return (
-    <div className={`sv-page${camera ? " is-camera" : ""}${mapOpen ? " is-choosing" : ""}${selected ? " has-card" : ""}`}>
+    <div className={`sv-page${camera ? " is-camera" : ""}${mapOpen ? " is-choosing" : ""}${selected || place ? " has-card" : ""}${quiz ? " is-quiz" : ""}${timeOpen ? " is-time" : ""}`}>
       <div
         className="sv-stage" ref={stage} tabIndex={0} role="group" onKeyDown={onKeyDown}
         aria-label="Skyline. Use the arrow keys to look around, and plus or minus to zoom."
         style={{ ["--horizon" as string]: `${frame.horizon}px` }}
-        data-hot={hoverId && byId.has(hoverId) ? "" : undefined}
+        data-hot={known(hoverId) ? "" : undefined}
       >
         <video
           ref={video} autoPlay playsInline muted hidden={!camera} aria-label="Live camera view"
@@ -449,15 +657,20 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
         <canvas ref={canvas} aria-hidden="true" />
         {shownLabels.map((label) => {
           const x = screenX(frame, label.azimuth);
-          const y = screenY(frame, label.slope);
-          if (x < -140 || x > frame.width + 140 || y < 20) return null;
+          // Names stay clear of the compass. The chosen tower keeps its name even when its top is out of sight.
+          const highest = label.lift + 66, top = screenY(frame, label.slope);
+          if (x < -140 || x > frame.width + 140 || (top < highest && label.id !== selectedId && !quiz)) return null;
+          const y = Math.max(top, highest);
           return (
-            <div className="sv-label" key={label.id} style={{ transform: `translate(${x}px, ${y}px)`, ["--lift" as string]: `${label.lift}px` }}>
+            <div className="sv-label" key={label.key ?? label.id} style={{ transform: `translate(${x}px, ${y}px)`, ["--lift" as string]: `${label.lift}px` }}>
               <button
-                type="button" className={label.id === selectedId || label.id === hoverId || quiz ? "is-on" : undefined}
-                onClick={() => select(label.id, label.azimuth)}
+                type="button" className={label.id === selectedId || label.id === hoverId || (quiz && quiz.state !== "asking") ? "is-on" : undefined}
+                onClick={() => { if (quiz?.state !== "asking") select(label.id, label.azimuth); }}
                 onFocus={(event) => { if (event.currentTarget.matches(":focus-visible") && (x < 60 || x > frame.width - 60)) turnTo(label.azimuth); }}
               >{label.text}</button>
+              {quiz?.state === "right" && CONFETTI.map((piece) => (
+                <i key={piece.turn} className="sv-confetti" aria-hidden="true" style={{ background: piece.color, ["--turn" as string]: `${piece.turn}deg`, ["--far" as string]: `${piece.far}px` }} />
+              ))}
             </div>
           );
         })}
@@ -477,20 +690,24 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
       </div>
 
       <div className="sv-messages" aria-live="polite">
-        {quiz && quizPoint && (
+        {quiz && quizName && (
           <div className={`sv-quiz${quiz.state === "right" ? " is-right" : ""}`}>
+            {quiz.state !== "done" && quizPhoto && <Image key={quiz.target} src={quizPhoto} alt="" width={72} height={72} unoptimized />}
             <p>
-              {quiz.state === "asking" && <>Tap <strong>{quizPoint.name}</strong></>}
-              {quiz.state === "right" && <><strong>That&apos;s it!</strong> {quizPoint.name}</>}
-              {quiz.state === "shown" && <>Here it is: <strong>{quizPoint.name}</strong></>}
-              {quiz.state === "asking" && quiz.wrong && <small key={quiz.wrong}>That was {quiz.wrong}. Try again.</small>}
+              {quiz.state === "asking" && <>Tap <strong>{quizName}</strong></>}
+              {quiz.state === "right" && <><strong>That&apos;s it!</strong> {quizName}</>}
+              {quiz.state === "shown" && <>Here it is: <strong>{quizName}</strong></>}
+              {quiz.state === "done" && <><strong>{quiz.right} of {quiz.asked.length}</strong> found on the first try.</>}
+              {(wrongName || hint) && <small className={wrongName ? "is-wrong" : undefined}>{[wrongName, hint].filter(Boolean).join(" ")}</small>}
             </p>
             <div>
-              <span>{quiz.right} right</span>
-              {quiz.state === "asking"
-                ? <button type="button" onClick={() => { const target = targets.find((item) => item.id === quiz.target); if (target) turnTo(target.azimuth); setQuiz({ ...quiz, state: "shown", wrong: null }); }}>Show me</button>
-                : <button type="button" className="is-next" onClick={() => ask(quiz)}>Next one</button>}
-              <button type="button" onClick={() => setQuiz(null)}>Stop</button>
+              {quiz.state !== "done" && <span>{quiz.asked.length} of {ROUND}</span>}
+              {quiz.state === "asking" && <button type="button" onClick={() => { if (quizTarget) turnTo(quizTarget.azimuth); setQuiz({ ...quiz, state: "shown", wrong: null, missed: true }); }}>Show me</button>}
+              {(quiz.state === "right" || quiz.state === "shown") && (quiz.asked.length < ROUND
+                ? <button type="button" className="is-next" onClick={() => ask(quiz)}>Next one</button>
+                : <button type="button" className="is-next" onClick={() => setQuiz({ ...quiz, state: "done", wrong: null })}>See score</button>)}
+              {quiz.state === "done" && <button type="button" className="is-next" onClick={() => ask(null)}>Play again</button>}
+              <button type="button" onClick={() => setQuiz(null)}>{quiz.state === "done" ? "Done" : "Stop"}</button>
             </div>
           </div>
         )}
@@ -499,18 +716,33 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
         {pointsFailed && <p className="sv-notice">Building names didn&apos;t load.<button type="button" className="is-text" onClick={loadPoints}>Try again</button></p>}
         {!pointsFailed && scene.failed && !scene.loading && <p className="sv-notice">Some buildings didn&apos;t load.<button type="button" className="is-text" onClick={() => skyline.current?.retry()}>Try again</button></p>}
         {!pointsFailed && !scene.failed && !scene.visible.length && scene.loading && <p className="sv-notice">Building the skyline…</p>}
-        {ready && !scene.failed && !quiz && !notice && !inView.length && !camera && <p className="sv-notice">No towers we know this way. Keep turning, or stand somewhere else.</p>}
+        {ready && !scene.failed && !quiz && !notice && !timeOpen && !mapOpen && blocked && !camera && <p className="sv-notice">You&apos;re right up against a building.<button type="button" className="is-text" onClick={() => setMapOpen(true)}>Move</button></p>}
+        {ready && !scene.failed && !quiz && !notice && !timeOpen && !blocked && !inView.length && !camera && <p className="sv-notice">No tall towers this way.<button type="button" className="is-text" onClick={findSkyline}><Compass size={18} strokeWidth={2.6} aria-hidden="true" /> Face the skyline</button></p>}
         {camera && !notice && <p className="sv-notice">{tracking ? "Names off? Drag the yellow line onto the real rooftops." : "Drag until the yellow line matches the real rooftops. Pinch to resize it."}</p>}
       </div>
 
       {selected && (
         <BuildingCard
-          point={selected} detail={detail?.id === selectedId ? detail : null} failed={failedId === selectedId} next={null} back=""
-          onNext={() => {}} onRetry={retry} onClose={() => { setSelectedId(null); stage.current?.focus({ preventScroll: true }); }}
+          point={selected} detail={detail?.id === selectedId ? detail : null} failed={failedId === selectedId} next={along} back=""
+          onNext={(id) => { const label = labels.find((item) => item.id === id); if (label) select(id, label.azimuth); }} onRetry={retry} onClose={() => { setSelectedId(null); stage.current?.focus({ preventScroll: true }); }}
         />
       )}
 
-      <div className="sv-deck">
+      {place && <PlaceCard place={place} onClose={() => { setSelectedId(null); stage.current?.focus({ preventScroll: true }); }} />}
+
+      {timeOpen && (
+        <div className="sv-time">
+          <button type="button" className="pl-btn is-go" onClick={closeTime}><X size={20} strokeWidth={2.8} aria-hidden="true" /> Back to today</button>
+          <TimeBar
+            year={year} playing={running}
+            countLabel={year >= TIME_END ? "Press play to watch it grow" : "Buildings still here, with known dates"}
+            onYear={(value) => { setPlaying(false); setSelectedId(null); setYear(value); }}
+            onPlay={() => { if (running) { setPlaying(false); return; } setSelectedId(null); if (year >= TIME_END) setYear(PLAY_FROM); setPlaying(true); }}
+          />
+        </div>
+      )}
+
+      <div className="sv-deck" hidden={timeOpen}>
         <div className="sv-place">
           <SkylineMap view={view} bearing={bearing} fov={fov} open={mapOpen} onMove={(next) => { if (inNewYork(next)) goTo(next); else setNotice("That's outside the area we cover."); }} />
           {mapOpen ? (
@@ -529,7 +761,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
             {TIME_ERAS.map((era) => <li key={era.label}><i style={{ background: era.color }} />{era.label}</li>)}
             <li><i style={{ background: "#fff" }} />Year unknown</li>
           </ul>
-          <p className="sv-fine">Shapes come from city footprint and height records. Hills, trees and spires may be missing.</p>
+          <p className="sv-fine">Shapes come from city footprint and height records. Bridge cables are sketched in. Hills, trees and some spires are missing.</p>
         </div>
         <div className="sv-tools">
           {camera
@@ -537,6 +769,7 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
             : <>
               <button type="button" className="pl-btn sv-camera" onClick={openCamera}><Camera size={20} strokeWidth={2.6} aria-hidden="true" /> Camera</button>
               <button type="button" className="pl-btn is-go" onClick={() => ask(null)} disabled={!ready}><CircleHelp size={20} strokeWidth={2.6} aria-hidden="true" /> Quiz me</button>
+              <button type="button" className="pl-btn" onClick={openTime} disabled={!ready}><History size={20} strokeWidth={2.6} aria-hidden="true" /> Watch it grow</button>
             </>}
           <div className="sv-zoom">
             <button type="button" className="pl-round" onClick={() => zoom(1.35)} aria-label="Zoom out"><Minus size={24} strokeWidth={2.8} /></button>

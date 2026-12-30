@@ -14,7 +14,7 @@ The running site reads catalog files. It does not query Neon. `scripts/pull-cata
 | Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
 | Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
 | Viewing spots (`/views`) | Active | `src/app/views/`, `src/lib/viewing-spots.json` |
-| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, and drawing them) |
+| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, which way to face and how far to zoom, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, retries, and drawing them), `src/lib/skyline-bridges.ts` (decks, towers and sketched cables). The time slider is the home map's `src/components/play/time-bar.tsx` |
 | Skyline, Lower Manhattan 3D, Sources, legal pages | Maintained | see Routes below |
 | Explore (`/explore`) | Legacy | `src/app/explore/page.tsx`, `src/components/map-panel.tsx`, `searchBuildings` in `src/lib/catalog.ts` |
 
@@ -406,7 +406,7 @@ flowchart TB
 | `/lower-manhattan-3d` | `src/app/lower-manhattan-3d/page.tsx` | Lower Manhattan 3D district view |
 | `/views` | `src/app/views/page.tsx` | Best public spots to see four landmarks |
 | `/skyline` | `src/app/skyline/page.tsx` | Historic skyline photo |
-| `/skyline-view` | `src/app/skyline-view/page.tsx` | Look around the skyline from the ground, with a quiz and camera overlay; client reads `/data/points.json`, `/data/selection` and the building tiles on R2 |
+| `/skyline-view` | `src/app/skyline-view/page.tsx` | Look around the skyline from the ground, with a quiz and camera overlay; client reads `/data/points.json`, `/data/selection`, `public/nyc-bridge-decks.geojson` and the building tiles on R2 |
 | `/sources` | `src/app/sources/page.tsx` | Source list and refresh dates |
 | `/privacy` | `src/app/privacy/page.tsx` | Privacy |
 | `/accessibility` | `src/app/accessibility/page.tsx` | Accessibility |
