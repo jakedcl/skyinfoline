@@ -35,7 +35,7 @@ export function StreetGuyButton({ busy, onDrop, onTap }: Props) {
   return (
     <>
       <button
-        type="button" className="pl-guy" disabled={busy} aria-label="Stand on a street and look around. Drag onto the map, or press to start in the middle."
+        type="button" className="pl-guy" disabled={busy} aria-label="Skyline View: stand on a street and look around. Drag onto the map, or press to start in the middle."
         onPointerDown={(event) => { if (event.button) return; event.currentTarget.setPointerCapture(event.pointerId); start.current = { x: event.clientX, y: event.clientY, dragged: false }; skipClick.current = false; }}
         onPointerMove={(event) => {
           const from = start.current;
@@ -56,7 +56,7 @@ export function StreetGuyButton({ busy, onDrop, onTap }: Props) {
         onClick={() => { if (skipClick.current) skipClick.current = false; else onTap(); }}
       >
         {!ghost && <Figure />}
-        <small>{busy ? "Landing…" : "Drop me"}</small>
+        <small>{busy ? "Landing…" : "Skyline View"}</small>
       </button>
       {ghost && <div className="pl-guy-ghost" style={{ transform: `translate(${ghost.x}px, ${ghost.y}px)` }}><i /><Figure /></div>}
     </>

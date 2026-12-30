@@ -6,7 +6,7 @@
 .pl-guy:hover { background: var(--selbg); }
 .pl-guy:active { cursor: grabbing; }
 .pl-guy:disabled { cursor: progress; }
-.pl-guy small { font: 800 12px/1 var(--sans); }
+.pl-guy small { font: 800 12.5px/1.1 var(--sans); }
 .pl-guy .pl-guy-figure { height: 48px; }
 .pl-guy-figure { display: block; width: 33px; height: 48px; }
 .pl-guy-figure svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -51,6 +51,8 @@
 .sv-steps { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); }
 .sv-steps .pl-round { width: 56px; height: 56px; background: var(--yellow); }
 .sv-steps .pl-round:hover { background: #ffe07a; }
+.sv-more { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; min-height: 44px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 22px; background: #fff; color: var(--ink); font-size: 14px; font-weight: 800; text-decoration: none; }
+.sv-more:hover { background: var(--selbg); }
 .pl-map:is(.is-street, .is-night) .pl-time { display: none; }
 .pl-map.is-street .maplibregl-ctrl-bottom-right { bottom: calc(clamp(290px, 46vh, 520px) + 34px); }
 .pl-map.is-night:not(.is-street) .maplibregl-ctrl-bottom-right { bottom: 14px; }
@@ -94,7 +96,7 @@
   .pl-map.is-night .pl-guy { bottom: 18px; }
   .pl-map.is-about .pl-guy { display: none; }
   .pl-map:is(.is-street, .is-night):not(.is-about) .pl-card { display: none; }
-  .pl-map:is(.is-street, .is-night) .pl-skyline-link, .pl-map:is(.is-street, .is-night) .pl-views-link, .pl-map.is-night .pl-top { display: none; }
+  .pl-map.is-night .pl-top { display: none; }
   .pl-about { display: block; flex: none; }
   .pl-street { left: 0; right: 0; bottom: 0; height: 48%; border-width: 3px 0 0; border-radius: 26px 26px 0 0; box-shadow: none; }
   .pl-street.is-big { top: 0; border-radius: 0; border-top: 0; }
