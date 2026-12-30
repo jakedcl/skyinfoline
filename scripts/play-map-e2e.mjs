@@ -184,11 +184,11 @@ const toyTour = (phone) => async ({ page, check, shot }) => {
 const streetTour = (phone) => async ({ page, check, shot }) => {
   await page.goto(`${base}/?at=-73.9857,40.758,16,50,0`);
   await mapReady(page);
-  const guy = page.locator(".pl-guy"), title = page.locator(".pl-street-head h2");
+  const guy = page.locator(".pl-guy:visible"), title = page.locator(".pl-street-head h2");
   if (phone) await guy.click();
   else {
     const from = await guy.boundingBox();
-    await page.mouse.move(from.x + 30, from.y + 40);
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(840, 420, { steps: 10 });
     await page.mouse.up();

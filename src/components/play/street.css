@@ -1,16 +1,11 @@
 /* The little person on the home map, what they see, and the light from one building. */
-.pl-guy {
-  position: absolute; z-index: 2; right: 14px; top: 152px; display: grid; justify-items: center; gap: 4px; width: 68px; padding: 8px 2px 7px;
-  border: var(--edge); border-radius: 22px; background: #fff; color: var(--ink); box-shadow: var(--drop); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
-}
-.pl-guy:hover { background: var(--selbg); }
+.pl-guy { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .pl-guy:active { cursor: grabbing; }
 .pl-guy:disabled { cursor: progress; }
-.pl-guy small { font: 800 12.5px/1.1 var(--sans); }
-.pl-guy .pl-guy-figure { height: 48px; }
+.pl-guy .pl-guy-figure { width: 24px; height: 35px; }
+.pl-guy-away { visibility: hidden; }
 .pl-guy-figure { display: block; width: 33px; height: 48px; }
 .pl-guy-figure svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.pl-guy:has(small:only-child) { min-height: 88px; align-content: end; }
 
 .pl-guy-ghost { position: fixed; z-index: 30; left: 0; top: 0; pointer-events: none; }
 .pl-guy-ghost .pl-guy-figure { position: absolute; left: -19px; bottom: 0; width: 38px; height: 55px; transform-origin: 50% 0; }
@@ -91,10 +86,7 @@
 .pl-pin:hover { background: var(--yellow); }
 
 @media (max-width: 48rem) {
-  .pl-guy { top: auto; bottom: 200px; right: 16px; }
-  .pl-map.has-card:not(.is-night) .pl-guy { bottom: calc(64% + 14px); }
-  .pl-map.is-night .pl-guy { bottom: 18px; }
-  .pl-map.is-about .pl-guy { display: none; }
+  .pl-guy .pl-guy-figure { width: 20px; height: 29px; }
   .pl-map:is(.is-street, .is-night):not(.is-about) .pl-card { display: none; }
   .pl-map.is-night .pl-top { display: none; }
   .pl-about { display: block; flex: none; }
