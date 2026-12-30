@@ -28,7 +28,7 @@ const tools = [
   },
   {
     name: "best_viewing_spots",
-    does: "Public spots with the clearest view of a landmark, scored from the 3D city model (the same data as the viewing-spots page).",
+    does: "Public spots with the clearest view of a landmark, scored from the 3D city model with the same math as the viewing-spots page.",
     example: '{"landmark":"Empire State Building"}',
   },
   {

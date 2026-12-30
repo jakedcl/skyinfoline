@@ -129,7 +129,7 @@ export function registerSkyInfoLineTools(server: McpServer) {
   server.registerTool("best_viewing_spots", {
     title: "Best viewing spots",
     description:
-      "Return scored public viewing spots for SkyInfoLine landmarks (Woolworth Building, Empire State Building, Chrysler Building, Brooklyn Bridge). Omit landmark to list every landmark. A name substring or a building id also works. Empty matches still include the available landmark names so you can retry. Spots are scored from 3D massing; see the /views page for the human map.",
+      "Return scored public viewing spots for SkyInfoLine landmarks (Woolworth Building, Empire State Building, Chrysler Building, Brooklyn Bridge). Omit landmark to list every landmark. A name substring or a building id also works. Empty matches still include the available landmark names so you can retry. Spots are scored from 3D massing; the /views page does the same for any building, on a map.",
     inputSchema: z.object({
       landmark: text("Landmark name, name substring, or building id. Omit to return every landmark.").optional(),
     }),

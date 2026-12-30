@@ -235,15 +235,15 @@ function tileAt({ lng, lat }: Viewpoint) {
   return { column: (lng + 180) / 360 * SIZE, row: (1 - Math.asinh(Math.tan(lat / DEG)) / Math.PI) / 2 * SIZE };
 }
 
-function tilesAround(view: Viewpoint) {
+function tilesAround(view: Viewpoint, radius: number) {
   const { column, row } = tileAt(view);
-  const reach = Math.ceil(RADIUS / 3600) + 1;
+  const reach = Math.ceil(radius / 3600) + 1;
   const tiles: { x: number; y: number; distance: number; azimuth: number }[] = [];
   for (let x = Math.floor(column) - reach; x <= column + reach; x++) for (let y = Math.floor(row) - reach; y <= row + reach; y++) {
     const lng = (x + 0.5) / SIZE * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / SIZE))) * DEG;
     const { east, north } = metersFrom(view, lng, lat);
     const distance = Math.hypot(east, north);
-    if (distance < RADIUS + TILE_REACH) tiles.push({ x, y, distance, azimuth: wrap(Math.atan2(east, north) * DEG) });
+    if (distance < radius + TILE_REACH) tiles.push({ x, y, distance, azimuth: wrap(Math.atan2(east, north) * DEG) });
   }
   return tiles.sort((a, b) => a.distance - b.distance);
 }
@@ -276,8 +276,9 @@ export class Skyline {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private born = -Infinity;
 
-  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void, private stood: (id: string | null) => boolean = () => true) {
-    this.waiting = tilesAround(view);
+  /** `reach` is how many meters to load, for a view that doesn't need the whole horizon. */
+  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void, private stood: (id: string | null) => boolean = () => true, reach = RADIUS) {
+    this.waiting = tilesAround(view, reach);
   }
 
   look(bearing: number, fov: number) {

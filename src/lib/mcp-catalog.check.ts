@@ -157,6 +157,8 @@ describe("mcp catalog viewing spots", () => {
     const result = viewingSpots({ landmark: "chrysler" });
     assert.equal(result.results.length, 1);
     assert.equal(result.results[0]?.building_id, CHRYSLER);
+    assert.ok(result.results[0].spots.length > 0);
+    for (const spot of result.results[0].spots) assert.ok(spot.visible_pct > 0 && spot.visible_pct <= 100 && spot.look_up_deg > 0);
     assertPublicIds([result.results[0]?.building_id]);
   });
 });

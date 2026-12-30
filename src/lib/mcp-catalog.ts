@@ -124,7 +124,7 @@ export type NearOutput = {
   center: { lat: number; lng: number }; radius_m: number; total: number; returned: number;
   results: (BuildingCard & { distance_m: number; bearing_deg: number })[];   // sorted by distance, rounded to whole metres/degrees
 };
-export type ViewingSpot = { label: string; lat: number; lng: number; distance_m: number; bearing_deg: number; visible_pct: number; upper_pct: number };
+export type ViewingSpot = { label: string; lat: number; lng: number; distance_m: number; bearing_deg: number; visible_pct: number; look_up_deg: number };
 export type ViewingSpotsOutput = {
   available: string[];                                // every landmark name in viewing-spots.json
   results: { landmark: string; building_id: string | null; building_url: string | null; subject: string; lat: number; lng: number; spots: ViewingSpot[] }[];
@@ -151,7 +151,7 @@ const GAP_KINDS: GapKind[] = ["year", "photo", "map_point", "map_outline"];
 const NYC_LAT = { min: 40.4, max: 41.0 };
 const NYC_LNG = { min: -74.3, max: -73.6 };
 const EMPTY_FILTERS = { q: "", borough: "", status: "", era: "", type: "", designation: "", match: "" };
-const VIEWING_METHOD = "These spots were scored from 3D massing as the percent of the subject visible; see /views.";
+const VIEWING_METHOD = "These spots were scored from 3D massing: visible_pct is how much of the subject is in view compared with no other buildings around it, and look_up_deg is the angle up to its highest visible part. Trees and hills are not included. /views works out spots for any building.";
 const names = new Intl.Collator("en-US", { numeric: true });
 
 const emptyToUndef = (value: string | undefined) => {
@@ -362,7 +362,7 @@ function parseSpot(value: unknown): ParsedSpot | null {
   if (typeof row.label !== "string" || !row.label.trim()) return null;
   if (!finiteNumber(row.lat) || !finiteNumber(row.lng)) return null;
   if (!finiteNumber(row.metres) || !finiteNumber(row.bearing)) return null;
-  if (!finiteNumber(row.visible) || !finiteNumber(row.upper)) return null;
+  if (!finiteNumber(row.visible) || !finiteNumber(row.rise)) return null;
   return {
     label: row.label,
     lat: row.lat,
@@ -370,7 +370,7 @@ function parseSpot(value: unknown): ParsedSpot | null {
     distance_m: Math.round(row.metres),
     bearing_deg: roundBearing(row.bearing),
     visible_pct: row.visible,
-    upper_pct: row.upper,
+    look_up_deg: row.rise,
   };
 }
 
