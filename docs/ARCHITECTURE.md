@@ -449,6 +449,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/vocab-normalize.ts` | Shared name keys and credit parsers |
 | `src/lib/atlas-vocabulary.ts` | Server-side alias resolution and style keys, including the catalog-only chronology mode |
 | `src/lib/atlas-slugs.ts` | Shared URL slug conversion, retaining the article-specific trim mode |
+| `src/lib/mcp-catalog.ts` | Read-only queries behind the MCP server (`/api/mcp`): search, building detail with photo credits, nearby, viewing spots, catalog gaps |
 
 ### Map helpers
 
