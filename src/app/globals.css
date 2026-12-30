@@ -92,6 +92,10 @@ h2 { font-size: clamp(2rem, 3.3vw, 3.1rem); letter-spacing: -.025em; }
   text-decoration: underline;
   text-underline-offset: .18em;
 }
+.site-footer-aside { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1.2rem; }
+.footer-mark { display: flex; flex-shrink: 0; align-items: center; opacity: .7; transition: opacity .15s ease; }
+.footer-mark:hover, .footer-mark:focus-visible { opacity: 1; }
+.footer-mark img { display: block; width: 70px; height: auto; }
 
 .eyebrow { display: inline-block; margin: 0 0 .8rem; color: var(--accent-dark); font-size: .8rem; line-height: 1.5; font-weight: 750; letter-spacing: .105em; text-transform: uppercase; }
 .search-icon { position: absolute; top: 50%; transform: translateY(-50%); left: .87rem; color: var(--muted); pointer-events: none; }

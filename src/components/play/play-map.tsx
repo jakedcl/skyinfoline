@@ -11,6 +11,7 @@ import { PlaceCard } from "@/components/play/place-card";
 import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
 import { bridgePlace, mapClickTarget, type MapPlace } from "@/lib/map-places";
 import { TimeBar } from "@/components/play/time-bar";
+import { DclDevMark } from "@/components/dcl-dev-mark";
 import { MainTabs, Wordmark } from "@/components/site-header";
 import { placeCallouts, type Roof, type MapSpace } from "@/lib/play-callouts";
 import type { AtlasPoint } from "@/lib/atlas";
@@ -557,6 +558,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           <button type="button" className="pl-round" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out"><Minus size={24} strokeWidth={2.8} /></button>
         </div>
       )}
+      <DclDevMark className="pl-dcl-mark" />
       {status === "loading" && <p className="pl-status" role="status">Building the city…</p>}
       {status === "error" && (
         <p className="pl-status" role="alert">The map didn&apos;t load. <button type="button" className="pl-textbtn" onClick={() => window.location.reload()}>Try again</button> or <Link href="/styles">browse instead</Link>.</p>

@@ -158,6 +158,8 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
 .pl-legend span { width: 12px; height: 12px; border-radius: 50%; }
 
 .pl-zoom { position: absolute; z-index: 2; right: 24px; top: 24px; display: grid; gap: 12px; }
+.pl-dcl-mark { position: absolute; z-index: 2; right: 24px; bottom: 178px; pointer-events: auto; }
+.pl-dcl-mark img { width: 64px; }
 .pl-status { position: absolute; z-index: 5; left: calc(50% + 198px); top: 24px; transform: translateX(-50%); margin: 0; padding: 10px 20px; border: var(--edge); border-radius: 20px; background: #fff; font-weight: 800; }
 .pl-status a { color: var(--link); text-decoration: underline; }
 
@@ -299,6 +301,9 @@ html:has(.pl-home) .site-header, html:has(.pl-home) .site-footer { display: none
   .pl-map.has-card .pl-time { display: none; }
   .pl-map .maplibregl-ctrl-bottom-right { right: 6px; bottom: 206px; }
   .pl-map.has-card .maplibregl-ctrl-bottom-right { bottom: 60%; }
+  .pl-dcl-mark { right: 16px; bottom: auto; top: max(92px, calc(env(safe-area-inset-top) + 12px)); }
+  .pl-dcl-mark img { width: 56px; }
+  .pl-map.has-card .pl-dcl-mark { top: max(16px, env(safe-area-inset-top)); }
 
   .pl-card { left: 0; right: 0; top: 36%; bottom: 0; width: auto; padding: 14px 16px 20px; border-width: 3px 0 0; border-radius: 32px 32px 0 0; box-shadow: none; }
   .pl-card-close { right: 26px; top: 26px; }
