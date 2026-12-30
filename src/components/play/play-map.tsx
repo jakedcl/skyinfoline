@@ -30,8 +30,9 @@ import { readAtlasHomeParams, type StreetStand } from "@/lib/atlas-selection-url
 import type { LngLat, Look } from "@/lib/sightlines";
 import { ensurePmtilesProtocol, NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER } from "@/lib/nyc-buildings-tiles";
 import {
-  SELECTED, BUILDINGS_LAYER, BRIDGES_LAYER, bridgePaint, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
+  SELECTED, BUILDINGS_LAYER, BRIDGES_LAYER, bridgePaint, buildingPaint, dotCollection, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle, showToys, toyCity, TOY_LAYERS, TOYS_SOURCE,
 } from "@/lib/play-map";
+import { REAL_ZOOM, standingToys, toyHeight, TOY_SHAPES_URL, TOY_ZOOMS, toyStep, type Toy, type ToyShapes } from "@/lib/toy-city";
 import { finishedYear, TIME_END, TIME_START } from "@/lib/play-time";
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from "maplibre-gl";
 import "./street.css";
@@ -85,7 +86,9 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const rasterRef = useRef<RasterMap | null>(null);
-  const hoveredRef = useRef<{ bid: string; id: string } | null>(null);
+  const hoveredRef = useRef<{ source: string; key: string; id: string } | null>(null);
+  /** Who stands in the zoomed-out toy city, and their shapes. */
+  const toysRef = useRef<{ toys: Toy[]; shapes: ToyShapes }>({ toys: [], shapes: {} });
   const visitedRef = useRef(new Set<string>(initialSel ? [initialSel] : []));
   /** Names for the filters seen this visit, so Back can label them again. */
   const filterNames = useRef(new Map([[JSON.stringify(initialFilters), filterLabel]]));
@@ -109,7 +112,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [hover, setHover] = useState<Roof | null>(null);
   const [moving, setMoving] = useState(false);
   const [inView, setInView] = useState<AtlasPoint[]>([]);
-  const [layout, setLayout] = useState<{ roofs: Roof[]; space: MapSpace } | null>(null);
+  const [layout, setLayout] = useState<{ roofs: Roof[]; space: MapSpace; zoom: number; toys: Toy[] } | null>(null);
+  /** The real shapes for the toy city, fetched the first time someone zooms out that far. */
+  const [shapes, setShapes] = useState<ToyShapes | null>(null);
+  const [far, setFar] = useState(false);
 
   const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
   const filtered = filtersActive(filters);
@@ -156,9 +162,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       top: phone ? (panel?.bottom ?? 80) + 16 : 16,
       bottom: Math.min(time?.height ? time.top : clientHeight, credits?.height ? credits.top : clientHeight) - 18,
     };
-    const roofs = visible.map(point => ({ point, ...roofPosition(map, point) }));
+    const { toys, shapes } = toysRef.current;
+    const roofs = visible.map(point => ({ point, ...roofPosition(map, point, toyHeight(point, shapes)) }));
     roofs.sort((a, b) => b.point.fame - a.point.fame + (b.point.roofFt - a.point.roofFt) / 100);
-    setLayout({ roofs, space });
+    setLayout({ roofs, space, zoom: map.getZoom(), toys });
   }, []);
 
   const selectLive = useCallback((id: string | null) => {
@@ -322,23 +329,28 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       (window as typeof window & { __playMap?: MapLibreMap }).__playMap = map;
 
       const canHover = window.matchMedia("(hover: hover)").matches;
-      const setHovered = (bid: string | null, id = "") => {
+      const setHovered = (next: { source: string; key: string; id: string } | null) => {
         const previous = hoveredRef.current;
-        if (previous?.bid === bid && previous.id === id) return;
-        const target = (id: string) => ({ source: NYC_BUILDINGS_SOURCE, sourceLayer: NYC_BUILDINGS_SOURCE_LAYER, id });
-        if (previous) map.removeFeatureState(target(previous.bid), "hoveredId");
-        if (bid) map.setFeatureState(target(bid), { hoveredId: id });
-        hoveredRef.current = bid ? { bid, id } : null;
+        if (previous?.key === next?.key && previous?.id === next?.id) return;
+        const target = ({ source, key }: { source: string; key: string }) =>
+          source === NYC_BUILDINGS_SOURCE ? { source, sourceLayer: NYC_BUILDINGS_SOURCE_LAYER, id: key } : { source, id: key };
+        if (previous) map.removeFeatureState(target(previous), "hoveredId");
+        if (next) map.setFeatureState(target(next), { hoveredId: next.id });
+        hoveredRef.current = next;
       };
       const catalogIdAt = (event: MapLayerMouseEvent) => {
         const feature = event.features?.[0];
         const id = mapFeatureId(feature?.properties ?? {});
-        return typeof id === "string" && live.current.byId.has(id) ? { id, bid: feature?.properties?.bid as string | undefined } : null;
+        return typeof id === "string" && live.current.byId.has(id)
+          ? { id, key: feature?.source === TOYS_SOURCE ? id : feature?.properties?.bid as string | undefined, source: feature?.source ?? "" } : null;
       };
-      const layers = [BUILDINGS_LAYER, BRIDGES_LAYER, DOTS_LAYER, LONE_DOTS_LAYER];
+      let step: number | null = null;
+      /** The toys of other zooms are on the map too, see-through. */
+      const inUse = (layer: string) => !TOY_LAYERS.includes(layer) || layer === (step === null ? null : TOY_LAYERS[step]);
+      const layers = [BUILDINGS_LAYER, BRIDGES_LAYER, ...TOY_LAYERS, LONE_DOTS_LAYER];
       map.on("click", (event) => {
         if (!map.getLayer(BUILDINGS_LAYER) || lightTapRef.current?.(event.lngLat)) return;
-        const [feature] = map.queryRenderedFeatures(event.point, { layers });
+        const [feature] = map.queryRenderedFeatures(event.point, { layers: layers.filter(inUse) });
         if (!feature) {
           // An empty bit of street: that's where to stand next.
           if (standingRef.current || live.current.light) dropAt(event.lngLat);
@@ -360,7 +372,8 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       if (canHover) {
         map.on("mousemove", layers, (event) => {
           if (map.isMoving()) return;
-          const feature = event.features?.[0];
+          const feature = event.features?.find(({ layer }) => inUse(layer.id));
+          event.features = feature && [feature];
           const hit = feature?.layer.id === BRIDGES_LAYER ? null : catalogIdAt(event);
           const placeHit = feature?.layer.id === BRIDGES_LAYER
             ? bridgePlace(String(feature.properties?.key ?? ""))
@@ -368,10 +381,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           map.getCanvas().style.cursor = hit || placeHit ? "pointer" : "";
           const point = hit && live.current.byId.get(hit.id);
           if (point && wasThere(point, live.current.year)) {
-            const roof = roofPosition(map, point);
+            const roof = roofPosition(map, point, toyHeight(point, toysRef.current.shapes));
             setHover(previous => previous?.point === point ? previous : { point, ...roof });
           } else setHover(null);
-          setHovered(hit?.bid ?? null, hit?.id);
+          setHovered(hit?.key ? { source: hit.source, key: hit.key, id: hit.id } : null);
         });
         map.on("mouseleave", layers, () => {
           map.getCanvas().style.cursor = "";
@@ -380,6 +393,18 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         });
       }
       map.on("movestart", () => { setMoving(true); setHover(null); setHovered(null); });
+      const restock = () => {
+        const zoom = map.getZoom();
+        if (zoom < REAL_ZOOM + 1) setFar(true);
+        // The toys wait for the real city to load before they leave.
+        const next = toyStep(zoom) ?? (step !== null && zoom < REAL_ZOOM + 0.5 && !map.isSourceLoaded(NYC_BUILDINGS_SOURCE) ? TOY_ZOOMS.length - 1 : null);
+        if (next === step) return;
+        step = next;
+        showToys(map, step);
+      };
+      map.on("load", restock);
+      map.on("zoom", restock);
+      map.on("idle", restock);
       map.on("moveend", () => {
         setMoving(false);
         const center = map.getCenter();
@@ -482,9 +507,25 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       map.setPaintProperty(BRIDGES_LAYER, name as "fill-extrusion-color", value);
     }
     map.getSource<GeoJSONSource>(DOTS_SOURCE)?.setData(dotCollection(shown));
-    map.setPaintProperty(DOTS_LAYER, "circle-radius", dotRadius(shown.length));
     refreshView();
   }, [night, points.length, refreshView, shown, status]);
+
+  useEffect(() => {
+    if (!far) return;
+    let stopped = false;
+    // Without the shapes, plain blocks stand in for them.
+    fetch(TOY_SHAPES_URL).then((response) => response.ok ? response.json() : {}).catch(() => ({}))
+      .then((loaded: ToyShapes) => { if (!stopped) setShapes(loaded); });
+    return () => { stopped = true; };
+  }, [far]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || status !== "ready" || !points.length || !shapes) return;
+    const { toys, data } = toyCity(shown, shapes);
+    toysRef.current = { toys, shapes };
+    map.getSource<GeoJSONSource>(TOYS_SOURCE)?.setData(data);
+    refreshView();
+  }, [points.length, refreshView, shapes, shown, status]);
 
   useEffect(() => {
     rasterRef.current?.refresh();
@@ -541,8 +582,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const callouts = useMemo(() => {
     if (!layout || selected || night || moving || status !== "ready") return [];
     const historical = year < TIME_END;
-    const ranked = historical ? layout.roofs.filter(({ point }) =>
-      wasThere(point, year) && (mapYear(point) ?? 0) > year - NEW_FOR_YEARS) : layout.roofs;
+    const standing = standingToys(layout.toys, layout.zoom, year);
+    const roofs = standing ? layout.roofs.filter(({ point }) => standing.has(point.id)) : layout.roofs;
+    const ranked = historical ? roofs.filter(({ point }) =>
+      wasThere(point, year) && (mapYear(point) ?? 0) > year - NEW_FOR_YEARS) : roofs;
     return placeCallouts(ranked, layout.space, hover && wasThere(hover.point, year) ? hover : null, historical);
   }, [layout, selected, night, moving, status, hover, year]);
 

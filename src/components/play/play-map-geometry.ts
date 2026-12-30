@@ -1,4 +1,5 @@
 import type { AtlasPoint } from "@/lib/atlas";
+import { drawnHeight } from "@/lib/toy-city";
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 const PHONE = "(max-width: 48rem)";
@@ -31,8 +32,8 @@ export function buildingView(point: AtlasPoint) {
   };
 }
 
-/** Screen position of a building's roof. MapLibre only projects ground points, so the height is added by hand. */
-export function roofPosition(map: MapLibreMap, point: AtlasPoint) {
+/** Screen position of a building's roof, as tall as it is drawn. MapLibre only projects ground points, so the height is added by hand. */
+export function roofPosition(map: MapLibreMap, point: AtlasPoint, meters = point.roofFt * 0.3048) {
   const ground = map.project([point.lng, point.lat]);
   const bearing = (map.getBearing() * Math.PI) / 180;
   const sideways = map.project([
@@ -40,7 +41,7 @@ export function roofPosition(map: MapLibreMap, point: AtlasPoint) {
     point.lat - (100 * Math.sin(bearing)) / 111_000,
   ]);
   const pixelsPerMeter = Math.hypot(sideways.x - ground.x, sideways.y - ground.y) / 100;
-  const rise = map.getZoom() < 13 ? 0 : point.roofFt * 0.3048 * pixelsPerMeter * Math.sin((map.getPitch() * Math.PI) / 180);
+  const rise = drawnHeight(meters, map.getZoom()) * pixelsPerMeter * Math.sin((map.getPitch() * Math.PI) / 180);
   return { x: ground.x, y: ground.y - rise };
 }
 
