@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/skyline",
     "/skyline-view",
     "/sources",
+    "/mcp",
     "/privacy",
     "/accessibility",
   ];

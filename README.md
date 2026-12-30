@@ -13,6 +13,7 @@ Searchable field guide to New York City buildings, from Dutch New Amsterdam to c
 - **`/lower-manhattan-3d`** — Lower Manhattan 3D district view.
 - **`/skyline-view`** — The skyline from the ground: drag to look around, tap a building, take a quiz, or hold up your phone camera. Enter from the map home.
 - **`/sources`**, **`/skyline`**, accessibility and privacy pages.
+- **`/mcp`** — How to connect AI tools to the read-only MCP server.
 
 The main tabs are Map and Browse. Browse opens Styles and links to Architects, Eras, Building types and All buildings. The footer links to building types, the historic skyline and the Lower Manhattan view.
 
@@ -26,6 +27,24 @@ The [monthly refresh](.github/workflows/monthly-data-refresh.yml) runs on the th
 - `VERCEL_DEPLOY_HOOK` points to a Vercel deploy hook for main. The workflow requests a rebuild only after the data checks pass. Check the resulting deployment in Vercel and the dates on [/sources](https://skyinfoline.dcldev.com/sources) to confirm publication.
 
 Production builds require a read-only `CATALOG_DATABASE_URL`. Keep credentials in the hosting services’ secret settings.
+
+## MCP server
+
+A free, read-only MCP server is at https://skyinfoline.dcldev.com/api/mcp. It needs no sign-in and no API key.
+
+Claude Code:
+
+```sh
+claude mcp add --transport http skyinfoline https://skyinfoline.dcldev.com/api/mcp
+```
+
+Cursor (`~/.cursor/mcp.json` or a project's `.cursor/mcp.json`):
+
+```json
+{ "mcpServers": { "skyinfoline": { "url": "https://skyinfoline.dcldev.com/api/mcp" } } }
+```
+
+Setup notes for other clients are at https://skyinfoline.dcldev.com/mcp. Limits are best-effort: 60 requests a minute and 600 an hour per IP, 32 KB bodies, and capped result counts.
 
 ## Development
 
