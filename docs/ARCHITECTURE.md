@@ -10,11 +10,11 @@ The running site reads catalog files. It does not query Neon. `scripts/pull-cata
 
 | Area | Status | Main files |
 | --- | --- | --- |
-| Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts` |
+| Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts`. The little street person and "Where can I see it?" are under "How the street person and the light work" |
 | Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
 | Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
 | Viewing spots (`/views`) | Active | `src/app/views/view-finder.tsx` (the page), `src/lib/sightlines.ts` (the math). See "How viewing spots work" |
-| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, which way to face and how far to zoom, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, retries, and drawing them), `src/lib/skyline-bridges.ts` (decks, towers and sketched cables). The time slider is the home map's `src/components/play/time-bar.tsx` |
+| Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, which way to face and how far to zoom, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, retries, and drawing them), `src/lib/skyline-bridges.ts` (decks, towers and sketched cables). The time slider is the home map's `src/components/play/time-bar.tsx`. The home map shows the same explorer in a panel through its `street` prop |
 | Skyline, Lower Manhattan 3D, Sources, legal pages | Maintained | see Routes below |
 | Explore (`/explore`) | Legacy | `src/app/explore/page.tsx`, `src/components/map-panel.tsx`, `searchBuildings` in `src/lib/catalog.ts` |
 
@@ -316,6 +316,15 @@ The six map implementations:
 
 `play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` share their MapLibre startup through `src/lib/map-bootstrap.ts`: it lazy-loads MapLibre, sets the worker, creates the map on `blankStyle` from `src/lib/map-style.ts`, fetches `baseStyle` (OpenFreeMap positron) with a 3.5-second abort, and handles fallback and disposal. Cameras, layers, controls and selection stay in each caller. `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
 
+### How the street person and the light work
+
+The home map does what `/skyline-view` and `/views` do, without leaving the map. Neither part loads until someone uses it.
+
+- **Street person.** `src/components/play/street-guy.tsx` is the button you drag or tap, and the person on the map with a fan for what they see. `src/components/play/use-street.ts` holds where they stand and handles dropping, walking and leaving. `src/components/play/street-panel.tsx` shows `src/components/skyline-explorer.tsx` in a panel. The worker finds the nearest public place to stand (`standAt` in `src/lib/sightlines-study.ts`) and how far the way is clear in each direction, which decides where the person faces and how a step follows the street. New Jersey is allowed here, because this only asks what a person sees, not which spots are best.
+- **Light.** `src/components/play/light-layer.tsx` paints the light for the selected building or bridge, with the same worker and math as `/views`. `src/components/play/light-show.ts` draws the beams and spreading glow for both maps, `src/components/play/night.ts` turns the home map dark and back, and `src/components/play/light-subject.ts` finds the building or bridge.
+- **Together.** With both on, the panel says how much of the lit building the person can see.
+- **Address.** `stand=lng,lat,bearing` is the person and `light=whole`, `close` or `far` is the light (`src/lib/atlas-selection-url.ts`). Escape closes the street panel, then the light, then the card.
+
 ### How viewing spots work
 
 Everything on `/views` is worked out in the visitor's browser, so there is no server cost. The MCP server can't run it per request, so its four landmarks come from `src/lib/viewing-spots.json`. Rewrite that file with `npm run viewing-spots` after changing the math or the building tiles.
@@ -439,7 +448,7 @@ flowchart TB
 | `src/components/district-3d.tsx` | MapLibre GL JS | `/lower-manhattan-3d` |
 | `src/app/views/view-map.tsx` | MapLibre GL JS, NYC PMTiles | `/views` |
 
-Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts.ts`, `src/lib/play-time.ts`, `src/lib/tower-shapes.ts`, `src/lib/nyc-buildings-tiles.ts`, `src/components/play/building-card.tsx`, `src/components/play/then-now.tsx`, `src/components/play/time-bar.tsx`.
+Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts.ts`, `src/lib/play-time.ts`, `src/lib/tower-shapes.ts`, `src/lib/nyc-buildings-tiles.ts`, `src/components/play/building-card.tsx`, `src/components/play/then-now.tsx`, `src/components/play/time-bar.tsx`, `src/components/play/street-guy.tsx`, `src/components/play/light-layer.tsx`.
 
 ### Data loaders
 
@@ -499,8 +508,8 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/app/views/view-finder.tsx` | `/views` page state, picker, spot list and shared URL |
 | `src/app/views/view-map.tsx`, `src/app/views/night-style.ts` | `/views` map: light on the streets, beams from the roof, clicks; and its dark basemap |
 | `src/app/views/eye-level.tsx` | `/views` picture of the building from the chosen spot, drawn by `src/lib/skyline-massing.ts` |
-| `src/app/views/light-rose.tsx`, `src/app/views/light.ts` | `/views` compass chart; the light colors shared by the map and the chart |
-| `src/app/views/use-study.ts` | Starts the `/views` worker and keeps the last few results |
+| `src/app/views/light-rose.tsx`, `src/components/play/light.ts` | `/views` compass chart; the light colors shared by the chart and both maps |
+| `src/components/play/use-study.ts` | Starts the viewing-spot worker for `/views` and the home map, and keeps the last few results |
 | `src/components/play/place-card.tsx` | Home map card for a bridge or complex |
 | `src/components/atlas-home-list-row.tsx` | `/` list |
 | `src/components/building-row.tsx` | `/explore`, `map-panel.tsx`, and the status label in the home list |
@@ -516,7 +525,7 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | --- | --- |
 | `scripts/pull-catalog.mjs` | `prebuild`: snapshot Neon into `.catalog/`, or leave local builds on `catalog/` |
 | `scripts/prepare-catalog.mjs` | Regenerates catalog tables from the research release; leaves `building-photos.jsonl` alone |
-| `scripts/play-map-e2e.mjs` | Browser tour of Map and Browse |
+| `scripts/play-map-e2e.mjs` | Browser tour of Map, the street person and Browse |
 | `scripts/map-coverage.mjs` | Read-only z15 tile coverage counts: white/colored shapes, groups, and areas |
 | `scripts/db-migrate.mjs`, `scripts/load-catalog-db.mjs`, `scripts/check-db.mjs`, `scripts/db-status.mjs`, `scripts/db-export.mjs` | Database migrate, load, check, status, export |
 | `scripts/ingest-sources.mjs` | List of approved public datasets that `scripts/ingest.mjs` loads |

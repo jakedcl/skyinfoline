@@ -4,9 +4,9 @@ import { PbfReader } from "pbf";
 import { PMTiles } from "pmtiles";
 import { bridgeTowerLinks } from "./bridge-links";
 import { NYC_BUILDINGS_PMTILES_URL } from "./nyc-buildings-tiles";
-import { GROUND_ZOOM, publicGround, type BasemapTile, type Ground } from "./public-ground";
+import { GROUND_ZOOM, placeName, publicGround, type BasemapTile, type Ground } from "./public-ground";
 import {
-  bestPlaces, fillPolygon, highestPoint, LOOKS, makeGrid, pickUprights, raiseRoofs, scoreGrid, toLngLat, toMeters, traceSightlines,
+  bestPlaces, cellAt, cellCenter, fillPolygon, highestPoint, LOOKS, makeGrid, nearestGround, NOT_PUBLIC, pickUprights, raiseRoofs, scoreGrid, toLngLat, toMeters, traceSightlines,
   type Best, type Grid, type LngLat, type Look, type Shape, type Sight,
 } from "./sightlines";
 import { mapFeatureId } from "./tower-shapes";
@@ -175,4 +175,37 @@ export async function study(target: Target, report: (stage: Stage) => void): Pro
     ...sight, walls, best, grid, ground: ground.cells, parkAt: ground.parkAt, parks: ground.parks, streets: ground.streets,
     height, peak: toLngLat(grid, tip.x, tip.y), buildings: new Set(shapes.map((shape) => shape.bid)).size, milliseconds: performance.now() - began,
   };
+}
+
+export type StandingSpot = LngLat & {
+  name: string;
+  /** Meters of clear street or path in each direction, every 5 degrees from north. */
+  open: number[];
+};
+
+/** Somewhere a person can stand at a point, or within `reach` meters of it, and its name. Null on water or inside a closed island. */
+export async function standAt(at: LngLat, reach: number): Promise<StandingSpot | null> {
+  const radius = reach + 120, cell = 2;
+  const grid: Grid = { center: at, radius, cell, size: Math.ceil(radius * 2 / cell) };
+  const [shapes, tiles] = await Promise.all([buildingsNear(at, radius), basemapNear(at, radius)]);
+  const roofs = new Float32Array(grid.size * grid.size);
+  raiseRoofs(grid, roofs, shapes);
+  const ground = publicGround(grid, roofs, tiles, true);
+  const index = nearestGround(grid, ground.cells.map((cell) => cell ? 0 : NOT_PUBLIC), 0, 0, reach);
+  if (index < 0) return null;
+  const { x, y } = cellCenter(grid, index);
+  // Close enough to where they were dropped: leave them exactly there.
+  const place = Math.hypot(x, y) < cell * 1.5 ? at : toLngLat(grid, x, y);
+  const open = Array.from({ length: 72 }, (_, turn) => {
+    const angle = turn * 5 * Math.PI / 180;
+    let clear = 0;
+    for (let far = cell; far < 120; far += cell) {
+      const next = cellAt(grid, x + Math.sin(angle) * far, y - Math.cos(angle) * far);
+      if (next < 0 || !ground.cells[next]) break;
+      clear = far;
+    }
+    return clear;
+  });
+  // Names come from streets nearby, so a small grid is enough.
+  return { ...place, name: placeName(grid, ground, index), open };
 }

@@ -74,7 +74,8 @@ function features(tiles: BasemapTile[], name: string, visit: (feature: VectorTil
   }
 }
 
-export function publicGround(grid: Grid, roofs: Float32Array, tiles: BasemapTile[]): Ground {
+/** `anywhere` also allows places past the city line, where there are streets but no buildings to check. */
+export function publicGround(grid: Grid, roofs: Float32Array, tiles: BasemapTile[], anywhere = false): Ground {
   const cells = new Uint8Array(grid.size * grid.size), parkAt = new Uint16Array(cells.length);
   const roadway = new Uint8Array(cells.length);
   const parks: (string | null)[] = [], streets: Street[] = [];
@@ -107,7 +108,8 @@ export function publicGround(grid: Grid, roofs: Float32Array, tiles: BasemapTile
 
   // Buildings outside New York City aren't in our tiles, so every view from there would look clear.
   const inCity = new Uint8Array(cells.length);
-  fillPolygon(grid, [cityLimits.map(([lng, lat]) => toMeters(grid, lng, lat))], (index) => { inCity[index] = 1; });
+  if (anywhere) inCity.fill(1);
+  else fillPolygon(grid, [cityLimits.map(([lng, lat]) => toMeters(grid, lng, lat))], (index) => { inCity[index] = 1; });
   const islands = LOCKED_ISLANDS.map(({ lng, lat, reach }) => ({ ...toMeters(grid, lng, lat), reach }));
   for (let index = 0; index < cells.length; index++) {
     if (!cells[index]) continue;

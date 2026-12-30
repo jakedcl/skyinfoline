@@ -43,7 +43,7 @@ export function usePlaySelectionActions({
     });
   }, [mapRef, rasterRef]);
 
-  const pick = useCallback((id: string, options?: { stay?: boolean }) => {
+  const pick = useCallback((id: string, options?: { stay?: boolean; still?: boolean }) => {
     const point = live.current.byId.get(id);
     if (!point) return;
     visitedRef.current.add(id);
@@ -54,7 +54,8 @@ export function usePlaySelectionActions({
     }
     setSelectedId(id);
     syncUrl(true);
-    if (!options?.stay || isPhone()) flyTo(point);
+    // `still` is for someone already looking from the street, on any screen.
+    if (!options?.still && (!options?.stay || isPhone())) flyTo(point);
   }, [flyTo, syncUrl, live, visitedRef, setPlaying, setHover, setYear, setSelectedId]);
 
   const close = useCallback(() => {

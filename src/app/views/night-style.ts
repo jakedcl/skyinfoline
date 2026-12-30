@@ -1,24 +1,13 @@
 import type { ExpressionSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
-import { bridgeTowerLinks } from "@/lib/bridge-links";
+import { isDeck, isTarget, LAMP, LAND, NIGHT_SKY, PARK, ROAD, ROOFS, WATER } from "@/components/play/night";
 import { NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER, nycBuildingsVectorSourceSpec } from "@/lib/nyc-buildings-tiles";
 import { BRIDGE_DECKS_URL } from "@/lib/play-map";
-import { catalogIdExpression } from "@/lib/tower-shapes";
 
 export const BUILDINGS = "views-buildings";
 export const TARGET = "views-target";
 export const DECKS = "views-decks";
 const TARGET_DECK = "views-target-deck";
 const DECK_SOURCE = "views-bridges";
-
-const LAND = "#13204a", WATER = "#0a1230", PARK = "#152a4e", ROAD = "#22336b", ROOFS = "#33488a", LAMP = "#ffd23f";
-
-/** Bridge towers have no catalog id, so they are matched by shape. */
-function isTarget(id: string): ExpressionSpecification {
-  if (!id.startsWith("bridge:")) return ["==", catalogIdExpression, id];
-  const towers = Object.entries(bridgeTowerLinks).flatMap(([bid, key]) => `bridge:${key}` === id ? [bid] : []);
-  return ["in", ["to-string", ["get", "bid"]], ["literal", towers]];
-}
-const isDeck = (id: string): ExpressionSpecification => ["==", ["concat", "bridge:", ["get", "key"]], id];
 
 export function targetFilters(id: string): [layer: string, filter: ExpressionSpecification][] {
   return [[TARGET, isTarget(id)], [BUILDINGS, ["!", isTarget(id)]], [TARGET_DECK, isDeck(id)], [DECKS, ["!", isDeck(id)]]];
@@ -48,7 +37,7 @@ export function nightStyle(basemap: StyleSpecification | null): StyleSpecificati
     ...(basemap?.glyphs ? { glyphs: basemap.glyphs } : {}),
     ...(basemap?.sprite ? { sprite: basemap.sprite } : {}),
     light: { anchor: "viewport", color: "#ffffff", intensity: 0.35, position: [1.3, 210, 40] },
-    sky: { "sky-color": "#0a1230", "horizon-color": "#22336b", "fog-color": LAND, "sky-horizon-blend": 0.7, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.85 },
+    sky: NIGHT_SKY,
     sources: {
       ...basemap?.sources,
       [NYC_BUILDINGS_SOURCE]: nycBuildingsVectorSourceSpec(),

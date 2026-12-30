@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ROSE_SLICES, type Best } from "@/lib/sightlines";
 import { compassName } from "@/lib/skyline-view";
-import { brightness, lightCss } from "./light";
+import { brightness, lightCss } from "@/components/play/light";
 
 const WIDTH = 360 / ROSE_SLICES, HOLE = 13, REACH = 82;
 const point = (degrees: number, radius: number) => `${(Math.sin(degrees * Math.PI / 180) * radius).toFixed(2)} ${(-Math.cos(degrees * Math.PI / 180) * radius).toFixed(2)}`;

@@ -4,7 +4,7 @@ Searchable field guide to New York City buildings, from Dutch New Amsterdam to c
 
 ## Site
 
-- **`/`** — Map home: 3D atlas, filters, selection panel, and search (⌘K).
+- **`/`** — Map home: 3D atlas, filters, selection panel, and search (⌘K). Drop the little person on a street to look around, or light up a building to see where it shows.
 - **`/buildings`** — Building cards with filters and sorting.
 - **`/buildings/[id]`** — Building reference page (infobox, photos, sourced facts, peers).
 - **`/architects`**, **`/styles`**, **`/eras`** — Reference indexes; **`/[slug]`** pages list linked buildings.

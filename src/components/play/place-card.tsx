@@ -2,15 +2,17 @@
 
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { LightButton } from "@/components/play/building-card";
 import type { MapPlace } from "@/lib/map-places";
 
 type Props = {
   place: MapPlace;
   onClose: () => void;
+  light?: { on: boolean; toggle: () => void };
 };
 
 /** Map card for a bridge or housing complex that has no catalog page. */
-export function PlaceCard({ place, onClose }: Props) {
+export function PlaceCard({ place, onClose, light }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement>(null);
 
@@ -32,6 +34,7 @@ export function PlaceCard({ place, onClose }: Props) {
           <div className="is-sand"><dt>{place.kind === "bridge" ? "Opened" : "Year"}</dt><dd>{place.year}</dd></div>
         )}
       </dl>
+      {light && <div className="pl-card-actions"><LightButton {...light} /></div>}
     </section>
   );
 }

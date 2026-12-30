@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Dices, Minus, Plus, Search, Telescope, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtlasSearch } from "@/components/atlas-search-provider";
@@ -9,7 +10,7 @@ import { buildingView, fitPoints, isPhone, meters, roofPosition, viewPadding } f
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
 import { PlaceCard } from "@/components/play/place-card";
 import { catalogIdExpression, mapFeatureId } from "@/lib/tower-shapes";
-import { bridgePlace, mapClickTarget, type MapPlace } from "@/lib/map-places";
+import { bridgePlace, complexPlace, mapClickTarget, type MapPlace } from "@/lib/map-places";
 import { TimeBar } from "@/components/play/time-bar";
 import { MainTabs, Wordmark } from "@/components/site-header";
 import { placeCallouts, type Roof, type MapSpace } from "@/lib/play-callouts";
@@ -23,19 +24,28 @@ import { startPlayFlatMap } from "./play-flat-map";
 import type { RasterMap } from "@/lib/atlas-raster";
 import { usePlaySelectionDetail, usePlaySelectionActions, wasThere } from "./use-play-selection";
 import { usePlayMapHistory, usePlayMapUrl } from "./use-play-map-url";
-import { readAtlasHomeParams } from "@/lib/atlas-selection-url";
+import { StreetGuyButton, useStreetGuy } from "./street-guy";
+import { useStreet } from "./use-street";
+import { readAtlasHomeParams, type StreetStand } from "@/lib/atlas-selection-url";
+import type { LngLat, Look } from "@/lib/sightlines";
 import { ensurePmtilesProtocol, NYC_BUILDINGS_SOURCE, NYC_BUILDINGS_SOURCE_LAYER } from "@/lib/nyc-buildings-tiles";
 import {
-  BUILDINGS_LAYER, BRIDGES_LAYER, bridgePaint, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
+  SELECTED, BUILDINGS_LAYER, BRIDGES_LAYER, bridgePaint, buildingPaint, dotCollection, dotRadius, DOTS_LAYER, DOTS_SOURCE, loneDotsFilter, LONE_DOTS_LAYER, mapYear, playMapStyle,
 } from "@/lib/play-map";
 import { finishedYear, TIME_END, TIME_START } from "@/lib/play-time";
 import type { GeoJSONSource, Map as MapLibreMap, MapLayerMouseEvent } from "maplibre-gl";
+import "./street.css";
+
+// Neither loads until someone asks to stand on a street or light up a building.
+const StreetPanel = dynamic(() => import("./street-panel"), { ssr: false, loading: () => <p className="pl-street-wait">Going down to the street…</p> });
+const LightLayer = dynamic(() => import("./light-layer"), { ssr: false });
 
 type Props = {
   initialCamera: AtlasCamera;
   initialSel: string | null;
   initialFilters: AtlasFilters;
   initialYear: number | null;
+  initialLight: Look | null;
   filterLabel: string | null;
   totalCount: number;
 };
@@ -68,7 +78,7 @@ function nextStop(from: AtlasPoint, points: AtlasPoint[], visited: Set<string>):
   return best;
 }
 
-export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, initialYear, filterLabel, totalCount }: Props) {
+export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, initialYear, initialLight, filterLabel, totalCount }: Props) {
   const { openSearch, setMapTarget } = useAtlasSearch();
   // A new object on every server render; only the first one may start a map.
   const [initialCamera] = useState(camera0);
@@ -89,6 +99,13 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const [filterName, setFilterName] = useState(filterLabel);
   const [year, setYear] = useState(initialYear ?? TIME_END);
   const [playing, setPlaying] = useState(false);
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  /** The kind of view the chosen building is lit up for, or null by day. */
+  const [light, setLight] = useState(initialLight);
+  const [seen, setSeen] = useState<number | null>(null);
+  const [bigStreet, setBigStreet] = useState(false);
+  /** On a phone the card makes way for the street and the light, until someone asks for it. */
+  const [about, setAbout] = useState(false);
   const [hover, setHover] = useState<Roof | null>(null);
   const [moving, setMoving] = useState(false);
   const [inView, setInView] = useState<AtlasPoint[]>([]);
@@ -103,12 +120,16 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const selected = selectedId ? byId.get(selectedId) ?? null : null;
 
   // Event handlers registered once on the map read the latest values from here.
-  const live = useRef({ points, shown, byId, filters, year, selectedId, place });
+  const live = useRef({ points, shown, byId, filters, year, selectedId, place, light });
   useEffect(() => {
-    live.current = { points, shown, byId, filters, year, selectedId, place };
+    live.current = { points, shown, byId, filters, year, selectedId, place, light };
   });
 
-  const { cameraRef, back, syncUrl, setBack } = usePlayMapUrl(live);
+  const standingRef = useRef<StreetStand | null>(null);
+  const aimRef = useRef<LngLat | null>(null);
+  /** While a building is lit, takes a tap that lands somewhere to stand. */
+  const lightTapRef = useRef<((at: LngLat) => boolean) | null>(null);
+  const { cameraRef, back, syncUrl, setBack } = usePlayMapUrl(live, standingRef);
 
   const refreshView = useCallback(() => {
     const map = mapRef.current;
@@ -125,7 +146,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     setInView(visible);
     const root = map.getContainer().parentElement;
     const panel = root?.querySelector(".pl-top")?.getBoundingClientRect();
-    const time = root?.querySelector(".pl-time")?.getBoundingClientRect();
+    const time = root?.querySelector(".pl-street")?.getBoundingClientRect() ?? root?.querySelector(".pl-time")?.getBoundingClientRect();
     const credits = root?.querySelector(".maplibregl-ctrl-attrib")?.getBoundingClientRect();
     const phone = isPhone();
     const space = {
@@ -133,7 +154,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       left: phone ? 12 : (panel?.right ?? 396) + 20,
       right: clientWidth - (phone ? 12 : 90),
       top: phone ? (panel?.bottom ?? 80) + 16 : 16,
-      bottom: Math.min(time?.top ?? clientHeight, credits?.height ? credits.top : clientHeight) - 18,
+      bottom: Math.min(time?.height ? time.top : clientHeight, credits?.height ? credits.top : clientHeight) - 18,
     };
     const roofs = visible.map(point => ({ point, ...roofPosition(map, point) }));
     roofs.sort((a, b) => b.point.fame - a.point.fame + (b.point.roofFt - a.point.roofFt) / 100);
@@ -149,15 +170,34 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     live.current.year = value;
     setYear(value);
   }, []);
+  const shine = useCallback((look: Look | null) => {
+    live.current.light = look;
+    setLight(look);
+  }, []);
   // Picking a building or closing the card also clears any open bridge or complex.
   const selectAndClearPlace = useCallback((id: string | null) => {
     selectLive(id);
+    if (!id) shine(null);
+    setAbout(false);
     live.current.place = null;
     setPlace(null);
-  }, [selectLive]);
+  }, [selectLive, shine]);
   const { pick, close } = usePlaySelectionActions({
     live, mapRef, rasterRef, visitedRef, setPlaying, setHover, setYear: setLiveYear, setSelectedId: selectAndClearPlace, syncUrl,
   });
+
+  const { stand, notice, busy, setNotice, dropAt, standHere, walk, leave, restore, turned, faced } = useStreet({ map, live, standingRef, aimRef, syncUrl });
+  const turnGuy = useStreetGuy(map, stand, dropAt);
+  const turn = useCallback((bearing: number, fov: number) => { turnGuy.current(bearing, fov); turned(bearing); }, [turnGuy, turned]);
+  const leaveStreet = useCallback(() => { setBigStreet(false); leave(); }, [leave]);
+  const toggleLight = useCallback(() => {
+    // The sightlines are worked out for the city as it stands today.
+    setPlaying(false);
+    setLiveYear(TIME_END);
+    setAbout(false);
+    shine(live.current.light ? null : "whole");
+    syncUrl(true);
+  }, [setLiveYear, shine, syncUrl]);
 
   const pickPlace = useCallback((next: MapPlace) => {
     setPlaying(false);
@@ -168,15 +208,31 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     }
     live.current.selectedId = null;
     live.current.place = next;
+    if (next.kind === "complex") shine(null);
+    setAbout(false);
     setSelectedId(null);
     setPlace(next);
-    mapRef.current?.setPadding(viewPadding(true));
-  }, []);
+    if (!standingRef.current) mapRef.current?.setPadding(viewPadding(true));
+  }, [shine]);
+  /** A building or bridge tapped in the street view. */
+  const meet = useCallback((id: string) => {
+    const [kind, key] = id.split(":");
+    const next = kind === "bridge" ? bridgePlace(key) : kind === "complex" ? complexPlace(key) : null;
+    if (next) pickPlace(next);
+    else pick(id, { still: true });
+  }, [pick, pickPlace]);
+  const closeCard = () => { if (isPhone() && (stand || light)) setAbout(false); else close(); };
+  const escape = useCallback(() => {
+    if (standingRef.current) leaveStreet();
+    else if (live.current.light) { shine(null); syncUrl(true); }
+    else if (live.current.selectedId || live.current.place) close();
+  }, [close, leaveStreet, shine, syncUrl]);
 
   const showFilter = useCallback((next: AtlasFilters, name: string | null) => {
     live.current.filters = next;
     live.current.selectedId = null;
     live.current.place = null;
+    shine(null);
     setFilters(next);
     setFilterName(name);
     filterNames.current.set(JSON.stringify(next), name);
@@ -187,7 +243,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
     if (!filtersActive(next) || !matches.length) return;
     rasterRef.current?.fit(matches);
     fitPoints(mapRef.current, matches, 900);
-  }, [syncUrl]);
+  }, [shine, syncUrl]);
 
   const surprise = useCallback(() => {
     const { shown: pool, selectedId: current } = live.current;
@@ -280,16 +336,22 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         return typeof id === "string" && live.current.byId.has(id) ? { id, bid: feature?.properties?.bid as string | undefined } : null;
       };
       const layers = [BUILDINGS_LAYER, BRIDGES_LAYER, DOTS_LAYER, LONE_DOTS_LAYER];
-      map.on("click", layers, (event) => {
-        const feature = event.features?.[0];
+      map.on("click", (event) => {
+        if (!map.getLayer(BUILDINGS_LAYER) || lightTapRef.current?.(event.lngLat)) return;
+        const [feature] = map.queryRenderedFeatures(event.point, { layers });
+        if (!feature) {
+          // An empty bit of street: that's where to stand next.
+          if (standingRef.current || live.current.light) dropAt(event.lngLat);
+          return;
+        }
         if (feature?.layer.id === BRIDGES_LAYER) {
           const next = bridgePlace(String(feature.properties?.key ?? ""));
           if (next) pickPlace(next);
           return;
         }
-        const hit = catalogIdAt(event);
+        const hit = catalogIdAt(Object.assign(event, { features: [feature] }));
         if (hit) {
-          pick(hit.id, { stay: map.getZoom() >= 15 });
+          pick(hit.id, { stay: map.getZoom() >= 15, still: Boolean(standingRef.current) });
           return;
         }
         const target = mapClickTarget(feature?.properties ?? {}, live.current.byId);
@@ -347,7 +409,10 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       });
       map.on("load", () => {
         if (window.innerWidth < 1184) element.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-        if (!cancelled) setStatus("ready");
+        if (cancelled) return;
+        setStatus("ready");
+        setMap(map);
+        if (params.stand) restore(params.stand);
       });
       map.on("error", (event) => {
         if (process.env.NODE_ENV !== "production") console.warn("[map]", event.error?.message);
@@ -356,7 +421,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       const observer = new ResizeObserver(entries => {
         if (entries.some(entry => entry.target === element)) {
           map.resize();
-          map.setPadding(viewPadding(Boolean(live.current.selectedId)));
+          map.setPadding(viewPadding(Boolean(live.current.selectedId || live.current.place)));
         }
         refreshView();
       });
@@ -364,6 +429,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       element.parentElement?.querySelectorAll(".pl-top, .pl-time, .maplibregl-ctrl-attrib").forEach(panel => observer.observe(panel));
       dispose = () => {
         observer.disconnect();
+        setMap(null);
         map.remove();
         mapRef.current = null;
       };
@@ -383,23 +449,42 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
       cancelled = true;
       dispose();
     };
-  }, [cameraRef, initialCamera, pick, pickPlace, refreshView, syncUrl]);
+  }, [cameraRef, dropAt, initialCamera, pick, pickPlace, refreshView, restore, syncUrl]);
 
+  const lit = !light ? null : selected ? (selected.status === "standing" ? { id: selected.id, name: selected.name, point: selected } : null)
+    : place?.kind === "bridge" ? { id: place.id, name: place.name, point: null } : null;
+  const night = Boolean(map && lit);
+  useEffect(() => {
+    // It was left scrolled down to the button that put it away.
+    if (about) container.current?.parentElement?.querySelector(".pl-card")?.scrollTo(0, 0);
+  }, [about]);
+  const wasNight = useRef(false);
+  useEffect(() => {
+    const before = wasNight.current;
+    wasNight.current = night;
+    if (before && !night && !standingRef.current) mapRef.current?.easeTo({ padding: viewPadding(Boolean(live.current.selectedId || live.current.place)), duration: 350, essential: false });
+  }, [night]);
+  const crowded = night || Boolean(stand);
+  useEffect(() => {
+    // The credits stay one tap away where they would cover the street or the light.
+    if (crowded) container.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+  }, [crowded]);
   // Colors, heights and dots follow the loaded catalog and the filter.
   useEffect(() => {
     rasterRef.current?.refresh();
     const map = mapRef.current;
     if (!map || status !== "ready" || !points.length) return;
-    for (const [name, value] of Object.entries(buildingPaint(shown))) {
+    // The light brings its own colors, and gives them back when it goes out.
+    if (!night) for (const [name, value] of Object.entries(buildingPaint(shown))) {
       map.setPaintProperty(BUILDINGS_LAYER, name as "fill-extrusion-color", value);
     }
-    for (const [name, value] of Object.entries(bridgePaint())) {
+    if (!night) for (const [name, value] of Object.entries(bridgePaint())) {
       map.setPaintProperty(BRIDGES_LAYER, name as "fill-extrusion-color", value);
     }
     map.getSource<GeoJSONSource>(DOTS_SOURCE)?.setData(dotCollection(shown));
     map.setPaintProperty(DOTS_LAYER, "circle-radius", dotRadius(shown.length));
     refreshView();
-  }, [points.length, refreshView, shown, status]);
+  }, [night, points.length, refreshView, shown, status]);
 
   useEffect(() => {
     rasterRef.current?.refresh();
@@ -444,7 +529,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const { detail, failedId, retry } = usePlaySelectionDetail(selectedId);
 
   usePlayMapHistory({
-    live, rasterRef, mapRef, filterNames, setPlaying, setSelectedId, setFilters, setFilterName, setYear, setBack, close,
+    live, rasterRef, mapRef, filterNames, setPlaying, setSelectedId, setFilters, setFilterName, setYear, setBack, setLight, restore, escape,
   });
 
   const present = useMemo(() => inView.filter((point) => wasThere(point, year)), [inView, year]);
@@ -454,12 +539,12 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   );
 
   const callouts = useMemo(() => {
-    if (!layout || selected || moving || status !== "ready") return [];
+    if (!layout || selected || night || moving || status !== "ready") return [];
     const historical = year < TIME_END;
     const ranked = historical ? layout.roofs.filter(({ point }) =>
       wasThere(point, year) && (mapYear(point) ?? 0) > year - NEW_FOR_YEARS) : layout.roofs;
     return placeCallouts(ranked, layout.space, hover && wasThere(hover.point, year) ? hover : null, historical);
-  }, [layout, selected, moving, status, hover, year]);
+  }, [layout, selected, night, moving, status, hover, year]);
 
   const next = useMemo(
     // Visited stops only change together with the selection.
@@ -473,7 +558,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
   const countLabel = `${count.toLocaleString("en-US")} ${count === 1 ? "building" : "buildings"}${year < TIME_END ? " so far" : filtered ? "" : " to explore"}`;
 
   return (
-    <div className={`pl-map${selected || place ? " has-card" : ""}`}>
+    <div className={`pl-map${selected || place ? " has-card" : ""}${stand ? " is-street" : ""}${night ? " is-night" : ""}${about ? " is-about" : ""}`}>
       <div className="pl-canvas" ref={container} role="region" aria-label="3D map of New York City buildings, colored by age" />
 
       {callouts.map(({ point, x, y, tail, maxWidth, preview }, index) => {
@@ -527,7 +612,7 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
         )}
       </div>
 
-      {place && !selected && <PlaceCard place={place} onClose={close} />}
+      {place && !selected && <PlaceCard place={place} onClose={closeCard} light={place.kind === "bridge" && map ? { on: night, toggle: toggleLight } : undefined} />}
 
       {selected && (
         <BuildingCard
@@ -537,8 +622,9 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           next={next}
           back={back}
           onNext={pick}
-          onClose={close}
+          onClose={closeCard}
           onRetry={retry}
+          light={map ? { on: night, toggle: toggleLight } : undefined}
         />
       )}
 
@@ -557,6 +643,28 @@ export function PlayMap({ initialCamera: camera0, initialSel, initialFilters, in
           <button type="button" className="pl-round" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out"><Minus size={24} strokeWidth={2.8} /></button>
         </div>
       )}
+      {map && lit && light && (
+        <LightLayer
+          map={map} point={lit.point} id={lit.id} name={lit.name} look={light} stand={stand} aimRef={aimRef} tapRef={lightTapRef}
+          onLook={(look) => { shine(look); syncUrl(); }} onStand={standHere} onSeen={setSeen} onAbout={() => setAbout(true)} onClose={toggleLight}
+        />
+      )}
+      {stand && (
+        <section className={`pl-street${bigStreet ? " is-big" : ""}`} aria-label="The view from the street">
+          <StreetPanel
+            stand={stand} selectedId={selectedId ?? place?.id ?? null} year={year} seen={seen} accent={night ? "#ffd23f" : SELECTED} notice={notice} busy={busy} big={bigStreet}
+            onSelect={meet} onTurn={turn} onFace={faced} onWalk={walk} onBig={setBigStreet} onAbout={night ? undefined : () => setAbout(true)} onClose={leaveStreet}
+          />
+        </section>
+      )}
+      {map && !stand && (
+        <StreetGuyButton
+          busy={busy}
+          onDrop={(x, y) => { const box = map.getContainer().getBoundingClientRect(); dropAt(map.unproject([x - box.left, y - box.top])); }}
+          onTap={() => dropAt(map.getCenter())}
+        />
+      )}
+      {map && !stand && notice && <p className="pl-status" role="status">{notice} <button type="button" className="pl-textbtn" onClick={() => setNotice(null)}>OK</button></p>}
       {status === "loading" && <p className="pl-status" role="status">Building the city…</p>}
       {status === "error" && (
         <p className="pl-status" role="alert">The map didn&apos;t load. <button type="button" className="pl-textbtn" onClick={() => window.location.reload()}>Try again</button> or <Link href="/styles">browse instead</Link>.</p>

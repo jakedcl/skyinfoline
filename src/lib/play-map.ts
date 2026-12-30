@@ -21,7 +21,7 @@ const LAND = "#dcecff";
 const PARK = "#8ee06b";
 const PLAIN = "#ffffff";
 const RESTING = "#ffd98a";
-const SELECTED = "#ff4f5e";
+export const SELECTED = "#ff4f5e";
 const HOVERED = "#ff8fc7";
 
 /** Stands in for "no year": buildings outside the catalog, and catalog buildings without a date. */
@@ -43,6 +43,9 @@ export const PLAY_SKY = {
   "horizon-fog-blend": 0.6,
   "fog-ground-blend": 0.75,
 };
+
+/** Street and neighborhood names by day. */
+export const PLAY_LABELS = { "text-color": INK, "text-halo-color": "#ffffff", "text-opacity": 1 };
 
 function eraColorStep(year: ExpressionSpecification): ExpressionSpecification {
   const stops: (string | number)[] = [];
@@ -240,7 +243,7 @@ export function playMapStyle(basemap: StyleSpecification | null): StyleSpecifica
         ...layer,
         // "New York" is helpful from afar and in the way up close.
         ...(/city|town|village/.test(layer.id) ? { maxzoom: 12.5 } : {}),
-        paint: { ...layer.paint, "text-color": INK, "text-halo-color": "#ffffff", "text-halo-width": 2, "text-halo-blur": 0, "text-opacity": 1 },
+        paint: { ...layer.paint, ...PLAY_LABELS, "text-halo-width": 2, "text-halo-blur": 0 },
       });
     } else if (layer.type === "background") {
       layers.push({ ...layer, paint: { "background-color": LAND } });

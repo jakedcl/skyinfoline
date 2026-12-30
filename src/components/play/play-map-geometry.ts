@@ -7,7 +7,10 @@ export const isPhone = () => window.matchMedia(PHONE).matches;
 
 /** Map area left uncovered by the panels, so buildings are centered where they can be seen. */
 export function viewPadding(card: boolean) {
-  if (!isPhone()) return { left: 420, right: 24, top: 24, bottom: window.innerWidth < 1184 ? 170 : 130 };
+  const street = document.querySelector(".pl-street:not(.is-big)")?.getBoundingClientRect();
+  const lit = document.querySelector(".pl-light")?.getBoundingClientRect();
+  if (!isPhone()) return { left: 420, right: 24, top: lit ? lit.bottom + 50 : 24, bottom: street ? window.innerHeight - street.top : window.innerWidth < 1184 ? 170 : 130 };
+  if (street || lit) return { left: 0, right: 0, top: lit ? lit.bottom : 80, bottom: street ? window.innerHeight - street.top : 90 };
   return { left: 0, right: 0, top: 80, bottom: card ? Math.round(window.innerHeight * 0.56) : 250 };
 }
 

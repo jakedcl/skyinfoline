@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { angleDifference, bearingTo, bestBearing, cameraPose, DEFAULT_BEARING, fittingFov, horizonAround, placeLabels, readView, screenX, screenY, type Frame } from "./skyline-view";
+import { angleDifference, bearingTo, bestBearing, cameraPose, DEFAULT_BEARING, fittingFov, horizonAround, placeLabels, readView, screenX, screenY, streetBearing, wayAhead, type Frame } from "./skyline-view";
+import { buildAtlasHomeSearch, parseStand, readAtlasHomeParams } from "./atlas-selection-url";
 import { cableParts, cutDeck } from "./skyline-bridges";
-import { massAt, projectBridge, projectFootprint, visibleMasses } from "./skyline-massing";
+import { massAt, projectBridge, projectFootprint, Skyline, visibleMasses } from "./skyline-massing";
 
 const view = { lng: -74, lat: 40.7 };
 const near = (actual: number, expected: number, within: number) => assert.ok(Math.abs(actual - expected) < within, `${actual} is not near ${expected}`);
@@ -114,4 +115,40 @@ test("long decks are cut into short pieces, and cables reach the tower tops", ()
   const brooklyn = cableParts().filter((part) => part.id === "bridge:brooklyn-bridge");
   assert.equal(Math.max(...brooklyn.map((part) => part.height)), 82.9);
   assert.ok(brooklyn.every((part) => part.height >= part.base - 1e-9));
+});
+
+test("on a street you look along it, and a step follows it", () => {
+  // Tall walls everywhere except up and down a street running east to west.
+  const roofline = new Float32Array(7200).fill(3);
+  for (const middle of [90, 270]) for (let step = -200; step <= 200; step++) roofline[middle * 20 + step] = middle === 90 ? 0.6 : 1;
+  const open = Array.from({ length: 72 }, (_, turn) => turn === 18 || turn === 54 ? 110 : 6);
+  const { bearing, dense } = streetBearing(roofline, 0, open);
+  near(bearing, 90, 6);
+  assert.ok(dense);
+  assert.equal(wayAhead(open, 110, 45)?.bearing, 90);
+  assert.equal(wayAhead(open, 110, 45)?.meters, 45);
+  assert.equal(wayAhead(open, 180, 45), null);
+  // Across the water from a skyline, face the skyline and not the empty river.
+  const shore = new Float32Array(7200);
+  for (let index = 6000; index < 7000; index++) shore[index] = 0.2;
+  near(angleDifference(streetBearing(shore, 100).bearing, 325), 0, 20);
+  assert.equal(streetBearing(shore, 320).bearing, 320);
+});
+
+test("a hidden building names what is in front of it", () => {
+  const front = projectFootprint(block(40.705, 200, "front"), view)!, back = projectFootprint(block(40.71, 100, "back"), view)!;
+  const skyline = new Skyline(view, false, () => {});
+  Object.assign(skyline, { standing: [front, back], visible: visibleMasses([front, back]).visible });
+  assert.equal(skyline.hiddenBy("back")?.id, "front");
+  assert.equal(skyline.hiddenBy("front"), null);
+  assert.equal(skyline.hiddenBy("missing"), null);
+});
+
+test("the home map's address keeps the person and the light", () => {
+  const search = buildAtlasHomeSearch({ sel: "nyc-x", light: "far", stand: { lng: -73.985656, lat: 40.748441, bearing: 359.7 } });
+  const read = readAtlasHomeParams(search);
+  assert.deepEqual(read.stand, { lng: -73.98566, lat: 40.74844, bearing: 0 });
+  assert.equal(read.light, "far");
+  assert.equal(readAtlasHomeParams(buildAtlasHomeSearch({ light: "far" })).light, null, "nothing to light up");
+  for (const bad of ["", "1,2", "a,b,c", "-73.9,,20", "-73.9,95,20", null]) assert.equal(parseStand(bad), null);
 });
