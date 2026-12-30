@@ -81,6 +81,7 @@ export function BuildingCard({ point, detail, failed, next, back, onNext, onClos
           </button>
         )}
         <Link className="pl-btn" href={buildingPath(point.id, back)}>See everything about it</Link>
+        {point.status === "standing" && <Link className="pl-btn" href={`/views?${new URLSearchParams({ b: point.id })}`}>Where to see it from</Link>}
       </div>
       {photos.length > 0 && (
         <p className="pl-credit">

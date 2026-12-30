@@ -13,7 +13,7 @@ The running site reads catalog files. It does not query Neon. `scripts/pull-cata
 | Map home (`/`) | Active | `src/components/play/play-map.tsx`, `src/lib/play-map.ts` |
 | Browse (`/styles`, `/architects`, `/eras`, `/types`, `/buildings`) | Active | `src/components/play/browse.tsx`, `src/lib/browse.ts`, `src/lib/buildings-index.ts` |
 | Building page (`/buildings/[id]`) | Active | `src/lib/building-reference.ts`, `src/components/building-reference/` |
-| Viewing spots (`/views`) | Active | `src/app/views/`, `src/lib/viewing-spots.json` |
+| Viewing spots (`/views`) | Active | `src/app/views/view-finder.tsx` (the page), `src/lib/sightlines.ts` (the math). See "How viewing spots work" |
 | Skyline View (`/skyline-view`) | Active | `src/app/skyline-view/page.tsx`, `src/components/skyline-explorer.tsx` (drag, zoom, quiz and camera), `src/components/skyline-map.tsx` (the "where you stand" map), `src/lib/skyline-view.ts` (viewpoint math, starting spots, shared URL, label placement), `src/lib/skyline-massing.ts` (which buildings show from the ground, and drawing them) |
 | Skyline, Lower Manhattan 3D, Sources, legal pages | Maintained | see Routes below |
 | Explore (`/explore`) | Legacy | `src/app/explore/page.tsx`, `src/components/map-panel.tsx`, `searchBuildings` in `src/lib/catalog.ts` |
@@ -312,9 +312,20 @@ The six map implementations:
 | Explore MapLibre | `src/components/map-panel.tsx` | imported by `/explore`; `view=map` currently redirects to `/` |
 | Building mini-map | `src/components/building-reference/building-mini-map.tsx` | `/buildings/[id]` |
 | Lower Manhattan 3D | `src/components/district-3d.tsx` | `/lower-manhattan-3d` |
-| Viewing spots | `src/app/views/spot-map.tsx` | `/views`; Leaflet, loaded with a dynamic import. Not in the diagram above |
+| Viewing spots | `src/app/views/view-map.tsx` | `/views`; MapLibre, loaded with a dynamic import. Not in the diagram above |
 
 `play-map.tsx` starts MapLibre through `src/lib/atlas-home-warmup.ts`, applies `playMapStyle` from `src/lib/play-map.ts`, and registers the PMTiles protocol from `src/lib/nyc-buildings-tiles.ts`. The home map draws NYC building tiles from R2. `map-panel.tsx`, `building-mini-map.tsx`, and `district-3d.tsx` share their MapLibre startup through `src/lib/map-bootstrap.ts`: it lazy-loads MapLibre, sets the worker, creates the map on `blankStyle` from `src/lib/map-style.ts`, fetches `baseStyle` (OpenFreeMap positron) with a 3.5-second abort, and handles fallback and disposal. Cameras, layers, controls and selection stay in each caller. `district-3d.tsx` extrudes OpenFreeMap `render_height` values. `map-panel.tsx` and `building-mini-map.tsx` call `withExploreBasemapBuildings` without `{ nycBuildings: true }`, so those two maps also extrude OpenFreeMap buildings unless a caller opts into the NYC tiles.
+
+### How viewing spots work
+
+Everything on `/views` is worked out in the visitor's browser, so there is no data file to regenerate and no server cost.
+
+1. `src/lib/sightlines-study.ts` loads the z13 building tiles and z14 OpenFreeMap tiles around the building, out to 7 times its height (350 m to 2.6 km).
+2. `src/lib/public-ground.ts` marks streets, paths, plazas and parks. It leaves out bridges, tunnels, private paths, locked parks, and anywhere more than 450 m from a mapped building, because our tiles stop at the city line.
+3. `traceSightlines` in `src/lib/sightlines.ts` sends rays out from about 34 points on the building's walls. Each place gets the percent of the building it can see, compared with the same view if nothing else were built.
+4. `scoreGrid` multiplies that by how well the distance suits the chosen kind of view. `findPeaks` picks the best spots and `compassRose` the best in each direction.
+
+In December 2026 the percentages were compared with exact footprint projection at 360 random places around three towers. The average gap was 4 to 5 points.
 
 ### Browse and building reference
 
@@ -404,7 +415,7 @@ flowchart TB
 | `/buildings/[id]` | `src/app/buildings/[id]/page.tsx` | Building reference page |
 | `/explore` | `src/app/explore/page.tsx` | Older list search; `view=map` redirects to `/` |
 | `/lower-manhattan-3d` | `src/app/lower-manhattan-3d/page.tsx` | Lower Manhattan 3D district view |
-| `/views` | `src/app/views/page.tsx` | Best public spots to see four landmarks |
+| `/views` | `src/app/views/page.tsx` | Where any building or bridge can be seen from. `b` is a building ID or `bridge:<key>`, `look` is `close` or `far`, and `at` is a chosen spot |
 | `/skyline` | `src/app/skyline/page.tsx` | Historic skyline photo |
 | `/skyline-view` | `src/app/skyline-view/page.tsx` | Look around the skyline from the ground, with a quiz and camera overlay; client reads `/data/points.json`, `/data/selection` and the building tiles on R2 |
 | `/sources` | `src/app/sources/page.tsx` | Source list and refresh dates |
@@ -424,7 +435,7 @@ flowchart TB
 | `src/components/map-panel.tsx` | MapLibre GL JS | `/explore` (see note above) |
 | `src/components/building-reference/building-mini-map.tsx` | MapLibre GL JS | `/buildings/[id]` |
 | `src/components/district-3d.tsx` | MapLibre GL JS | `/lower-manhattan-3d` |
-| `src/app/views/spot-map.tsx` | Leaflet | `/views` |
+| `src/app/views/view-map.tsx` | MapLibre GL JS, NYC PMTiles | `/views` |
 
 Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts.ts`, `src/lib/play-time.ts`, `src/lib/tower-shapes.ts`, `src/lib/nyc-buildings-tiles.ts`, `src/components/play/building-card.tsx`, `src/components/play/then-now.tsx`, `src/components/play/time-bar.tsx`.
 
@@ -460,7 +471,9 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `src/lib/bridge-links.ts` | Reviewed bridge records and tower links. Deck shapes are in `public/nyc-bridge-decks.geojson` |
 | `src/lib/complex-links.ts` | Reviewed housing-complex member links |
 | `src/lib/map-places.ts` | Resolves clicks on bridges and complexes |
-| `src/lib/viewing-spots.json` | Generated by `scripts/viewing-spots.mjs`; don't edit by hand |
+| `src/lib/sightlines.ts` | How much of a building each place can see, scoring, best spots and compass directions. Pure math, tested in `src/lib/sightlines.check.ts` |
+| `src/lib/public-ground.ts` | Which places are public, and their names, from OpenFreeMap tiles |
+| `src/lib/sightlines-study.ts`, `src/lib/sightlines.worker.ts` | Load the tiles and run the math for one building, inside a web worker |
 
 ### Shared helpers
 
@@ -478,7 +491,11 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 
 | File | Used by |
 | --- | --- |
-| `src/app/views/viewing-spots.tsx` | `/views` picker and list |
+| `src/app/views/view-finder.tsx` | `/views` page state, picker, spot list and shared URL |
+| `src/app/views/view-map.tsx`, `src/app/views/night-style.ts` | `/views` map: light on the streets, beams from the roof, clicks; and its dark basemap |
+| `src/app/views/eye-level.tsx` | `/views` picture of the building from the chosen spot, drawn by `src/lib/skyline-massing.ts` |
+| `src/app/views/light-rose.tsx`, `src/app/views/light.ts` | `/views` compass chart; the light colors shared by the map and the chart |
+| `src/app/views/use-study.ts` | Starts the `/views` worker and keeps the last few results |
 | `src/components/play/place-card.tsx` | Home map card for a bridge or complex |
 | `src/components/atlas-home-list-row.tsx` | `/` list |
 | `src/components/building-row.tsx` | `/explore`, `map-panel.tsx`, and the status label in the home list |
@@ -503,7 +520,6 @@ Play helpers used by the home map: `src/lib/play-map.ts`, `src/lib/play-callouts
 | `scripts/suggest-locations.mjs` | Suggest map points for buildings without one |
 | `scripts/db-roundtrip.mjs` | Compare the database export with the files |
 | `scripts/wikidata-photos.py` | Publish Commons photos linked from Wikidata |
-| `scripts/viewing-spots.mjs`, `scripts/visibility.test.mjs` | Score viewing spots for `/views`; test for the scorer |
 | `scripts/map-3d-screenshots.mjs`, `scripts/map-pin-screenshots.mjs`, `scripts/profile-atlas-home.mjs` | Manual map screenshots and load timings |
 | `scripts/check-docs.mjs` | Fails when this file or another doc is out of step with the code |
 | `scripts/ingest.mjs` | Monthly public-data ingest, called from `.github/workflows/monthly-data-refresh.yml` |

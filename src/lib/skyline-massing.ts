@@ -142,19 +142,28 @@ function cachedTile(x: number, y: number) {
   return promise;
 }
 
-function tilesAround(view: Viewpoint) {
+function tilesAround(view: Viewpoint, radius: number) {
   const column = (view.lng + 180) / 360 * SIZE;
   const row = (1 - Math.asinh(Math.tan(view.lat / DEG)) / Math.PI) / 2 * SIZE;
-  const reach = Math.ceil(RADIUS / 3600) + 1;
+  const reach = Math.ceil(radius / 3600) + 1;
   const tiles: { x: number; y: number; distance: number; azimuth: number }[] = [];
   for (let x = Math.floor(column) - reach; x <= column + reach; x++) for (let y = Math.floor(row) - reach; y <= row + reach; y++) {
     const lng = (x + 0.5) / SIZE * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / SIZE))) * DEG;
     const { east, north } = metersFrom(view, lng, lat);
     const distance = Math.hypot(east, north);
-    if (distance < RADIUS + TILE_REACH) tiles.push({ x, y, distance, azimuth: wrap(Math.atan2(east, north) * DEG) });
+    if (distance < radius + TILE_REACH) tiles.push({ x, y, distance, azimuth: wrap(Math.atan2(east, north) * DEG) });
   }
   return tiles.sort((a, b) => a.distance - b.distance);
 }
+
+type SkylineOptions = {
+  /** Meters to load, for a view that doesn't need the whole horizon. */
+  radius?: number;
+  /** Shapes to add that aren't in the tiles, such as bridge decks. */
+  extra?: Footprint[];
+  /** Names a shape the catalog doesn't, such as a bridge tower. */
+  nameShape?: (bid: string) => string | null;
+};
 
 /** Loads buildings for one viewpoint, only in the directions someone has looked. */
 export class Skyline {
@@ -163,12 +172,19 @@ export class Skyline {
   failed = false;
   loading = false;
   private masses: Mass[] = [];
-  private waiting: ReturnType<typeof tilesAround>;
+  private extra: Mass[] = [];
+  private waiting: ReturnType<typeof tilesAround> = [];
   private facing = { bearing: 0, half: 0 };
   private stopped = false;
 
-  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void) {
-    this.waiting = tilesAround(view);
+  constructor(private view: Viewpoint, private rise: boolean, private changed: () => void, private options: SkylineOptions = {}) {
+    this.start();
+  }
+
+  private start() {
+    this.waiting = tilesAround(this.view, this.options.radius ?? RADIUS);
+    this.masses = [];
+    this.extra = (this.options.extra ?? []).flatMap((shape) => projectFootprint(shape, this.view) ?? []);
   }
 
   look(bearing: number, fov: number) {
@@ -182,8 +198,7 @@ export class Skyline {
     // The reader keeps a failed first request, so a retry needs a new one.
     archive = new PMTiles(NYC_BUILDINGS_PMTILES_URL);
     this.failed = false;
-    this.waiting = tilesAround(this.view);
-    this.masses = [];
+    this.start();
     void this.load();
   }
 
@@ -210,6 +225,8 @@ export class Skyline {
         else if (result.value) this.add(result.value, batch[index], now);
       });
       Object.assign(this, visibleMasses(this.masses));
+      // You can see under and over a bridge deck, so it never counts as hiding what's behind it.
+      if (this.extra.length) this.visible = [...this.visible, ...this.extra].sort((a, b) => b.near - a.near);
       this.changed();
     }
     this.loading = false;
@@ -229,7 +246,7 @@ export class Skyline {
       ]));
       const mass = projectFootprint({
         rings: rings.slice(0, feature.type === 3 ? undefined : 0), height, base: Math.max(0, Number(feature.properties.mh) || 0),
-        id: mapFeatureId(feature.properties),
+        id: this.options.nameShape?.(String(feature.properties.bid)) ?? mapFeatureId(feature.properties),
       }, this.view, now);
       if (mass) { this.masses.push(mass); this.born = now; }
     }

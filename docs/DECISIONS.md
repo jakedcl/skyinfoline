@@ -32,6 +32,7 @@ What SkyInfoLine is for, what has been decided, and what you may decide yourself
 | A photo leads a building only if its metadata names that building | Vision checks got the building wrong about 40% of the time | `docs/PHOTOS.md` |
 | No owner or applicant names from public datasets | They can identify private people | Roadmap, Phase 4 |
 | The home map uses our own NYC 3D tiles, with OpenFreeMap as the basemap | Reliable selection of a whole building | #82 |
+| Viewing spots are calculated for any building, and shown as light the building casts down on the streets that can see it | A short hand-picked list wasn't useful | Jake |
 | Buildings with no known date stay white, and lie flat in past years | Don't imply a date we don't have | #88, #89 |
 
 ## Tried and removed
