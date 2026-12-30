@@ -279,6 +279,19 @@ describe("tower map identities", () => {
     }
   });
 
+  it("gives every part of One57 to One57, not the dancing school next door", () => {
+    const one57 = "nyc-e16ff9e0-b85b-5b99-bc12-1244c8f5eff4";
+    const compiled = createExpression(catalogIdExpression, "layers");
+    assert.equal(compiled.result, "success");
+    if (compiled.result !== "success") return;
+    for (const h of [30, 125, 306]) {
+      const properties = { bid: "way:260283692", cid: "nyc-6f68746a-93db-54f5-b6c4-867fa9219721", h };
+      assert.equal(mapFeatureId(properties), one57);
+      assert.equal(compiled.value.evaluate({ zoom: 14 }, { type: "Polygon", properties } as never), one57);
+    }
+    assert.equal(buildAtlas().points.points.find((point) => point.id === one57)?.name, "One57");
+  });
+
   it("links map shapes that have no catalog id to their pages", () => {
     const ids = Object.values(shapeLinks);
     assert.equal(new Set(ids).size, ids.length);
