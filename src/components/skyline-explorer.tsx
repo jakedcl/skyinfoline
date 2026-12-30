@@ -1,8 +1,8 @@
 "use client";
 
-import { Camera, CircleHelp, Compass, Crosshair, History, Minus, Move, Plus, X } from "lucide-react";
+import { ArrowUp, Camera, CircleHelp, Compass, Crosshair, History, Minus, Move, Plus, X } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BuildingCard, type NextStop } from "@/components/play/building-card";
 import { PlaceCard } from "@/components/play/place-card";
 import { TimeBar } from "@/components/play/time-bar";
@@ -17,8 +17,8 @@ import { mapYear } from "@/lib/play-map";
 import { eraColor, finishedYear, parseTimeYear, TIME_END, TIME_ERAS } from "@/lib/play-time";
 import { drawRoofline, drawSkyline, massAt, Skyline, type Mass } from "@/lib/skyline-massing";
 import {
-  angleDifference, bestBearing, cameraFov, cameraPose, clamp, compassName, fittingFov, horizonAround, inNewYork, MAX_FOV,
-  MIN_FOV, placeLabels, readView, screenX, screenY, SPOTS, wrap, type Frame, type LabelTarget, type Viewpoint,
+  angleDifference, bearingTo, bestBearing, cameraFov, cameraPose, clamp, compassName, fittingFov, horizonAround, inNewYork, MAX_FOV,
+  MIN_FOV, placeLabels, readView, screenX, screenY, SPOTS, streetBearing, wrap, type Frame, type LabelTarget, type Viewpoint,
 } from "@/lib/skyline-view";
 
 type SensorEvent = DeviceOrientationEvent & { webkitCompassHeading?: number };
@@ -34,8 +34,39 @@ type Quiz = {
   missed: boolean;
 };
 
+/** Where the home map's little person stands. A new object for every move. */
+export type Stand = Viewpoint & {
+  name: string;
+  bearing: number;
+  /** They took a step, so the old view stays until the new one is ready, and they keep facing the same way. */
+  walked: boolean;
+  /** Nothing in particular to face, so they turn to look down the street once it has loaded. */
+  free?: boolean;
+  /** Meters of clear street in each direction, when known. */
+  open?: number[];
+};
+/** Runs the skyline inside a panel on the home map, which decides where to stand and what is chosen. */
+export type StreetView = {
+  stand: Stand;
+  selectedId: string | null;
+  year: number;
+  /** Percent of the chosen building in view, once the map has worked it out. */
+  seen: number | null;
+  /** The chosen building's color, to match the map. */
+  accent: string;
+  onSelect: (id: string) => void;
+  onTurn: (bearing: number, fov: number) => void;
+  /** They turned to look down the street. */
+  onFace: (bearing: number) => void;
+  /** One stride forward, or back. */
+  onWalk: (direction: 1 | -1, bearing: number) => void;
+  head: (sight: string) => ReactNode;
+};
+
 const EMPTY: Scene = { visible: [], from: null, roofline: new Float32Array(0), loading: true, failed: false };
 const RAD = Math.PI / 180;
+/** Wide enough to take in both sides of a narrow street. */
+const STREET_FOV = 95;
 const ROUND = 5;
 /** One year on screen while playing, as on the home map. */
 const PLAY_TICK_MS = 110;
@@ -70,21 +101,27 @@ function labelWidth(text: string) {
 
 function calm() { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
 
-export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string, string | string[] | undefined> }) {
+type Props = { initialQuery: Record<string, string | string[] | undefined>; street?: StreetView };
+
+export function SkylineExplorer({ initialQuery, street }: Props) {
   const [initial] = useState(() => readView(initialQuery));
-  const [view, setView] = useState<Viewpoint>(initial.view);
-  const [bearing, setBearing] = useState(initial.bearing);
+  const [ownView, setView] = useState<Viewpoint>(initial.view);
+  const embedded = Boolean(street);
+  const view = street?.stand ?? ownView;
+  const [bearing, setBearing] = useState(street?.stand.bearing ?? initial.bearing);
   /** Where someone last landed, which sets the zoom until they change it. */
-  const [arrival, setArrival] = useState(initial.bearing);
+  const [arrival, setArrival] = useState(bearing);
   const [chosenFov, setFov] = useState(initial.fov);
   const [pitch, setPitch] = useState(initial.pitch);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [points, setPoints] = useState<AtlasPoint[]>([]);
   const [pointsFailed, setPointsFailed] = useState(false);
   const [scene, setScene] = useState<Scene>(EMPTY);
-  const [selectedId, setSelectedId] = useState<string | null>(() => typeof initialQuery.sel === "string" ? initialQuery.sel : null);
-  const [year, setYear] = useState(() => parseTimeYear(typeof initialQuery.year === "string" ? initialQuery.year : null) ?? TIME_END);
-  const [timeOpen, setTimeOpen] = useState(year < TIME_END);
+  const [ownSelectedId, setOwnSelectedId] = useState<string | null>(() => typeof initialQuery.sel === "string" ? initialQuery.sel : null);
+  const selectedId = street ? street.selectedId : ownSelectedId;
+  const [ownYear, setYear] = useState(() => parseTimeYear(typeof initialQuery.year === "string" ? initialQuery.year : null) ?? TIME_END);
+  const year = street?.year ?? ownYear;
+  const [timeOpen, setTimeOpen] = useState(!street && year < TIME_END);
   const [playing, setPlaying] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [plain, setPlain] = useState<number | null>(null);
@@ -94,13 +131,27 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const [notice, setNotice] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
-  const { detail, failedId, retry } = usePlaySelectionDetail(selectedId && !PLACES.has(selectedId) ? selectedId : null);
+  const { detail, failedId, retry } = usePlaySelectionDetail(!street && selectedId && !PLACES.has(selectedId) ? selectedId : null);
+
+  const [stoodAt, setStoodAt] = useState(street?.stand);
+  if (street && street.stand !== stoodAt) {
+    setStoodAt(street.stand);
+    setPlain(null);
+    if (!street.stand.walked) {
+      setScene(EMPTY);
+      setBearing(street.stand.bearing);
+      setArrival(street.stand.bearing);
+      setFov(null);
+      setPitch(null);
+    }
+  }
 
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const skyline = useRef<Skyline | null>(null);
+  const faceRef = useRef(street?.onFace);
   const glide = useRef(0);
   const nudge = useRef({ bearing: 0, pitch: 0 });
   const moves = useRef({ dx: 0, dy: 0, zoom: 1, at: null as number | null, request: 0 });
@@ -108,26 +159,34 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   const placing = useRef(0);
   const opening = useRef(0);
 
-  const base = size.height - (size.width < 768 ? 216 : 200);
+  const base = size.height - (street ? 44 : size.width < 768 ? 216 : 200);
   const horizonNow = useMemo(() => horizonAround(view, points), [view, points]);
   // Start zoomed so the tallest tower ahead fills a good part of the sky, near or far, phone or desktop.
-  const fov = chosenFov ?? fittingFov(horizonNow, arrival, size.width, base * 0.45);
+  const fitted = fittingFov(horizonNow, arrival, size.width, base * 0.45);
+  const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
+  /** How steeply the street panel has to look up to see the top of the chosen building, as height over distance. */
+  const lookUp = useMemo(() => {
+    if (!embedded || !selectedId) return 0;
+    return scene.visible.reduce((most, mass) => mass.id === selectedId && !mass.kind ? Math.max(most, mass.mark.slope) : most, 0);
+  }, [embedded, selectedId, scene]);
+  const fov = chosenFov ?? (street ? Math.max(fitted, Math.min(80, size.width * lookUp / RAD / Math.max(1, base * 0.7))) : fitted);
   const frame = useMemo<Frame>(() => {
     const { width, height } = size;
     const scale = width / fov;
     // Until someone tilts the view, eye level sits just above the controls.
     // An open card covers the bottom of a phone, so the skyline moves up above it.
-    const horizon = width < 768 && selectedId ? height * 0.44 - 14 : pitch === null ? base - (timeOpen && width < 768 ? 40 : 0) : height / 2 + Math.tan(pitch * RAD) * scale / RAD;
+    const horizon = embedded && pitch === null ? Math.max(base, 90 + lookUp * scale / RAD) : !embedded && width < 768 && selectedId ? height * 0.44 - 14 : pitch === null ? base - (timeOpen && width < 768 ? 40 : 0) : height / 2 + Math.tan(pitch * RAD) * scale / RAD;
     return { width, height, bearing, horizon, scale };
-  }, [size, base, fov, pitch, bearing, selectedId, timeOpen]);
+  }, [size, base, fov, pitch, bearing, selectedId, timeOpen, embedded, lookUp]);
   const live = useRef({ frame, fov, camera });
   useLayoutEffect(() => { live.current = { frame, fov, camera }; });
 
-  const byId = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
   const colors = useMemo(() => new Map([
     ...points.map((point): [string, string] => { const year = finishedYear(point.year); return [point.id, year === null ? "#ffffff" : eraColor(year)]; }),
     ...[...PLACES.values()].map((place): [string, string] => [place.id, place.year === null ? "#ffffff" : eraColor(place.year)]),
   ]), [points]);
+  const accent = street?.accent;
+  const painted = useMemo(() => accent && selectedId ? new Map(colors).set(selectedId, accent) : colors, [colors, accent, selectedId]);
   const known = useCallback((id: string | null | undefined) => Boolean(id && (byId.has(id) || PLACES.has(id))), [byId]);
   const nameOf = (id: string) => byId.get(id)?.name ?? PLACES.get(id)?.name ?? "";
 
@@ -210,7 +269,18 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }, []);
 
   useEffect(() => {
-    const next = new Skyline(view, !calm(), () => {
+    const { walked = false, free = false, open } = view as Partial<Stand>;
+    let ready = !walked && !free;
+    const next = new Skyline(view, !calm() && !walked, () => {
+      if (!ready && next.loading) return;
+      if (!ready && free) {
+        const { bearing, dense } = streetBearing(next.roofline, live.current.frame.bearing, open);
+        setBearing(bearing);
+        setArrival(bearing);
+        if (dense) setFov(STREET_FOV);
+        faceRef.current?.(bearing);
+      }
+      ready = true;
       setScene({ visible: next.visible, from: next, roofline: next.roofline, loading: next.loading, failed: next.failed });
     }, (id) => stoodRef.current(id));
     skyline.current = next;
@@ -235,15 +305,15 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     const draw = () => {
       const now = performance.now();
       const growing = skyline.current?.growing(now) ?? false;
-      drawSkyline(element, scene.visible, frame, { colors, active: selectedId, hover: quiz ? null : hoverId, now, rise: growing });
+      drawSkyline(element, scene.visible, frame, { colors: painted, active: selectedId, hover: quiz ? null : hoverId, now, rise: growing, windows: embedded });
       if (growing) request = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(request);
-  }, [scene, frame, colors, selectedId, hoverId, camera, quiz]);
+  }, [scene, frame, painted, selectedId, hoverId, camera, quiz, embedded]);
 
   // Keep the address shareable, without rewriting it on every frame of a drag.
-  const moved = touched || view !== initial.view;
+  const moved = !street && (touched || view !== initial.view);
   useEffect(() => {
     if (!moved || running) return;
     const timer = window.setTimeout(() => {
@@ -308,13 +378,40 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }, [applyMoves]);
   useEffect(() => () => cancelAnimationFrame(moves.current.request), []);
 
+  const turned = useRef(street?.onTurn);
+  useEffect(() => { turned.current = street?.onTurn; faceRef.current = street?.onFace; });
+  useEffect(() => { turned.current?.(bearing, fov); }, [bearing, fov]);
+  // Choosing a building on the map turns the person toward it.
+  const faced = useRef(selectedId);
+  useEffect(() => {
+    if (!embedded || faced.current === selectedId) return;
+    const request = requestAnimationFrame(() => {
+      faced.current = selectedId;
+      const point = selectedId ? byId.get(selectedId) : undefined;
+      if (point) turnTo(bearingTo(view, point.lng, point.lat));
+    });
+    return () => cancelAnimationFrame(request);
+  }, [embedded, selectedId, byId, view, turnTo]);
+
+  function setSelectedId(id: string | null) {
+    if (!street) setOwnSelectedId(id);
+    else if (id) street.onSelect(id);
+  }
+
+  function walk(direction: 1 | -1) {
+    // Keep the zoom, so a step forward brings things closer.
+    setFov(fov);
+    street?.onWalk(direction, bearing);
+  }
+
   function select(id: string, azimuth: number) {
+    faced.current = id;
     setSelectedId(id);
     setPlain(null);
     setTouched(true);
     // Bring the tower out from the edge, or from behind its card.
     const x = screenX(frame, azimuth);
-    if (frame.width < 768) turnTo(azimuth);
+    if (street || frame.width < 768) turnTo(azimuth);
     else if (x < 100) turnTo(bearing - (100 - x) / frame.scale - 5);
     else if (x > frame.width - 480) turnTo(bearing + (x - frame.width + 480) / frame.scale);
   }
@@ -581,6 +678,8 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
+    if (street && (event.key === "ArrowUp" || event.key === "ArrowDown")) { event.preventDefault(); walk(event.key === "ArrowUp" ? 1 : -1); return; }
+    if (street && event.key === "Escape") return;
     if (event.key === "Escape") { if (quiz) setQuiz(null); else { setSelectedId(null); setPlain(null); } return; }
     const step = fov / 5;
     if (event.key === "ArrowLeft") turnTo(bearing - step);
@@ -630,8 +729,8 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     const tall = base * 0.9 / (size.width / fov) * RAD;
     let walls = 0;
     for (let step = 0; step < 40; step++) if (scene.roofline[Math.floor(wrap(bearing + (step / 39 - 0.5) * fov) / 360 * scene.roofline.length)] > tall) walls++;
-    return walls > 24;
-  }, [scene, bearing, fov, base, size.width]);
+    return walls > (embedded ? 38 : 24);
+  }, [scene, bearing, fov, base, size.width, embedded]);
   const ready = points.length > 0 && !scene.loading;
 
   const spots = (
@@ -642,84 +741,120 @@ export function SkylineExplorer({ initialQuery }: { initialQuery: Record<string,
     </div>
   );
 
+  const compass = (
+    <div className="sv-compass" aria-hidden="true">
+      {TICKS.map((tick) => {
+        const x = screenX(frame, tick);
+        if (!frame.width || x < 0 || x > frame.width) return null;
+        return <span key={tick} className={tick % 45 ? undefined : "is-name"} style={{ transform: `translateX(${x}px)` }}>{tick % 45 ? "" : compassName(tick)}</span>;
+      })}
+    </div>
+  );
+  const stageView = (
+    <div
+      className="sv-stage" ref={stage} tabIndex={0} role="group" onKeyDown={onKeyDown}
+      aria-label={street ? "Street view. Use left and right to look around, up and down to walk, and plus or minus to zoom." : "Skyline. Use the arrow keys to look around, and plus or minus to zoom."}
+      style={{ ["--horizon" as string]: `${frame.horizon}px` }}
+      data-hot={known(hoverId) ? "" : undefined}
+    >
+      <video
+        ref={video} autoPlay playsInline muted hidden={!camera} aria-label="Live camera view"
+        onLoadedMetadata={(event) => setFov(clamp(cameraFov(event.currentTarget.videoWidth, event.currentTarget.videoHeight, size.width, size.height), MIN_FOV, MAX_FOV))}
+      />
+      <canvas ref={canvas} aria-hidden="true" />
+      {shownLabels.map((label) => {
+        const x = screenX(frame, label.azimuth);
+        // Names stay clear of the compass. The chosen tower keeps its name even when its top is out of sight.
+        const highest = label.lift + 66, top = screenY(frame, label.slope);
+        if (x < -140 || x > frame.width + 140 || (top < highest && label.id !== selectedId && !quiz)) return null;
+        const y = Math.max(top, highest);
+        return (
+          <div className="sv-label" key={label.key ?? label.id} style={{ transform: `translate(${x}px, ${y}px)`, ["--lift" as string]: `${label.lift}px` }}>
+            <button
+              type="button" className={label.id === selectedId || label.id === hoverId || (quiz && quiz.state !== "asking") ? "is-on" : undefined}
+              onClick={() => { if (quiz?.state !== "asking") select(label.id, label.azimuth); }}
+              onFocus={(event) => { if (event.currentTarget.matches(":focus-visible") && (x < 60 || x > frame.width - 60)) turnTo(label.azimuth); }}
+            >{label.text}</button>
+            {quiz?.state === "right" && CONFETTI.map((piece) => (
+              <i key={piece.turn} className="sv-confetti" aria-hidden="true" style={{ background: piece.color, ["--turn" as string]: `${piece.turn}deg`, ["--far" as string]: `${piece.far}px` }} />
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const messages = (
+    <div className="sv-messages" aria-live="polite">
+      {quiz && quizName && (
+        <div className={`sv-quiz${quiz.state === "right" ? " is-right" : ""}`}>
+          {quiz.state !== "done" && quizPhoto && <Image key={quiz.target} src={quizPhoto} alt="" width={72} height={72} unoptimized />}
+          <p>
+            {quiz.state === "asking" && <>Tap <strong>{quizName}</strong></>}
+            {quiz.state === "right" && <><strong>That&apos;s it!</strong> {quizName}</>}
+            {quiz.state === "shown" && <>Here it is: <strong>{quizName}</strong></>}
+            {quiz.state === "done" && <><strong>{quiz.right} of {quiz.asked.length}</strong> found on the first try.</>}
+            {(wrongName || hint) && <small className={wrongName ? "is-wrong" : undefined}>{[wrongName, hint].filter(Boolean).join(" ")}</small>}
+          </p>
+          <div>
+            {quiz.state !== "done" && <span>{quiz.asked.length} of {ROUND}</span>}
+            {quiz.state === "asking" && <button type="button" onClick={() => { if (quizTarget) turnTo(quizTarget.azimuth); setQuiz({ ...quiz, state: "shown", wrong: null, missed: true }); }}>Show me</button>}
+            {(quiz.state === "right" || quiz.state === "shown") && (quiz.asked.length < ROUND
+              ? <button type="button" className="is-next" onClick={() => ask(quiz)}>Next one</button>
+              : <button type="button" className="is-next" onClick={() => setQuiz({ ...quiz, state: "done", wrong: null })}>See score</button>)}
+            {quiz.state === "done" && <button type="button" className="is-next" onClick={() => ask(null)}>Play again</button>}
+            <button type="button" onClick={() => setQuiz(null)}>{quiz.state === "done" ? "Done" : "Stop"}</button>
+          </div>
+        </div>
+      )}
+      {notice && <p className="sv-notice">{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={18} strokeWidth={2.8} /></button></p>}
+      {plain !== null && <p className="sv-notice">No page for this one yet. It&apos;s about {(Math.round(plain * 3.281 / 5) * 5).toLocaleString("en-US")} ft tall.<button type="button" onClick={() => setPlain(null)} aria-label="Dismiss"><X size={18} strokeWidth={2.8} /></button></p>}
+      {pointsFailed && <p className="sv-notice">Building names didn&apos;t load.<button type="button" className="is-text" onClick={loadPoints}>Try again</button></p>}
+      {!pointsFailed && scene.failed && !scene.loading && <p className="sv-notice">Some buildings didn&apos;t load.<button type="button" className="is-text" onClick={() => skyline.current?.retry()}>Try again</button></p>}
+      {!pointsFailed && !scene.failed && scene.loading && scene.visible.every((mass) => mass.id?.startsWith("bridge:")) && <p className="sv-notice">Building the skyline…</p>}
+      {ready && !scene.failed && !quiz && !notice && !timeOpen && !mapOpen && blocked && !camera && <p className="sv-notice">You&apos;re right up against a building.{street ? " Turn around or walk on." : <button type="button" className="is-text" onClick={() => setMapOpen(true)}>Move</button>}</p>}
+      {ready && !scene.failed && !quiz && !notice && !timeOpen && !blocked && !inView.length && !camera && <p className="sv-notice">No tall towers this way.<button type="button" className="is-text" onClick={findSkyline}><Compass size={18} strokeWidth={2.6} aria-hidden="true" /> Face the skyline</button></p>}
+      {camera && !notice && <p className="sv-notice">{tracking ? "Names off? Drag the yellow line onto the real rooftops." : "Drag until the yellow line matches the real rooftops. Pinch to resize it."}</p>}
+    </div>
+  );
+
+  if (street) {
+    const name = selectedId ? shortName(nameOf(selectedId)) : "", own = scene.visible.some((mass) => mass.id === selectedId);
+    const blocker = selectedId && !scene.loading && !own ? scene.from?.hiddenBy(selectedId) : null;
+    const sight = !name ? "Tap a building to meet it"
+      : street.seen ? `${street.seen}% of ${name} in view`
+        : own ? `${name} is in view`
+          : blocker ? `${name} is hidden behind ${known(blocker.id) ? shortName(nameOf(blocker.id!)) : "another building"}`
+            : street.seen === 0 ? `${name} is hidden from here` : name;
+    return (
+      <div className="sv-street">
+        {street.head(sight)}
+        <div className="sv-street-view">
+          {stageView}
+          {compass}
+          {messages}
+          <div className="sv-steps">
+            <button type="button" className="pl-round" onClick={() => walk(1)} aria-label="Walk forward"><ArrowUp size={26} strokeWidth={3} /></button>
+          </div>
+          <div className="sv-zoom">
+            <button type="button" className="pl-round" onClick={() => zoom(1.35)} aria-label="See more of the street"><Minus size={22} strokeWidth={2.8} /></button>
+            <button type="button" className="pl-round" onClick={() => zoom(1 / 1.35)} aria-label="Look closer"><Plus size={22} strokeWidth={2.8} /></button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`sv-page${camera ? " is-camera" : ""}${mapOpen ? " is-choosing" : ""}${selected || place ? " has-card" : ""}${quiz ? " is-quiz" : ""}${timeOpen ? " is-time" : ""}`}>
-      <div
-        className="sv-stage" ref={stage} tabIndex={0} role="group" onKeyDown={onKeyDown}
-        aria-label="Skyline. Use the arrow keys to look around, and plus or minus to zoom."
-        style={{ ["--horizon" as string]: `${frame.horizon}px` }}
-        data-hot={known(hoverId) ? "" : undefined}
-      >
-        <video
-          ref={video} autoPlay playsInline muted hidden={!camera} aria-label="Live camera view"
-          onLoadedMetadata={(event) => setFov(clamp(cameraFov(event.currentTarget.videoWidth, event.currentTarget.videoHeight, size.width, size.height), MIN_FOV, MAX_FOV))}
-        />
-        <canvas ref={canvas} aria-hidden="true" />
-        {shownLabels.map((label) => {
-          const x = screenX(frame, label.azimuth);
-          // Names stay clear of the compass. The chosen tower keeps its name even when its top is out of sight.
-          const highest = label.lift + 66, top = screenY(frame, label.slope);
-          if (x < -140 || x > frame.width + 140 || (top < highest && label.id !== selectedId && !quiz)) return null;
-          const y = Math.max(top, highest);
-          return (
-            <div className="sv-label" key={label.key ?? label.id} style={{ transform: `translate(${x}px, ${y}px)`, ["--lift" as string]: `${label.lift}px` }}>
-              <button
-                type="button" className={label.id === selectedId || label.id === hoverId || (quiz && quiz.state !== "asking") ? "is-on" : undefined}
-                onClick={() => { if (quiz?.state !== "asking") select(label.id, label.azimuth); }}
-                onFocus={(event) => { if (event.currentTarget.matches(":focus-visible") && (x < 60 || x > frame.width - 60)) turnTo(label.azimuth); }}
-              >{label.text}</button>
-              {quiz?.state === "right" && CONFETTI.map((piece) => (
-                <i key={piece.turn} className="sv-confetti" aria-hidden="true" style={{ background: piece.color, ["--turn" as string]: `${piece.turn}deg`, ["--far" as string]: `${piece.far}px` }} />
-              ))}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="sv-compass" aria-hidden="true">
-        {TICKS.map((tick) => {
-          const x = screenX(frame, tick);
-          if (!frame.width || x < 0 || x > frame.width) return null;
-          return <span key={tick} className={tick % 45 ? undefined : "is-name"} style={{ transform: `translateX(${x}px)` }}>{tick % 45 ? "" : compassName(tick)}</span>;
-        })}
-      </div>
+      {stageView}
+      {compass}
 
       <div className="sv-title">
         <h1>Skyline View</h1>
         <p>{camera ? "Point your phone at the skyline." : "Drag to look around. Tap a building to meet it."}</p>
       </div>
 
-      <div className="sv-messages" aria-live="polite">
-        {quiz && quizName && (
-          <div className={`sv-quiz${quiz.state === "right" ? " is-right" : ""}`}>
-            {quiz.state !== "done" && quizPhoto && <Image key={quiz.target} src={quizPhoto} alt="" width={72} height={72} unoptimized />}
-            <p>
-              {quiz.state === "asking" && <>Tap <strong>{quizName}</strong></>}
-              {quiz.state === "right" && <><strong>That&apos;s it!</strong> {quizName}</>}
-              {quiz.state === "shown" && <>Here it is: <strong>{quizName}</strong></>}
-              {quiz.state === "done" && <><strong>{quiz.right} of {quiz.asked.length}</strong> found on the first try.</>}
-              {(wrongName || hint) && <small className={wrongName ? "is-wrong" : undefined}>{[wrongName, hint].filter(Boolean).join(" ")}</small>}
-            </p>
-            <div>
-              {quiz.state !== "done" && <span>{quiz.asked.length} of {ROUND}</span>}
-              {quiz.state === "asking" && <button type="button" onClick={() => { if (quizTarget) turnTo(quizTarget.azimuth); setQuiz({ ...quiz, state: "shown", wrong: null, missed: true }); }}>Show me</button>}
-              {(quiz.state === "right" || quiz.state === "shown") && (quiz.asked.length < ROUND
-                ? <button type="button" className="is-next" onClick={() => ask(quiz)}>Next one</button>
-                : <button type="button" className="is-next" onClick={() => setQuiz({ ...quiz, state: "done", wrong: null })}>See score</button>)}
-              {quiz.state === "done" && <button type="button" className="is-next" onClick={() => ask(null)}>Play again</button>}
-              <button type="button" onClick={() => setQuiz(null)}>{quiz.state === "done" ? "Done" : "Stop"}</button>
-            </div>
-          </div>
-        )}
-        {notice && <p className="sv-notice">{notice}<button type="button" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={18} strokeWidth={2.8} /></button></p>}
-        {plain !== null && <p className="sv-notice">No page for this one yet. It&apos;s about {(Math.round(plain * 3.281 / 5) * 5).toLocaleString("en-US")} ft tall.<button type="button" onClick={() => setPlain(null)} aria-label="Dismiss"><X size={18} strokeWidth={2.8} /></button></p>}
-        {pointsFailed && <p className="sv-notice">Building names didn&apos;t load.<button type="button" className="is-text" onClick={loadPoints}>Try again</button></p>}
-        {!pointsFailed && scene.failed && !scene.loading && <p className="sv-notice">Some buildings didn&apos;t load.<button type="button" className="is-text" onClick={() => skyline.current?.retry()}>Try again</button></p>}
-        {!pointsFailed && !scene.failed && !scene.visible.length && scene.loading && <p className="sv-notice">Building the skyline…</p>}
-        {ready && !scene.failed && !quiz && !notice && !timeOpen && !mapOpen && blocked && !camera && <p className="sv-notice">You&apos;re right up against a building.<button type="button" className="is-text" onClick={() => setMapOpen(true)}>Move</button></p>}
-        {ready && !scene.failed && !quiz && !notice && !timeOpen && !blocked && !inView.length && !camera && <p className="sv-notice">No tall towers this way.<button type="button" className="is-text" onClick={findSkyline}><Compass size={18} strokeWidth={2.6} aria-hidden="true" /> Face the skyline</button></p>}
-        {camera && !notice && <p className="sv-notice">{tracking ? "Names off? Drag the yellow line onto the real rooftops." : "Drag until the yellow line matches the real rooftops. Pinch to resize it."}</p>}
-      </div>
+      {messages}
 
       {selected && (
         <BuildingCard

@@ -115,6 +115,44 @@ export function bestBearing(horizon: Float32Array, current: number | null) {
   return current !== null && skylineToward(horizon, current) > most * 0.75 ? current : best;
 }
 
+/** Something to look at: rooftops with sky above them. Open water and a wall in your face score low. */
+function interest(slope: number) { return slope <= 0.6 ? 0.25 + Math.max(0, slope) * 1.2 : 0.97 / (1 + (slope - 0.6) * 1.8); }
+
+/**
+ * The way to face on a street, usually along it, from the roofline all around and how many meters of street
+ * are `open` in each direction. Keeps the current direction if that is nearly as good. `dense` is true with tall walls on most sides, where a wide view reads better.
+ */
+export function streetBearing(roofline: ArrayLike<number>, current: number, open: number[] = []) {
+  const sorted = Array.from(roofline).sort((a, b) => a - b), dense = sorted[Math.floor(sorted.length / 2)] > 0.5;
+  const slices = Array.from({ length: 120 }, (_, slice) => {
+    const from = Math.floor(slice / 120 * roofline.length), to = Math.floor((slice + 1) / 120 * roofline.length);
+    let total = 0;
+    for (let index = from; index < to; index++) total += interest(roofline[index]);
+    // Between tall walls, look where you could walk.
+    const ahead = dense && open.length ? open[Math.round(slice / 120 * open.length) % open.length] / 120 : 0;
+    return total / Math.max(1, to - from) + ahead * 0.6;
+  });
+  const toward = (bearing: number) => {
+    let total = 0;
+    for (let offset = -6; offset <= 6; offset++) total += slices[Math.floor(wrap(bearing + offset * 3) / 3) % 120] * (1 - Math.abs(offset) / 7);
+    return total;
+  };
+  let best = current;
+  for (let bearing = 0; bearing < 360; bearing += 3) if (toward(bearing) > toward(best)) best = bearing;
+  return { bearing: toward(current) > toward(best) * 0.93 ? current : best, dense };
+}
+
+/** The clearest way to walk within 45 degrees of where someone is headed, and how far it goes. Null when there is none. */
+export function wayAhead(open: number[], bearing: number, stride: number) {
+  let best: { bearing: number; meters: number } | null = null, most = 0;
+  for (let off = -45; off <= 45; off += 5) {
+    const way = wrap(bearing + off), meters = Math.min(stride, open[Math.round(way / 360 * open.length) % open.length] - 2);
+    const worth = meters - Math.abs(off) * 0.35;
+    if (meters >= 8 && worth > most) { most = worth; best = { bearing: way, meters }; }
+  }
+  return best;
+}
+
 /** Zoom that makes the tallest tower ahead about `room` pixels high, within limits that suit the screen. */
 export function fittingFov(horizon: Float32Array, bearing: number, width: number, room: number) {
   const widest = width < 700 ? 42 : 64;

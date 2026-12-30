@@ -46,7 +46,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
   for (const [key, value] of Object.entries(await searchParams)) {
     if (typeof value === "string") query.set(key, value);
   }
-  const { at, sel, filters, year } = readAtlasHomeParams(query.toString());
+  const { at, sel, filters, year, light } = readAtlasHomeParams(query.toString());
   const fallback = atlasHomeStaticFallback();
 
   return (
@@ -58,6 +58,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Par
         initialSel={sel}
         initialFilters={filters}
         initialYear={year}
+        initialLight={light}
         filterLabel={filterLabel(filters)}
         totalCount={fallback.locatedCount}
       />

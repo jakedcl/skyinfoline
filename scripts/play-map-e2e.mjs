@@ -151,6 +151,61 @@ const mapTour = (phone) => async ({ page, check, shot }) => {
   }
 };
 
+// The little person: drop, look, meet a building, light it up, walk, and step back out.
+const streetTour = (phone) => async ({ page, check, shot }) => {
+  await page.goto(`${base}/?at=-73.9857,40.758,16,50,0`);
+  await mapReady(page);
+  const guy = page.locator(".pl-guy"), title = page.locator(".pl-street-head h2");
+  if (phone) await guy.click();
+  else {
+    const from = await guy.boundingBox();
+    await page.mouse.move(from.x + 30, from.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(840, 420, { steps: 10 });
+    await page.mouse.up();
+  }
+  await title.waitFor();
+  await page.waitForFunction(() => /^-73\.98\d+,40\.7\d+,\d+$/.test(new URL(location.href).searchParams.get("stand") ?? ""));
+  await page.locator(".sv-label button").first().waitFor();
+  await still(page);
+  await shot("1-street");
+  const before = param(page, "stand");
+  await page.locator(".sv-steps button").click();
+  await page.waitForFunction((old) => new URL(location.href).searchParams.get("stand")?.split(",")[1] !== old.split(",")[1], before);
+
+  await page.locator(".sv-label button").first().dispatchEvent("click");
+  await page.waitForFunction(() => new URL(location.href).searchParams.get("sel"));
+  if (phone) { check("the card waits on a phone", !(await page.locator(".pl-card").isVisible())); await page.locator(".pl-about").first().click(); }
+  await page.locator(".pl-card h1").waitFor();
+
+  await page.goto(`${base}/?sel=${FLATIRON}`);
+  await mapReady(page);
+  await page.locator(".pl-light-btn").click();
+  await page.locator(".pl-light .is-go").click();
+  await page.locator(".pl-street-head p", { hasText: /^\d+% of Flatiron Building in view$/ }).waitFor();
+  check("address has the light", param(page, "light") === "whole");
+  await page.locator(".sv-label button", { hasText: "Flatiron" }).waitFor();
+  await still(page);
+  await shot("2-light");
+  const link = page.url();
+  await page.keyboard.press("Escape");
+  await title.waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await page.locator(".pl-light").waitFor({ state: "detached" });
+  check("Escape leaves the card open", await page.locator(".pl-card h1").isVisible());
+  check("daylight comes back", await page.evaluate(() => !window.__playMap.getLayer("night-ground") && window.__playMap.getPaintProperty("play-buildings", "fill-extrusion-opacity") === 1));
+
+  await page.goto(link);
+  await title.waitFor();
+  await page.locator(".pl-light .pl-looks").waitFor();
+  // Back is a full page load here, so wait for the page it lands on.
+  await page.goBack();
+  await page.waitForURL((url) => !url.searchParams.has("stand") && !url.searchParams.has("light"));
+  await mapReady(page);
+  await page.locator(".pl-card h1").waitFor();
+  check("Back leaves the street and the light", !(await title.count()) && !(await page.locator(".pl-light").count()));
+};
+
 const timeTour = async ({ page, check, shot }) => {
   await page.goto(`${base}/?year=1931`);
   await mapReady(page);
@@ -223,6 +278,10 @@ await Promise.all([
   scenario("map-desktop", DESKTOP, mapTour(false)),
   scenario("map-phone", PHONE, mapTour(true)),
   scenario("time-phone", PHONE, timeTour),
+]);
+await Promise.all([
+  scenario("street-desktop", DESKTOP, streetTour(false)),
+  scenario("street-phone", PHONE, streetTour(true)),
 ]);
 await Promise.all([
   scenario("time-desktop", DESKTOP, timeTour),

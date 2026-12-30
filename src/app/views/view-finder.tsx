@@ -9,24 +9,22 @@ import { useAtlasSearch } from "@/components/atlas-search-provider";
 import type { AtlasPoint } from "@/lib/atlas";
 import { loadAtlasPointsPayload } from "@/lib/atlas-client-data";
 import { atlasHomePath } from "@/lib/atlas-selection-url";
-import { bridges, bridgeShapes } from "@/lib/bridge-links";
-import { BRIDGE_DECKS_URL } from "@/lib/play-map";
 import { buildingPath } from "@/lib/presentation";
 import { placeName, placeNames } from "@/lib/public-ground";
 import {
   cellAt, cellCenter, LOOKS, nearestGround, NOT_PUBLIC, scoreGrid, toLngLat, toMeters, type LngLat, type Look,
 } from "@/lib/sightlines";
-import type { Stage, Study, Target } from "@/lib/sightlines-study";
+import type { Study } from "@/lib/sightlines-study";
 import { checkSight } from "@/lib/true-outlines";
 import { bearingTo, clamp, compassName } from "@/lib/skyline-view";
 import { EyeLevel } from "./eye-level";
-import { LIGHT_GRADIENT } from "./light";
+import { LIGHT_GRADIENT } from "@/components/play/light";
+import { buildingSubject, loadBridge, PROBLEMS, progress, type Subject } from "@/components/play/light-subject";
 import { LightRose } from "./light-rose";
-import { useStudy } from "./use-study";
+import { useStudy } from "@/components/play/use-study";
 
 const ViewMap = dynamic(() => import("./view-map"), { ssr: false });
 
-type Subject = Target & { name: string };
 const IDEAS = [
   { id: "nyc-dec828ec-dc99-5f57-9dac-7e702766d997", name: "Empire State" },
   { id: "nyc-86fdfbd6-c018-5e60-8992-539ab94b9b20", name: "Chrysler" },
@@ -36,23 +34,9 @@ const IDEAS = [
 /** Known ahead, so the first building doesn't wait for the whole catalog. */
 const FIRST: Subject = { id: IDEAS[0].id, name: "Empire State Building", lng: -73.985656, lat: 40.748441 };
 
-async function loadBridge(id: string): Promise<Subject | null> {
-  const bridge = bridges.find(({ key }) => `bridge:${key}` === id);
-  if (!bridge) return null;
-  const response = await fetch(BRIDGE_DECKS_URL);
-  if (!response.ok) throw new Error("bridges");
-  return { id, name: bridge.name, ...bridgeShapes(bridge.key, await response.json()) };
-}
-
 function distance(meters: number) {
   const feet = meters * 3.281;
   return feet < 1000 ? `${Math.round(feet / 10) * 10} ft away` : `${(meters / 1609).toFixed(1)} mi away`;
-}
-
-function progress(stage: Stage | null) {
-  if (stage?.stage === "tracing") return { text: "Tracing every sightline…", done: 0.4 + stage.done * 0.6 };
-  if (stage?.stage === "streets") return { text: "Finding places to stand…", done: 0.3 };
-  return { text: "Loading the buildings around it…", done: 0.12 };
 }
 
 /** Everything the page says about one place to stand. */
@@ -94,7 +78,7 @@ export function ViewFinder() {
     const load = wanted === FIRST.id ? Promise.resolve(FIRST) : wanted.startsWith("bridge:") ? loadBridge(wanted)
       : loadAtlasPointsPayload().then(({ points }): Subject | null => {
         const point: AtlasPoint | undefined = points.find(({ id }) => id === wanted);
-        return point ? { id: point.id, name: point.name, lng: point.lng, lat: point.lat, roof: point.roofFt * 0.3048 } : null;
+        return point ? buildingSubject(point) : null;
       });
     load.then((found) => { if (!stopped) { setSubject(found); setMissing(found ? null : "unknown"); } })
       .catch(() => { if (!stopped) { setSubject(null); setMissing("failed"); } });
@@ -142,9 +126,7 @@ export function ViewFinder() {
   const stand = useCallback((index: number) => setPicked(index), []);
   const pick = useCallback((rank: number) => setPicked(spots[rank]?.index ?? null), [spots]);
   const problem = missing === "unknown" ? "We don’t have that building. Pick another one."
-    : missing === "failed" || error === "failed" ? "The buildings didn’t load. Check your connection and try again."
-      : error === "no-shape" ? "We don’t have a 3D shape for this building, so we can’t work out who can see it. Pick another one."
-        : error === "wrong-shape" ? "Our 3D shape for this building doesn’t match its recorded height, so the answers would be wrong. Pick another one." : null;
+    : missing === "failed" ? PROBLEMS.failed : error && PROBLEMS[error];
   const step = progress(stage);
 
   return (

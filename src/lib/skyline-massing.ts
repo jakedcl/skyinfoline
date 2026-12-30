@@ -25,7 +25,11 @@ type Ring = [number, number][];
 export type Footprint = { rings: Ring[]; height: number; base: number; id: string | null };
 
 /** One wall facing the viewer. Azimuths run left to right and can pass 360. */
-type Wall = { from: number; to: number; top: [number, number]; base: [number, number]; tone: number };
+type Wall = {
+  from: number; to: number; top: [number, number]; base: [number, number]; tone: number;
+  /** Meters away at each end, and meters along the wall, for drawing floors and windows up close. */
+  away?: [number, number]; along?: [number, number];
+};
 export type Mass = {
   /** A catalog id, or the place id of a bridge or housing complex. */
   id: string | null;
@@ -86,19 +90,20 @@ export function projectFootprint({ rings, height, base, id }: Footprint, view: V
       const steps = Math.max(1, Math.ceil(Math.abs(span) / 6));
       const facing = area > 0 ? span > 0 : span < 0;
       const tone = 0.5 + 0.5 * Math.sin(Math.atan2(b.north - a.north, b.east - a.east) + (area > 0 ? 0 : Math.PI) + 0.6);
-      let last = { azimuth: a.azimuth, distance: Math.hypot(a.east, a.north) };
+      const length = Math.hypot(b.east - a.east, b.north - a.north);
+      let last = { azimuth: a.azimuth, distance: Math.hypot(a.east, a.north), along: 0 };
       near = Math.min(near, last.distance);
       left = Math.min(left, a.azimuth); right = Math.max(right, a.azimuth);
       for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         const east = a.east + (b.east - a.east) * t, north = a.north + (b.north - a.north) * t;
-        const next = { azimuth: a.azimuth + angleDifference(Math.atan2(east, north) * DEG, a.azimuth), distance: Math.hypot(east, north) };
+        const next = { azimuth: a.azimuth + angleDifference(Math.atan2(east, north) * DEG, a.azimuth), distance: Math.hypot(east, north), along: length * t };
         near = Math.min(near, next.distance);
         if (near < 8) return null;
         if (facing) {
           const [l, r] = last.azimuth <= next.azimuth ? [last, next] : [next, last];
           walls.push({
-            from: l.azimuth, to: r.azimuth, tone,
+            from: l.azimuth, to: r.azimuth, tone, away: [l.distance, r.distance], along: [l.along, r.along],
             top: [slopeOf(height, l.distance), slopeOf(height, r.distance)],
             base: [slopeOf(base, l.distance), slopeOf(base, r.distance)],
           });
@@ -342,6 +347,25 @@ export class Skyline {
     return { azimuth: wrap(azimuth), slope };
   }
 
+  /**
+   * What stands in front of a building that can't be seen: the shape rising highest across its middle.
+   * Null when the building is in view, or hasn't loaded.
+   */
+  hiddenBy(id: string): Mass | null {
+    const own = this.standing.filter((mass) => mass.id === id && !mass.kind);
+    if (!own.length || own.some((mass) => this.visible.includes(mass))) return null;
+    const target = own.reduce((a, b) => b.top > a.top ? b : a), middle = (target.left + target.right) / 2;
+    let blocker: Mass | null = null, highest = 0;
+    for (const mass of this.standing) {
+      if (mass.near >= target.near) break;
+      if (mass.kind) continue;
+      const center = (mass.left + mass.right) / 2, at = center + angleDifference(middle, center);
+      const top = Math.max(0, ...mass.walls.filter((wall) => at >= wall.from && at <= wall.to).map((wall) => topAt(wall, at)));
+      if (top > highest) { highest = top; blocker = mass; }
+    }
+    return blocker;
+  }
+
   private settle() {
     this.masses.sort((a, b) => a.near - b.near);
     this.standing = this.masses.filter((mass) => this.stood(mass.id));
@@ -450,7 +474,47 @@ function prepare(canvas: HTMLCanvasElement, frame: Frame) {
   return context;
 }
 
-type Paint = { colors: Map<string, string>; active: string | null; hover: string | null; now: number; rise: boolean };
+type Paint = { colors: Map<string, string>; active: string | null; hover: string | null; now: number; rise: boolean; windows?: boolean };
+
+const FLOOR = 4, BAY = 4.5, WINDOWS_WITHIN = 450;
+
+/** Rows of windows, so a nearby wall reads as a building and not a slab. Only a sketch: every building gets the same ones. */
+function drawWindows(context: CanvasRenderingContext2D, mass: Mass, frame: Frame, x: (azimuth: number) => number, y: (slope: number) => number, light: boolean) {
+  context.save();
+  context.lineCap = "butt";
+  for (const { from, to, away, along, base } of mass.walls) {
+    const left = x(from), right = x(to), wide = right - left;
+    if (!away || !along || right < 0 || left > frame.width || wide < 3) continue;
+    const middle = (away[0] + away[1]) / 2, floor = FLOOR / middle * frame.scale * DEG;
+    if (floor < 5) continue;
+    const bay = wide / Math.max(0.01, Math.abs(along[1] - along[0])) * BAY;
+    // Seen almost edge on, the windows run together.
+    const fine = bay > 5;
+    context.strokeStyle = light ? `rgb(18 34 74 / ${fine ? 0.2 : 0.1})` : `rgb(255 255 255 / ${fine ? 0.34 : 0.16})`;
+    context.lineWidth = floor * 0.5;
+    context.setLineDash(fine ? [bay * 0.56, bay * 0.44] : []);
+    context.lineDashOffset = fine ? (Math.min(along[0], along[1]) === along[0] ? along[0] : -along[0]) / BAY * bay - bay * 0.22 : 0;
+    const bottom = base[0] * away[0] + EYE;
+    const lowest = Math.max(bottom + 2.6, (frame.horizon - frame.height) / frame.scale / DEG * middle);
+    // Up close the rows slant, and each needs its own tilt to keep the window sides upright.
+    const steep = fine && Math.abs(y((mass.height - EYE) / away[0]) - y((mass.height - EYE) / away[1])) > wide * 0.08;
+    context.beginPath();
+    for (let level = Math.max(0, Math.floor((lowest - bottom - 2.6) / FLOOR)); ; level++) {
+      const up = bottom + 2.6 + level * FLOOR;
+      if (up > mass.height - 1.5) break;
+      const l = y((up - EYE) / away[0]), r = y((up - EYE) / away[1]);
+      if (l < -floor && r < -floor) break;
+      if (steep) {
+        context.save();
+        context.transform(1, (r - l) / wide, 0, 1, left, l);
+        context.beginPath(); context.moveTo(0, 0); context.lineTo(wide, 0); context.stroke();
+        context.restore();
+      } else { context.moveTo(left, l); context.lineTo(right, r); }
+    }
+    if (!steep) context.stroke();
+  }
+  context.restore();
+}
 
 export function drawSkyline(canvas: HTMLCanvasElement, visible: Mass[], frame: Frame, paint: Paint) {
   const context = prepare(canvas, frame);
@@ -505,6 +569,7 @@ export function drawSkyline(canvas: HTMLCanvasElement, visible: Mass[], frame: F
       context.lineTo(to + 0.6, y(wall.base[1]) + 1); context.lineTo(from, y(wall.base[0]) + 1);
       context.fill();
     }
+    if (paint.windows && !mass.kind && !mass.id?.startsWith("bridge:") && mass.near < WINDOWS_WITHIN) drawWindows(context, mass, frame, x, y, !known);
     // Ink outline, lighter with distance.
     if (half < 1.5 && !marked) continue;
     context.strokeStyle = marked ? "#12224a" : `rgb(18 34 74 / ${(known ? 0.95 : 0.5) * (1 - haze * 0.65)})`;

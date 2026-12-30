@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, Lightbulb, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ThenNow } from "@/components/play/then-now";
 import type { AtlasPoint } from "@/lib/atlas";
@@ -28,6 +28,8 @@ type Props = {
   onNext: (id: string) => void;
   onClose: () => void;
   onRetry: () => void;
+  /** Lights up the places that can see it, where there is a map to do that on. */
+  light?: { on: boolean; toggle: () => void };
 };
 
 function awayLabel(meters: number) {
@@ -35,7 +37,15 @@ function awayLabel(meters: number) {
   return feet <= 1000 ? `About ${feet.toLocaleString("en-US")} ft away` : `About ${Math.round(meters / 80)} min on foot`;
 }
 
-export function BuildingCard({ point, detail, failed, next, back, onNext, onClose, onRetry }: Props) {
+export function LightButton({ on, toggle }: { on: boolean; toggle: () => void }) {
+  return (
+    <button type="button" className="pl-btn pl-light-btn" aria-pressed={on} onClick={toggle}>
+      <Lightbulb size={20} strokeWidth={2.6} aria-hidden="true" /> {on ? "Turn off the light" : "Where can I see it?"}
+    </button>
+  );
+}
+
+export function BuildingCard({ point, detail, failed, next, back, onNext, onClose, onRetry, light }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const card = useRef<HTMLElement>(null);
 
@@ -87,7 +97,7 @@ export function BuildingCard({ point, detail, failed, next, back, onNext, onClos
           </button>
         )}
         <Link className="pl-btn" href={buildingPath(point.id, back)}>See everything about it</Link>
-        {point.status === "standing" && <Link className="pl-btn" href={`/views?${new URLSearchParams({ b: point.id })}`}>Where to see it from</Link>}
+        {point.status === "standing" && (light ? <LightButton {...light} /> : <Link className="pl-btn" href={`/views?${new URLSearchParams({ b: point.id })}`}>Where to see it from</Link>)}
       </div>
       {photos.length > 0 && (
         <p className="pl-credit">
