@@ -8,6 +8,8 @@ const towers = [
   { bid: "way:1229206093", id: BROOKLYN_TOWER, minHeight: 100, lon: -73.982278, lat: 40.690562 },
   { bid: "bin:1025451", id: "nyc-698c572c-58c4-5aa6-a083-7d6e47a839fb", minHeight: 0, lon: -73.983718, lat: 40.766564 },
   { bid: "way:261504064", id: "nyc-5bddf395-346b-53da-a59a-b900b9635246", minHeight: 0, lon: -73.977556, lat: 40.764815 },
+  // One57. The tiles tag the whole tower with the Chalif dancing school next door, which has no shape of its own.
+  { bid: "way:260283692", id: "nyc-e16ff9e0-b85b-5b99-bc12-1244c8f5eff4", minHeight: 0, lon: -73.979077, lat: 40.765532 },
 ];
 
 // Tile cid is a hidden promoted repeat. Point these shapes at the visible catalog record.
