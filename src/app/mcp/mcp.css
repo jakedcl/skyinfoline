@@ -1,0 +1,70 @@
+/* MCP docs: code blocks and tables on the policy-page layout. */
+.mcp-page h3 { margin: 1.15rem 0 .4rem; font-size: 1.2rem; }
+.mcp-page code { font: 700 .92em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mcp-page p code, .mcp-page li code, .mcp-page td code, .mcp-page th code {
+  padding: .05em .28em;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: break-word;
+}
+.mcp-page pre {
+  margin: .7rem 0 0;
+  padding: .85rem 1rem;
+  overflow-x: auto;
+  max-width: 100%;
+  border: var(--edge);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--drop);
+  -webkit-overflow-scrolling: touch;
+}
+.mcp-page pre code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: pre;
+  font-weight: 600;
+  font-size: .88rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.mcp-table-wrap { margin-top: .85rem; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.mcp-page table { width: 100%; min-width: 36rem; border-collapse: collapse; font-size: .95rem; }
+.mcp-page th, .mcp-page td {
+  padding: .55rem .65rem;
+  border: 2px solid var(--ink);
+  text-align: left;
+  vertical-align: top;
+  background: #fff;
+}
+.mcp-page th { background: var(--yellow); font-weight: 800; }
+.mcp-page td:first-child, .mcp-page th:first-child { white-space: nowrap; }
+.mcp-page td:last-child code { white-space: nowrap; }
+.mcp-page ul { margin: .55rem 0 0; padding-left: 1.2rem; }
+.mcp-page li + li { margin-top: .35rem; }
+.mcp-page .mcp-note { margin-top: .7rem; }
+@media (max-width: 40rem) {
+  .mcp-table-wrap { overflow-x: visible; }
+  .mcp-page table { display: block; width: 100%; max-width: 100%; min-width: 0; }
+  .mcp-page thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mcp-page tbody, .mcp-page tr, .mcp-page td { display: block; width: 100%; max-width: 100%; }
+  .mcp-page tr { margin: 0 0 .85rem; max-width: 100%; border: var(--edge); border-radius: 16px; overflow: hidden; background: #fff; box-shadow: var(--drop); }
+  .mcp-page td { min-width: 0; max-width: 100%; border: 0; border-bottom: 2px solid var(--ink); }
+  .mcp-page td:last-child { border-bottom: 0; }
+  .mcp-page td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .25rem;
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 800;
+  }
+  .mcp-page td:last-child code {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}

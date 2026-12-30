@@ -414,6 +414,7 @@ flowchart TB
 | `/data/search.json` | `src/app/data/search.json/route.ts` | Search index for the palette |
 | `/data/outlines.json` | `src/app/data/outlines.json/route.ts` | Catalog outlines |
 | `/data/selection` | `src/app/data/selection/route.ts` | Selection detail for the home card |
+| `/mcp` | `src/app/mcp/page.tsx` | How to connect AI tools to the MCP server at `/api/mcp` |
 
 ### Maps
 

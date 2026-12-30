@@ -12,6 +12,7 @@ export function SiteFooter() {
             <Link href="/skyline">Historic skyline</Link>
             <Link href="/lower-manhattan-3d">Lower Manhattan in 3D</Link>
             <Link href="/sources">Sources</Link>
+            <Link href="/mcp">MCP for AI tools</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/accessibility">Accessibility</Link>
           </nav>
